@@ -88,7 +88,7 @@ export function InternalReferralTable({ referrals, canManage, registration = fal
                                                     <Link href={referral.registrationUrl ?? ''} />
                                                 </ActionButton>
                                             </>}
-                                            {referral.printUrl && <ActionButton asChild action="print" label="Cetak rujukan internal"><a href={referral.printUrl} /></ActionButton>}
+                                            {referral.printUrl && <ActionButton asChild action="print" label="Cetak rujukan internal"><Link href={referral.printUrl} /></ActionButton>}
                                         </div>
                                     </TableCell>
                                 </TableRow>

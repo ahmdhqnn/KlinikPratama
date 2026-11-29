@@ -53,10 +53,26 @@ interface AppUser {
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;
+    hasSigningPin?: boolean;
+    mustSetupSigningPin?: boolean;
+}
+
+interface NurseConfirmationItem {
+    key: string;
+    kind: string;
+    title: string;
+    description: string;
+    actionLabel: string;
+    url: string;
 }
 
 interface SharedPageProps extends PageProps {
-    nurseQueues?: { assessment: number; treatments: number } | null;
+    nurseQueues?: {
+        assessment: number;
+        treatments: number;
+        witnesses?: number;
+        confirmations?: NurseConfirmationItem[];
+    } | null;
     adminQueues?: { assessment: number; treatments: number; examinations: number; handovers: number } | null;
     doctorQueues?: { examinations: number } | null;
     registrationReferralCount?: number | null;
@@ -515,7 +531,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 router.reload({ only: [queueProp], async: true });
             }
         };
-        const interval = window.setInterval(refreshQueues, 30_000);
+        const interval = window.setInterval(refreshQueues, user?.role === 'perawat' ? 15_000 : 30_000);
         window.addEventListener('focus', refreshQueues);
 
         return () => {
@@ -523,6 +539,62 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             window.removeEventListener('focus', refreshQueues);
         };
     }, [user?.role]);
+
+    useEffect(() => {
+        if (user?.role !== 'perawat' || typeof window === 'undefined') {
+            return;
+        }
+
+        const items = nurseQueues?.confirmations ?? [];
+        const storageKey = `klinik:nurse-confirmations:${user.id}`;
+        let seen = new Set<string>();
+        try {
+            const raw = window.sessionStorage.getItem(storageKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    seen = new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
+                }
+            }
+        } catch {
+            seen = new Set<string>();
+        }
+
+        const activeKeys = new Set(items.map((item) => item.key));
+        const nextSeen = new Set([...seen].filter((key) => activeKeys.has(key)));
+
+        for (const item of items) {
+            if (nextSeen.has(item.key)) {
+                continue;
+            }
+            nextSeen.add(item.key);
+            const targetPath = (() => {
+                try {
+                    return new URL(item.url, window.location.origin).pathname;
+                } catch {
+                    return item.url.split(/[?#]/, 1)[0];
+                }
+            })();
+            if (pathname === targetPath) {
+                continue;
+            }
+            toast.warning(item.title, {
+                id: `nurse-confirm-${item.key}`,
+                description: item.description,
+                duration: 12000,
+                action: {
+                    label: item.actionLabel,
+                    onClick: () => router.visit(item.url),
+                },
+            });
+        }
+
+        try {
+            window.sessionStorage.setItem(storageKey, JSON.stringify([...nextSeen]));
+        } catch {
+            // Ignore private-browsing storage quota errors.
+        }
+    }, [nurseQueues?.confirmations, pathname, user?.id, user?.role]);
 
     useEffect(() => {
         if (flash.success) {

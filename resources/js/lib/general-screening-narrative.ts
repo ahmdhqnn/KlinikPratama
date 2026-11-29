@@ -69,3 +69,69 @@ export function additionalNarrative(
         summary ? `Ringkasan sistem tubuh: ${summary}` : '',
     ].filter(Boolean).join(' ');
 }
+
+export function assessmentNoteNarrative(data: {
+    keluhan: string;
+    lama_keluhan: string;
+    durasi_keluhan_gigi?: string;
+    keluhan_tambahan: string;
+    sumber_informasi: string;
+    td_sistole: string;
+    td_diastole: string;
+    bmi?: string | null;
+    bmiCategory?: string | null;
+}): string {
+    const complaint = clean(data.keluhan);
+    const duration = clean(data.lama_keluhan) || clean(data.durasi_keluhan_gigi);
+    const rawSymptoms = data.keluhan_tambahan
+        .split(';')
+        .map((item) => clean(item))
+        .filter(Boolean);
+    const hasNoSymptoms = rawSymptoms.length === 1 && /^tidak ada gejala penyerta$/i.test(rawSymptoms[0]);
+    const symptomsText = rawSymptoms.length === 0
+        ? ''
+        : hasNoSymptoms
+            ? 'tanpa gejala penyerta'
+            : `gejala penyerta ${rawSymptoms.join(', ').slice(0, 160)}`;
+    const sourceMap: Record<string, string> = {
+        pasien: 'pasien sendiri',
+        keluarga: 'keluarga',
+        pendamping: 'pendamping',
+        tidak_dapat_diperoleh: 'belum dapat diperoleh',
+    };
+    const source = sourceMap[data.sumber_informasi] ?? '';
+    const systolic = clean(data.td_sistole);
+    const diastolic = clean(data.td_diastole);
+    const bp = systolic || diastolic ? `TD ${systolic || '?'}/${diastolic || '?'} mmHg` : '';
+    const bmiValue = clean(data.bmi);
+    const bmiCategory = clean(data.bmiCategory);
+    const bmiText = bmiValue ? `IMT ${bmiValue} kg/m²${bmiCategory ? ` (${bmiCategory})` : ''}` : '';
+
+    const historyParts: string[] = [];
+    if (complaint) {
+        const durationClause = duration
+            ? (/^(sejak|selama)\b/i.test(duration) ? ` ${duration}` : ` sejak ${duration}`)
+            : '';
+        historyParts.push(`Keluhan ${complaint.slice(0, 160)}${durationClause}`);
+    } else if (duration) {
+        historyParts.push(`Lama keluhan ${duration.slice(0, 120)}`);
+    }
+    if (symptomsText) {
+        historyParts.push(historyParts.length === 0 && hasNoSymptoms ? 'Tidak ada gejala penyerta' : symptomsText);
+    }
+    if (source) {
+        historyParts.push(`sumber informasi ${source}`);
+    }
+
+    const objectiveParts = [bp, bmiText].filter(Boolean);
+    const sentences: string[] = [];
+    if (historyParts.length > 0) {
+        const joined = historyParts.join(', ');
+        sentences.push(`${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`);
+    }
+    if (objectiveParts.length > 0) {
+        sentences.push(`${objectiveParts.join(', ')}.`);
+    }
+
+    return sentences.join(' ');
+}

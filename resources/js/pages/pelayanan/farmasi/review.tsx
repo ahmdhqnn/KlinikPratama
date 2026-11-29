@@ -1,4 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { Pagination } from '@/components/dashboard/pagination';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,11 +9,19 @@ import { Input } from '@/components/ui/input';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { FormEvent, useEffect } from 'react';
+import { normalizePaginator } from '@/lib/client-pagination';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
+import { FormEvent, useEffect, useState } from 'react';
 
 interface SafetyFlag { name: string; isHighAlert?: boolean; isLasa?: boolean; allergyOverrideReason?: string | null; allergyMatchedTerm?: string | null }
-interface Props { visit: { id: number; number: string; patient: string }; maternal?: { hasRisk?: boolean; summaryText?: string | null } | null; safetyFlags?: SafetyFlag[]; qualification: string; sourceHash: string; currentId: number | null; canReview: boolean; history: { data: { id: number; decision: string; at: string; data: { notes?: string; clarification?: string; clarification_reference?: string; recipient?: { recipient_name: string; recipient_relationship: string; counseling_notes: string } } }[] } }
+interface ReviewHistoryItem { id: number; decision: string; at: string; data: { notes?: string; clarification?: string; clarification_reference?: string; recipient?: { recipient_name: string; recipient_relationship: string; counseling_notes: string } } }
+interface Props { visit: { id: number; number: string; patient: string }; maternal?: { hasRisk?: boolean; summaryText?: string | null } | null; safetyFlags?: SafetyFlag[]; qualification: string; sourceHash: string; currentId: number | null; canReview: boolean; history: { data: ReviewHistoryItem[]; current_page?: number; last_page?: number; from?: number | null; to?: number | null; total?: number; prev_page_url?: string | null; next_page_url?: string | null } }
 export default function PharmacyReview({ visit, maternal = null, safetyFlags = [], qualification, sourceHash, currentId, canReview, history, indications = [], alreadyDispensed = false, correctionNotice = null }: Props & { indications?: { code: string | null; name: string | null }[]; alreadyDispensed?: boolean; correctionNotice?: { version: number; afterDispensing: boolean } | null }) {
+    const user = usePage<SharedProps>().props?.auth?.user;
+    const credential = signingCredentialFieldConfig(user, 'apoteker');
+    const [historyPage, setHistoryPage] = useState(1);
+    const normalizedHistory = normalizePaginator(history, historyPage, 10);
     const form = useForm({ source_hash: sourceHash, current_id: currentId, decision: alreadyDispensed ? 'follow_up' : 'approved', administrative_review: false, pharmaceutical_review: false, clinical_review: false, notes: '', clarification: 'not_needed', clarification_reference: '', signature_password: '' });
     useEffect(() => { form.setData((data) => ({ ...data, source_hash: sourceHash, current_id: currentId, signature_password: '' })); }, [sourceHash, currentId]);
     function submit(event: FormEvent) {
@@ -48,12 +57,12 @@ export default function PharmacyReview({ visit, maternal = null, safetyFlags = [
                 {form.data.clarification !== 'not_needed' && <Field label="Masalah, dokter yang dihubungi, waktu dan jawaban / referensi komunikasi" htmlFor="review-reference" error={form.errors.clarification_reference} required><Textarea id="review-reference" value={form.data.clarification_reference} onChange={(event) => form.setData('clarification_reference', event.target.value)} required minLength={10} maxLength={2000} /></Field>}
                 {alreadyDispensed && <p role="status" className="text-sm text-neutral-500">Obat sudah diserahkan. Catat penilaian dampak koreksi, komunikasi dokter/pasien dan tindak lanjut. Pencatatan ini tidak mengubah penyerahan atau mengembalikan stok.</p>}
                 <Field label="Keputusan telaah" htmlFor="review-decision" error={form.errors.decision}><Select id="review-decision" value={form.data.decision} onChange={(event) => form.setData('decision', event.target.value)}>{alreadyDispensed ? <option value="follow_up">Tindak lanjut pasca-penyerahan</option> : <><option value="approved">Layak dilanjutkan sesuai rencana</option><option value="hold">Tahan untuk tindak lanjut</option></>}</Select></Field>
-                <Field label="PIN pengesahan klinis / kata sandi apoteker" htmlFor="review-password" error={form.errors.signature_password} required><Input id="review-password" type="password" autoComplete="current-password" value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
+                <Field label={credential.usesPin ? 'PIN pengesahan klinis apoteker' : 'Kata sandi apoteker'} htmlFor="review-password" error={form.errors.signature_password} required><Input id="review-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                 <FormActionFooter>
                     <Button type="submit" disabled={form.processing}>{form.processing ? 'Menyimpan…' : 'Simpan telaah resep'}</Button>
                 </FormActionFooter>
             </form>}
         </CardContent></Card>
-        <Card><CardHeader><CardTitle>Riwayat telaah resep</CardTitle></CardHeader><CardContent className="space-y-3">{history.data.length === 0 && <p className="text-sm text-neutral-500">Belum ada telaah apoteker.</p>}{history.data.map((item) => <div key={item.id} className="space-y-1 border-t border-neutral-200 py-3"><p className="text-sm font-medium">{item.decision === 'approved' ? 'Layak dilanjutkan' : item.decision === 'delivered' ? 'Diserahkan' : 'Ditahan'} · {item.at}</p><p className="text-sm">{item.data.notes}</p>{item.data.clarification_reference && <p className="text-sm">Klarifikasi: {item.data.clarification_reference}</p>}{item.data.recipient && <div className="space-y-1 text-sm"><p>Penerima: {item.data.recipient.recipient_name} · {item.data.recipient.recipient_relationship}</p><p>Konseling: {item.data.recipient.counseling_notes}</p></div>}</div>)}</CardContent></Card>
+        <Card className="overflow-hidden"><CardHeader className="border-b border-neutral-100"><CardTitle>Riwayat telaah resep</CardTitle></CardHeader><CardContent className="space-y-3 pt-5">{normalizedHistory.items.length === 0 && <p className="text-sm text-neutral-500">Belum ada telaah apoteker.</p>}{normalizedHistory.items.map((item) => <div key={item.id} className="space-y-1 border-t border-neutral-200 py-3 first:border-t-0 first:pt-0"><p className="text-sm font-medium">{item.decision === 'approved' ? 'Layak dilanjutkan' : item.decision === 'delivered' ? 'Diserahkan' : 'Ditahan'} · {item.at}</p><p className="text-sm">{item.data.notes}</p>{item.data.clarification_reference && <p className="text-sm">Klarifikasi: {item.data.clarification_reference}</p>}{item.data.recipient && <div className="space-y-1 text-sm"><p>Penerima: {item.data.recipient.recipient_name} · {item.data.recipient.recipient_relationship}</p><p>Konseling: {item.data.recipient.counseling_notes}</p></div>}</div>)}</CardContent><Pagination onPageChange={normalizedHistory.isClient ? setHistoryPage : undefined} pagination={normalizedHistory.pagination} /></Card>
     </div></>;
 }

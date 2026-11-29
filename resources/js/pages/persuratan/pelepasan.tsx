@@ -1,4 +1,5 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { Pagination } from '@/components/dashboard/pagination';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,11 +9,13 @@ import { Input } from '@/components/ui/input';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { normalizePaginator } from '@/lib/client-pagination';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
 import type { SharedProps } from '@/types';
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
 
 interface ReleaseEvent { id: number; requestId: string; version: number; isCurrent: boolean; state: string; at: string; data: { requester: string; recipient: string; scope: string; purpose: string; identity_verification: string; authority: string; reason?: string; delivery?: { receipt: string } } }
-interface Props { visit: { id: number; number: string; patient: string }; canAuthorize: boolean; profileUrl: string; newRequestId: string; documents: { id: number; jenis: string; nomor_surat: string | null }[]; events: { data: ReleaseEvent[]; links: { url: string | null; label: string }[] } }
+interface Props { visit: { id: number; number: string; patient: string }; canAuthorize: boolean; profileUrl: string; newRequestId: string; documents: { id: number; jenis: string; nomor_surat: string | null }[]; events: { data: ReleaseEvent[]; links?: { url: string | null; label: string }[]; current_page?: number; last_page?: number; from?: number | null; to?: number | null; total?: number; prev_page_url?: string | null; next_page_url?: string | null } }
 const labels: Record<string, string> = { requested: 'Diajukan', authorized: 'Diotorisasi', denied: 'Ditolak', revoked: 'Dicabut', delivered: 'Diserahkan' };
 const scopeLabels: Record<string, string> = {
     ringkasan: 'Resume medis',
@@ -26,8 +29,10 @@ const scopeLabels: Record<string, string> = {
 };
 
 export default function InformationRelease({ visit, canAuthorize, profileUrl, newRequestId, documents, events }: Props) {
-    const userRole = usePage<SharedProps>().props?.auth?.user?.role;
-    const credentialLabel = userRole === 'dokter' ? 'PIN pengesahan klinis' : 'Kata sandi akun petugas';
+    const user = usePage<SharedProps>().props?.auth?.user;
+    const credential = signingCredentialFieldConfig(user, user?.role === 'dokter' ? 'dokter' : 'petugas');
+    const [eventsPage, setEventsPage] = useState(1);
+    const normalizedEvents = normalizePaginator(events, eventsPage, 10);
     const initial = { request_id: newRequestId, base_version: 0, action: 'requested', requester: '', relationship: 'patient', identity_verification: '', authority: '', recipient: '', purpose: '', scope: 'ringkasan', reason: '', document_id: '', delivery_method: 'hand', receipt: '', recipient_verified: false, signature_password: '' };
     const form = useForm(initial);
     const field = (key: 'requester' | 'identity_verification' | 'authority' | 'recipient' | 'purpose' | 'reason' | 'receipt', label: string) => <Field label={label} htmlFor={`release-${key}`} error={form.errors[key]} required><Textarea id={`release-${key}`} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value)} required maxLength={key === 'authority' || key === 'reason' ? 2000 : 1000} /></Field>;
@@ -51,11 +56,9 @@ export default function InformationRelease({ visit, canAuthorize, profileUrl, ne
                 subtitle={`${visit.patient} · ${visit.number}`}
                 title="Pelepasan informasi medis"
             />
-            <Card><CardHeader><CardTitle>Register permintaan</CardTitle><CardDescription>Verifikasi kewenangan pemohon dan cakupan minimum. Persetujuan umum tidak menggantikan otorisasi pelepasan informasi medis ini.</CardDescription></CardHeader><CardContent className="space-y-4">
-                <Button variant="secondary" onClick={() => form.setData(initial)}>Permintaan baru</Button>
-                {events.data.map((event) => <div key={event.id} className="space-y-2 border-t border-neutral-200 py-3"><p className="text-sm font-medium">{labels[event.state]} · {event.at} · Versi {event.version}</p><p className="text-sm text-neutral-500">{event.data.requester} → {event.data.recipient} · {scopeLabels[event.data.scope] ?? event.data.scope}</p><p className="text-sm">{event.data.purpose}</p><details className="text-sm"><summary className="cursor-pointer">Dasar dan bukti verifikasi</summary><div className="mt-2 space-y-2"><p>Identitas: {event.data.identity_verification}</p><p>Kewenangan: {event.data.authority}</p>{event.data.reason && <p>Catatan: {event.data.reason}</p>}{event.data.delivery && <p>Tanda terima: {event.data.delivery.receipt}</p>}</div></details>{event.isCurrent && ((event.state === 'requested' && canAuthorize) || event.state === 'authorized') && <Button variant="secondary" onClick={() => choose(event)}>Tindak lanjuti</Button>}</div>)}
-                <div className="flex gap-3">{events.links.map((link, index) => link.url ? <Link key={index} href={link.url} className="text-sm underline">{link.label.replace(/&laquo;|&raquo;/g, '')}</Link> : null)}</div>
-            </CardContent></Card>
+            <Card className="overflow-hidden"><CardHeader className="border-b border-neutral-100"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><CardTitle>Register permintaan</CardTitle><CardDescription className="mt-1">Verifikasi kewenangan pemohon dan cakupan minimum. Persetujuan umum tidak menggantikan otorisasi pelepasan informasi medis ini.</CardDescription></div><Button size="sm" variant="secondary" onClick={() => form.setData(initial)}>Permintaan baru</Button></div></CardHeader><CardContent className="space-y-4 pt-5">
+                {normalizedEvents.items.map((event) => <div key={event.id} className="space-y-2 border-t border-neutral-200 py-3 first:border-t-0 first:pt-0"><p className="text-sm font-medium">{labels[event.state]} · {event.at} · Versi {event.version}</p><p className="text-sm text-neutral-500">{event.data.requester} → {event.data.recipient} · {scopeLabels[event.data.scope] ?? event.data.scope}</p><p className="text-sm">{event.data.purpose}</p><details className="text-sm"><summary className="cursor-pointer">Dasar dan bukti verifikasi</summary><div className="mt-2 space-y-2"><p>Identitas: {event.data.identity_verification}</p><p>Kewenangan: {event.data.authority}</p>{event.data.reason && <p>Catatan: {event.data.reason}</p>}{event.data.delivery && <p>Tanda terima: {event.data.delivery.receipt}</p>}</div></details>{event.isCurrent && ((event.state === 'requested' && canAuthorize) || event.state === 'authorized') && <div className="flex justify-end"><Button size="sm" variant="secondary" onClick={() => choose(event)}>Tindak lanjuti</Button></div>}</div>)}
+            </CardContent><Pagination onPageChange={normalizedEvents.isClient ? setEventsPage : undefined} pagination={normalizedEvents.pagination} /></Card>
             <Card><CardHeader><CardTitle>{form.data.base_version === 0 ? 'Permintaan baru' : `Tindak lanjut versi ${form.data.base_version}`}</CardTitle></CardHeader><CardContent>
                 <form onSubmit={submit} className="space-y-4">
                     {form.errors.action && <p role="alert" className="text-sm text-red-600">{form.errors.action}</p>}
@@ -82,7 +85,7 @@ export default function InformationRelease({ visit, canAuthorize, profileUrl, ne
                                 {form.errors.recipient_verified && <p role="alert" className="text-xs text-red-600">{form.errors.recipient_verified}</p>}
                             </div>
                         </>}
-                        <Field label={credentialLabel} htmlFor="release-password" error={form.errors.signature_password} required><Input id="release-password" type="password" autoComplete="current-password" value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
+                        <Field label={credential.label} htmlFor="release-password" error={form.errors.signature_password} required><Input id="release-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                     </>}
                     <FormActionFooter>
                         <Button type="submit" disabled={form.processing}>{form.processing ? 'Menyimpan…' : 'Simpan register'}</Button>

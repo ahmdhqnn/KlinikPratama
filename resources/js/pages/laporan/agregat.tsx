@@ -12,6 +12,7 @@ import { Field } from '@/components/ui/field';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { visitStatusFilterLabels, StatusBadge } from '@/components/dashboard/status-badge';
+import { paginateItems } from '@/lib/client-pagination';
 
 const groups = {
     status: 'Status kunjungan',
@@ -35,6 +36,8 @@ interface Props {
 
 export default function AggregateReport({ filters, rows, exportUrl, canChooseGroup }: Props) {
     const [draft, setDraft] = useState(filters);
+    const [page, setPage] = useState(1);
+    const pagedRows = paginateItems(rows, page, 10);
     const isGroupedByMembership = filters.group === 'unit' || filters.group === 'kepesertaan';
     const total = rows.reduce((sum, row) => sum + row.total, 0);
     const clinicCount = new Set(rows.map((row) => row.clinic)).size;
@@ -117,7 +120,7 @@ export default function AggregateReport({ filters, rows, exportUrl, canChooseGro
                         <FilterSubmit />
                     </form>
                 </FilterPanel>
-                <ReportTableCard title="Rekap kunjungan" description={groups[filters.group]} icon={<ClipboardList className="size-5" />}>
+                <ReportTableCard title="Rekap kunjungan" description={groups[filters.group]} icon={<ClipboardList className="size-5" />} onPageChange={setPage} pagination={pagedRows}>
                     <Table className="min-w-[28rem]">
                         <TableHeader>
                             <TableRow>
@@ -127,7 +130,7 @@ export default function AggregateReport({ filters, rows, exportUrl, canChooseGro
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {rows.length ? rows.map((row) => (
+                            {pagedRows.items.length ? pagedRows.items.map((row) => (
                                 <TableRow key={JSON.stringify([row.clinic, row.status])}>
                                     <TableCell>{row.clinic}</TableCell>
                                     <TableCell>{isGroupedByMembership ? row.status : <StatusBadge status={row.status} />}</TableCell>

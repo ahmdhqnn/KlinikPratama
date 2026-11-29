@@ -16,6 +16,7 @@ interface Props {
     adult?: boolean;
     codeSystem?: string;
     headerAction?: ReactNode;
+    onSelectFinding?: (source: string) => void;
     onSearch: (term: string, source: string) => void;
 }
 
@@ -39,7 +40,7 @@ export function generalDiagnosisSources({
     });
 }
 
-export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onSearch }: Props) {
+export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onSelectFinding, onSearch }: Props) {
     const findings = generalDiagnosisSources({ bodyMap, physicalExam, physicalSystems });
     const [selection, setSelection] = useState<{ id: string; term: string } | null>(null);
     const selected = findings.find(finding => finding.id === selection?.id);
@@ -57,6 +58,10 @@ export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSys
                 <Select id="general-diagnosis-source" value={selected?.id ?? ''} disabled={disabled} onChange={event => {
                     const finding = findings.find(item => item.id === event.target.value);
                     setSelection(finding ? { id: finding.id, term: generalFindingSearch(finding.value) } : null);
+                    if (finding) {
+                        const nextContext = 'context' in finding ? finding.context : `${finding.label}: ${finding.value}`;
+                        onSelectFinding?.(nextContext);
+                    }
                 }}>
                     <option value="">Pilih temuan tersimpan</option>
                     {findings.map(finding => <option key={finding.id} value={finding.id}>{finding.label} · {finding.value.replace(/\s+/g, ' ').slice(0, 100)}</option>)}

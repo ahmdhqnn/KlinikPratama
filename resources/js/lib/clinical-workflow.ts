@@ -9,7 +9,10 @@ export interface ClinicalWorkflowConfig {
     umum_anthropometry_mode: AnthropometryMode;
     gigi_pain_details: NurseOptionalAssignment;
     gigi_mucosa_observation: RoleAssignment;
+    gigi_dental_history: NurseOptionalAssignment;
     gigi_additional_assessment: NurseOptionalAssignment;
+    gigi_anthropometry_mode: AnthropometryMode;
+    gigi_ohis: boolean;
     dokter_soap_tab: boolean;
     dokter_repeat_vitals: boolean;
 }
@@ -22,7 +25,10 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     umum_anthropometry_mode: 'ringkas',
     gigi_pain_details: 'nonaktif',
     gigi_mucosa_observation: 'perawat',
+    gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
+    gigi_anthropometry_mode: 'ringkas',
+    gigi_ohis: false,
     dokter_soap_tab: false,
     dokter_repeat_vitals: true,
 };
@@ -35,7 +41,10 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     umum_anthropometry_mode: 'ringkas',
     gigi_pain_details: 'perawat',
     gigi_mucosa_observation: 'perawat',
+    gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
+    gigi_anthropometry_mode: 'ringkas',
+    gigi_ohis: false,
     dokter_soap_tab: true,
     dokter_repeat_vitals: true,
 };
@@ -61,7 +70,10 @@ export function resolveClinicalWorkflow(
         umum_anthropometry_mode: (config.umum_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.umum_anthropometry_mode,
         gigi_pain_details: normalizeNurseHelper(config.gigi_pain_details, fallback.gigi_pain_details),
         gigi_mucosa_observation: (config.gigi_mucosa_observation as RoleAssignment | undefined) ?? fallback.gigi_mucosa_observation,
+        gigi_dental_history: (config.gigi_dental_history as NurseOptionalAssignment | undefined) ?? fallback.gigi_dental_history,
         gigi_additional_assessment: (config.gigi_additional_assessment as NurseOptionalAssignment | undefined) ?? fallback.gigi_additional_assessment,
+        gigi_anthropometry_mode: (config.gigi_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.gigi_anthropometry_mode,
+        gigi_ohis: typeof config.gigi_ohis === 'boolean' ? config.gigi_ohis : fallback.gigi_ohis,
         dokter_soap_tab: typeof config.dokter_soap_tab === 'boolean' ? config.dokter_soap_tab : fallback.dokter_soap_tab,
         dokter_repeat_vitals: typeof config.dokter_repeat_vitals === 'boolean' ? config.dokter_repeat_vitals : fallback.dokter_repeat_vitals,
     };

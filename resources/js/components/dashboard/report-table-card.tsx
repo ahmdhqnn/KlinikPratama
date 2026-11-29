@@ -3,11 +3,21 @@ import { Pagination, type PaginationData } from '@/components/dashboard/paginati
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TableScroll } from '@/components/ui/table';
 
-export function ReportTableCard({ title, description, icon, pagination, children }: {
+export function ReportTableCard({
+    title,
+    description,
+    icon,
+    pagination,
+    onPageChange,
+    onlyWhenNeeded = false,
+    children,
+}: {
     title: string;
     description: string;
     icon: ReactNode;
     pagination?: PaginationData;
+    onPageChange?: (page: number) => void;
+    onlyWhenNeeded?: boolean;
     children: ReactNode;
 }) {
     return (
@@ -24,7 +34,7 @@ export function ReportTableCard({ title, description, icon, pagination, children
             <CardContent className="p-0">
                 <TableScroll>{children}</TableScroll>
             </CardContent>
-            {pagination && <Pagination pagination={pagination} />}
+            {pagination && <Pagination onPageChange={onPageChange} onlyWhenNeeded={onlyWhenNeeded} pagination={pagination} />}
         </Card>
     );
 }

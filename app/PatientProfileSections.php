@@ -164,7 +164,7 @@ final class PatientProfileSections
         $visits->with($with)->latest('tanggal')->latest('id');
         $this->filterVisits($visits, $section, $role);
         $records = $section === 'informasi'
-            ? $visits->limit(5)->get()
+            ? $visits->paginate(5, ['*'], 'visit_page')->withQueryString()
             : $visits->paginate(10)->appends($request->only(['bagian', 'visit_tab', 'visit_poli', 'visit_dokter', 'visit_jenis', 'visit_status', 'visit_tahun']));
         $items = $records instanceof LengthAwarePaginator ? $records->getCollection() : $records;
         $canSeeClinical = in_array($role, ['dokter', 'perawat'], true);

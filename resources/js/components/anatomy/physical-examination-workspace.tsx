@@ -1,5 +1,7 @@
 import { ClinicalFindingSigns } from './clinical-finding-signs';
+import { Pagination } from '@/components/dashboard/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
+import { paginateItems } from '@/lib/client-pagination';
 import { useEffect, useState } from 'react';
 import { MapPin, Pencil, Plus, RotateCcw, Wind, ZoomIn } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -49,6 +51,8 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
     const [expanded, setExpanded] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [legacySystem, setLegacySystem] = useState<string | null>(null);
+    const [findingsPage, setFindingsPage] = useState(1);
+    const pagedFindings = paginateItems(bodyMap.findings, findingsPage, 5);
     const inputId = (key: string) => idPrefix + key;
     const selected = findingLocation({ locationId: draft.locationId, mode, view });
     const autoAnnotation = !compact && tab === 'manual' && draft.annotationNote === undefined;
@@ -217,38 +221,41 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
             </Tabs>
             {bodyMap.findings.length > 0 && <section className="space-y-3 rounded-xl border border-neutral-200 p-4 sm:p-5" aria-label="Temuan lokasi tercatat">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-4 shrink-0" />Temuan pemeriksaan ({bodyMap.findings.length})</h3>
-                <TableScroll className="overflow-x-auto">
-                    <Table aria-label="Tabel temuan pemeriksaan fisik" className="min-w-[42rem] table-fixed">
-                        <TableHeader><TableRow>
-                            <TableHead className={disabled ? 'w-[24%] text-left' : 'w-[20%] text-left'}>Lokasi</TableHead>
-                            <TableHead className={disabled ? 'w-[56%] text-left' : 'w-[42%] text-left'}>Temuan pemeriksaan</TableHead>
-                            <TableHead className={disabled ? 'w-[20%] text-center' : 'w-[16%] text-center'}>Cara pencatatan</TableHead>
-                            {!disabled && <TableHead className={onPrepareDiagnosis ? 'w-[22%] text-center' : 'w-[14%] text-center'}>Aksi</TableHead>}
-                        </TableRow></TableHeader>
-                        <TableBody>{bodyMap.findings.map((finding) => <TableRow key={finding.id}>
-                            <TableCell className="whitespace-normal text-left font-semibold [overflow-wrap:anywhere]">{findingLocation(finding)?.label ?? finding.locationLabel ?? 'Pemeriksaan fisik'}</TableCell>
-                            <TableCell className="whitespace-normal text-left">
-                                <details className="group">
-                                    <summary className="cursor-pointer list-none leading-5 [&::-webkit-details-marker]:hidden">
-                                        <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] group-open:hidden">{finding.finding}</span>
-                                        <span className="text-xs font-medium text-neutral-500 group-open:hidden">Lihat temuan lengkap</span>
-                                        <span className="hidden text-xs font-medium text-neutral-500 group-open:inline">Tutup temuan</span>
-                                    </summary>
-                                    <div className="mt-2 [overflow-wrap:anywhere]"><BodyFindingDetails finding={finding} hideLocation /></div>
-                                </details>
-                            </TableCell>
-                            <TableCell><Badge>{finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : 'Peta interaktif'}</Badge></TableCell>
-                            {!disabled && <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
-                                {onPrepareDiagnosis && <Button type="button" size="sm" variant="secondary" onClick={() => onPrepareDiagnosis(finding)}>Susun diagnosis</Button>}
-                                <ActionButton action="edit" label="Ubah temuan lokasi" type="button" onClick={() => editFinding(finding)} />
-                                <ActionButton action="delete" label="Hapus temuan lokasi" type="button" onClick={() => confirmAction('Hapus temuan pemeriksaan ini?', () => {
-                                    onBodyMapChange?.({ ...bodyMap, findings: bodyMap.findings.filter((item) => item.id !== finding.id) });
-                                    if (editingId === finding.id) resetDraft();
-                                })} />
-                            </div></TableCell>}
-                        </TableRow>)}</TableBody>
-                    </Table>
-                </TableScroll>
+                <div className="overflow-hidden rounded-xl border border-neutral-200">
+                    <TableScroll className="overflow-x-auto">
+                        <Table aria-label="Tabel temuan pemeriksaan fisik" className="min-w-[42rem] table-fixed">
+                            <TableHeader><TableRow>
+                                <TableHead className={disabled ? 'w-[24%] text-left' : 'w-[20%] text-left'}>Lokasi</TableHead>
+                                <TableHead className={disabled ? 'w-[56%] text-left' : 'w-[42%] text-left'}>Temuan pemeriksaan</TableHead>
+                                <TableHead className={disabled ? 'w-[20%] text-center' : 'w-[16%] text-center'}>Cara pencatatan</TableHead>
+                                {!disabled && <TableHead className={onPrepareDiagnosis ? 'w-[22%] text-center' : 'w-[14%] text-center'}>Aksi</TableHead>}
+                            </TableRow></TableHeader>
+                            <TableBody>{pagedFindings.items.map((finding) => <TableRow key={finding.id}>
+                                <TableCell className="whitespace-normal text-left font-semibold [overflow-wrap:anywhere]">{findingLocation(finding)?.label ?? finding.locationLabel ?? 'Pemeriksaan fisik'}</TableCell>
+                                <TableCell className="whitespace-normal text-left">
+                                    <details className="group">
+                                        <summary className="cursor-pointer list-none leading-5 [&::-webkit-details-marker]:hidden">
+                                            <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] group-open:hidden">{finding.finding}</span>
+                                            <span className="text-xs font-medium text-neutral-500 group-open:hidden">Lihat temuan lengkap</span>
+                                            <span className="hidden text-xs font-medium text-neutral-500 group-open:inline">Tutup temuan</span>
+                                        </summary>
+                                        <div className="mt-2 [overflow-wrap:anywhere]"><BodyFindingDetails finding={finding} hideLocation /></div>
+                                    </details>
+                                </TableCell>
+                                <TableCell><Badge>{finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : 'Peta interaktif'}</Badge></TableCell>
+                                {!disabled && <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
+                                    {onPrepareDiagnosis && <Button type="button" size="sm" variant="secondary" onClick={() => onPrepareDiagnosis(finding)}>Susun diagnosis</Button>}
+                                    <ActionButton action="edit" label="Ubah temuan lokasi" type="button" onClick={() => editFinding(finding)} />
+                                    <ActionButton action="delete" label="Hapus temuan lokasi" type="button" onClick={() => confirmAction('Hapus temuan pemeriksaan ini?', () => {
+                                        onBodyMapChange?.({ ...bodyMap, findings: bodyMap.findings.filter((item) => item.id !== finding.id) });
+                                        if (editingId === finding.id) resetDraft();
+                                    })} />
+                                </div></TableCell>}
+                            </TableRow>)}</TableBody>
+                        </Table>
+                    </TableScroll>
+                    <Pagination onPageChange={setFindingsPage} pagination={pagedFindings} />
+                </div>
             </section>}
             {legacyAnnotationNote && <section className="space-y-2 rounded-lg border border-neutral-200 p-4" aria-label="Keterangan anotasi">
                 <h3 className="text-sm font-semibold">Keterangan anotasi</h3>

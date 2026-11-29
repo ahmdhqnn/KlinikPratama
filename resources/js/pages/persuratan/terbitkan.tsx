@@ -6,9 +6,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, FileText, Plus } from 'lucide-react';
 import { handleBackNavigation } from '@/lib/navigation';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
 import { FormEvent } from 'react';
 
 interface Props {
@@ -19,6 +21,7 @@ interface Props {
 }
 
 export default function IssueLetter({ visit, templates, today, replaceableLetters = [] }: Props) {
+    const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const form = useForm({ jenis: 'sakit', tanggal: today, surat_template_id: '', konten: '', details: { ...emptyLetterDetails }, replacement_id: '', replacement_reason: '', signature_password: '' });
 
     function submit(event: FormEvent<HTMLFormElement>) {
@@ -70,10 +73,10 @@ export default function IssueLetter({ visit, templates, today, replaceableLetter
                         {form.data.replacement_id && <div className="space-y-4">
                             <p className="text-sm text-neutral-500">Dokumen sebelumnya ditandai tidak berlaku. Arsip dan nomor lama tetap tersimpan.</p>
                             <Field label="Alasan penggantian" htmlFor="replacement-reason" error={form.errors.replacement_reason} required><Textarea id="replacement-reason" value={form.data.replacement_reason} onChange={(event) => form.setData('replacement_reason', event.target.value)} /></Field>
-                            <Field label="Kata sandi dokter" htmlFor="replacement-password" error={form.errors.signature_password} required><Input id="replacement-password" type="password" autoComplete="current-password" value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
+                            <Field label={credential.label} htmlFor="replacement-password" error={form.errors.signature_password} required><Input id="replacement-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                         </div>}
                         <Field error={form.errors.konten} htmlFor="letter-content" label="Keterangan tambahan"><Textarea id="letter-content" maxLength={10000} onChange={(event) => form.setData('konten', event.target.value)} placeholder="Keterangan tambahan sesuai kondisi pasien. Kosongkan untuk mengikuti format klinik atau isi template." rows={6} value={form.data.konten} /></Field>
-                        <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end"><Button asChild variant="secondary"><Link href="/persuratan">Batal</Link></Button><Button disabled={form.processing} type="submit"><Plus className="size-4" />{form.processing ? 'Menerbitkan…' : 'Terbitkan surat'}</Button></div>
+                        <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end"><Button asChild variant="secondary"><Link href="/persuratan" onClick={(event) => handleBackNavigation(event, '/persuratan')}>Batal</Link></Button><Button disabled={form.processing} type="submit"><Plus className="size-4" />{form.processing ? 'Menerbitkan…' : 'Terbitkan surat'}</Button></div>
                     </form>
                 </CardContent>
             </Card>

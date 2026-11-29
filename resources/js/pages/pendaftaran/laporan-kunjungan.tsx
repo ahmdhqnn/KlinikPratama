@@ -1,6 +1,6 @@
 import { ActionButton } from '@/components/ui/action-button';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { CalendarDays, CheckCircle2, Clock3, Download } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
@@ -140,8 +140,8 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                             <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                             <TableCell>
                                                 <div className="flex items-center justify-center gap-2">
-                                                    <ActionButton disabledReason="Tiket antrean belum tersedia untuk kunjungan ini." disabled={!visit.ticketUrl} asChild action="print" label="Cetak tiket antrean"><a href={visit.ticketUrl ?? ''} /></ActionButton>
-                                                    <ActionButton disabledReason="Kunjungan pada tahap ini belum dapat diubah." disabled={!visit.editUrl} asChild action="edit" label={visit.pendingReservation ? 'Konfirmasi reservasi' : 'Ubah kunjungan'}><a href={visit.editUrl ?? ''} /></ActionButton>
+                                                    <ActionButton disabledReason="Tiket antrean belum tersedia untuk kunjungan ini." disabled={!visit.ticketUrl} asChild action="print" label="Cetak tiket antrean"><Link href={visit.ticketUrl ?? ''} /></ActionButton>
+                                                    <ActionButton disabledReason="Kunjungan pada tahap ini belum dapat diubah." disabled={!visit.editUrl} asChild action="edit" label={visit.pendingReservation ? 'Konfirmasi reservasi' : 'Ubah kunjungan'}><Link href={visit.editUrl ?? ''} /></ActionButton>
                                                     <ActionButton disabledReason="Hanya kunjungan yang belum dilayani yang dapat dibatalkan." disabled={!visit.cancelUrl} onClick={() => {
                                                         confirmAction('Batalkan kunjungan ini?', () => { router.post(visit.cancelUrl as string); }, 'Batalkan');
                                                     }} action="cancel" label="Batalkan kunjungan" />

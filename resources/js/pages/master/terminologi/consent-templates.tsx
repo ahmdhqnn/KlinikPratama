@@ -18,6 +18,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { paginateItems } from '@/lib/client-pagination';
 
 const url = '/master/template-persetujuan';
 const labels = {
@@ -59,6 +60,8 @@ export default function ConsentTemplates({ templates, releases }: { templates: T
     const shown = templates.filter((item) => Boolean(item.deleted_at) === (tab === 'arsip')
         && (!clinic || item.clinic_type === clinic) && (!release || item.release === release)
         && (!search || [item.code, item.version, item.sop_reference].some((value) => value?.toLocaleLowerCase('id-ID').includes(search))));
+    const [page, setPage] = useState(1);
+    const pagedTemplates = paginateItems(shown, page, 10);
     const exportQuery = new URLSearchParams({ tab });
     if (search) exportQuery.set('search', search);
     if (clinic) exportQuery.set('poli', clinic);
@@ -125,11 +128,11 @@ export default function ConsentTemplates({ templates, releases }: { templates: T
                     <FilterSubmit />
                 </form>
             </FilterPanel>
-            <ReportTableCard title={tab === 'arsip' ? 'Arsip template SOP' : 'Daftar template SOP'} description={new Intl.NumberFormat('id-ID').format(shown.length) + ' template sesuai filter.'} icon={<FileText className="size-5" />}>
+            <ReportTableCard title={tab === 'arsip' ? 'Arsip template SOP' : 'Daftar template SOP'} description={new Intl.NumberFormat('id-ID').format(shown.length) + ' template sesuai filter.'} icon={<FileText className="size-5" />} onPageChange={setPage} pagination={pagedTemplates}>
                         <Table className="min-w-[48rem]">
                             <TableHeader><TableRow><TableHead>Kode dan rilis</TableHead><TableHead>Poli</TableHead><TableHead>Versi / SOP</TableHead><TableHead>Bentuk</TableHead><TableHead>Status</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader>
                             <TableBody>
-                                {shown.map((item) => <TableRow key={item.id}>
+                                {pagedTemplates.items.map((item) => <TableRow key={item.id}>
                                     <TableCell><strong>{item.code}</strong><p className="text-xs text-neutral-600">{item.release}</p></TableCell>
                                     <TableCell className="capitalize">{item.clinic_type}</TableCell>
                                     <TableCell>{item.version}<p className="text-xs text-neutral-600">{item.sop_reference}</p></TableCell>

@@ -37,7 +37,7 @@ class GeneralAssessment
         'handover_follow_up' => 'Tindak lanjut serah terima',
     ];
 
-    public const DENTAL_FIELDS = ['general_condition', 'progression', 'progression_notes'];
+    public const DENTAL_FIELDS = ['general_condition', 'progression', 'progression_notes', 'mobility', 'special_needs_status', 'special_needs'];
 
     public const HANDOVER_FIELDS = ['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up'];
 

@@ -81,16 +81,16 @@ export default function NurseDashboard({ stats, visits, followUp, schedules, cli
                     </CardHeader>
                     <CardContent>
                         <ul className="divide-y divide-neutral-100">
-                            {signatureWitnessQueue.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                                <div className="min-w-0">
-                                    <p className="break-words text-sm font-semibold">{item.patient} <span className="font-normal text-neutral-500">· {item.visitNumber}</span></p>
-                                    <p className="break-words text-sm text-neutral-600">{item.procedure}</p>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant={item.signed ? 'warning' : 'examination'}>{item.signed ? 'Menunggu saksi' : 'Menunggu pasien'}</Badge>
+                            {signatureWitnessQueue.map((item) => <li key={item.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Badge className="shrink-0" variant={item.signed ? 'warning' : 'examination'}>{item.signed ? 'Menunggu saksi' : 'Menunggu pasien'}</Badge>
                                     <Button asChild size="sm" variant={item.signed ? 'default' : 'secondary'}>
                                         <Link href={item.url}>{item.signed ? 'Konfirmasi saksi' : 'Lihat sesi'}</Link>
                                     </Button>
+                                </div>
+                                <div className="min-w-0 text-sm">
+                                    <p className="break-words font-medium text-neutral-950">{item.patient} · {item.visitNumber}</p>
+                                    <p className="break-words text-neutral-600">{item.procedure}</p>
                                 </div>
                             </li>)}
                         </ul>

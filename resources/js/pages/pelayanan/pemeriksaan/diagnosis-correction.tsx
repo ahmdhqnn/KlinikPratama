@@ -7,9 +7,11 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Search, ShieldCheck } from 'lucide-react';
 import { handleBackNavigation } from '@/lib/navigation';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
 import { useEffect, useState, type FormEvent } from 'react';
 
 interface Diagnosis { key: number; code: string | null; name: string; type: string; tooth: string | null; status: string; }
@@ -22,6 +24,7 @@ interface Props {
 }
 
 export default function DiagnosisCorrection({ visit, diagnoses, history, baseHash, requestId, storeUrl, searchUrl, backUrl }: Props) {
+    const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const form = useForm({ base_hash: baseHash, request_id: requestId, diagnosis_key: diagnoses[0]?.key ?? -1, terminology_id: '', reason: '', review_clinical_impact: false, signature_password: '' });
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<Term[]>([]);
@@ -48,7 +51,7 @@ export default function DiagnosisCorrection({ visit, diagnoses, history, baseHas
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.post(storeUrl, { preserveScroll: true, onSuccess: () => window.location.assign(backUrl), onFinish: () => form.reset('signature_password') });
+        form.post(storeUrl, { preserveScroll: true, onSuccess: () => router.visit(backUrl), onFinish: () => form.reset('signature_password') });
     }
 
     return <>
@@ -71,7 +74,7 @@ export default function DiagnosisCorrection({ visit, diagnoses, history, baseHas
                     <Field htmlFor="correction-reason" label="Alasan koreksi dan hasil tinjauan klinis" required error={form.errors.reason}><Textarea id="correction-reason" required minLength={10} maxLength={2000} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} rows={4} /></Field>
                     <label className="flex items-start gap-2 text-sm leading-6"><Checkbox checked={form.data.review_clinical_impact} onCheckedChange={(checked) => form.setData('review_clinical_impact', checked === true)} /><span>Saya telah memeriksa kesesuaian diagnosis, dampaknya pada terapi dan rujukan, serta kebutuhan tindak lanjut atau komunikasi kepada petugas terkait.</span></label>
                     {form.errors.review_clinical_impact && <p role="alert" className="text-sm text-red-700">{form.errors.review_clinical_impact}</p>}
-                    <Field htmlFor="correction-password" label="Kata sandi akun" required error={form.errors.signature_password}><Input id="correction-password" type="password" autoComplete="current-password" required value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
+                    <Field htmlFor="correction-password" label={credential.label} required error={form.errors.signature_password}><Input id="correction-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} required value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                     {form.errors.base_hash && <Alert action={<Button size="sm" type="button" variant="secondary" onClick={() => window.location.reload()}>Muat ulang catatan</Button>} dismissible={false} variant="default"><AlertTriangle aria-hidden="true" className="size-4" /><AlertTitle>Catatan berubah</AlertTitle><AlertDescription>{form.errors.base_hash}</AlertDescription></Alert>}
                     <div className="flex justify-end"><Button type="submit" disabled={!selected || !form.data.review_clinical_impact || form.data.reason.trim().length < 10 || form.processing}>Simpan addendum coding</Button></div>
                 </fieldset></form>

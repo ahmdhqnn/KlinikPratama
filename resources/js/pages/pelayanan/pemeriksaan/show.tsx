@@ -48,11 +48,14 @@ import { missingCariesDetails } from '@/lib/dental-assessment';
 import { dentalIntraoralNarrative, intraoralNarrativeLimit, syncIntraoralNarrative } from '@/lib/dental-intraoral-narrative';
 import { candidateFindings, dentalDiagnosisDescription, dentalFindingDetails, dentalSurfaceLabel, dentalTreatmentSearches, diagnosisMatchesFindings, groupDentalDiagnoses, isDentalDiagnosisRecorded, wholeToothFindingCodes, type DentalDiagnosisCandidate, type DentalDiagnosisGroup } from '@/lib/dental-diagnosis';
 import { examinationState } from '@/lib/examination-state';
+import { paginateItems } from '@/lib/client-pagination';
 import { paginateOdontogram, selectedOdontogramTeeth } from '@/lib/odontogram-selection';
 import { RecordedTableNote } from '@/components/kunjungan/recorded-table-note';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
 import ProcedureConsent, { type ProcedureConsentProps } from './procedure-consent';
-import { Head, Link, useForm } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ClipboardCheck, ClipboardPlus, FileText, HeartPulse, Pill, Play, Plus, Search, Stethoscope, UserRound, X } from 'lucide-react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ClipboardCheck, ClipboardPlus, FileText, HeartPulse, Pill, Play, Plus, Search, Stethoscope, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -287,6 +290,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
     }
 
     const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
+    const signingCredential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const [reviewPageStale, setReviewPageStale] = useState(false);
     const [dentition, setDentition] = useState<'adult' | 'primary'>('adult');
     const [treatmentMode, setTreatmentMode] = useState<'icd9cm' | 'clinic' | 'manual'>(() => (treatments.length > 0 ? 'clinic' : 'icd9cm'));
@@ -300,6 +304,15 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
     const [selectedDentalFindingKeys, setSelectedDentalFindingKeys] = useState<string[]>([]);
     const [odontogramPage, setOdontogramPage] = useState(1);
     const odontogramPagination = paginateOdontogram(visit.odontogram, odontogramPage);
+    const [diagnosisPage, setDiagnosisPage] = useState(1);
+    const [treatmentPage, setTreatmentPage] = useState(1);
+    const [clinicRxPage, setClinicRxPage] = useState(1);
+    const [externalRxPage, setExternalRxPage] = useState(1);
+    const [referralPage, setReferralPage] = useState(1);
+    const pagedDiagnoses = paginateItems(visit.diagnoses, diagnosisPage, 5);
+    const pagedTreatments = paginateItems(visit.treatments, treatmentPage, 5);
+    const pagedReferrals = paginateItems(visit.referrals, referralPage, 5);
+    const showOralHygieneIndex = isDental && (workflow.gigi_ohis || visit.examination?.oralHygieneIndex != null);
     const [undoFinding, setUndoFinding] = useState<DentalFinding | null>(null);
     const [bodyFindingDraft, setBodyFindingDraft] = useState({ ...emptyBodyFinding });
     const [addendumBodyDraft, setAddendumBodyDraft] = useState({ ...emptyBodyFinding });
@@ -1183,8 +1196,23 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
             || ['Observasi awal', 'Kondisi umum', 'Kesadaran', 'Catatan rincian keluhan', 'Catatan pengkajian sistem tubuh', 'Masalah / kebutuhan teridentifikasi', 'Tindakan awal sesuai kewenangan', 'Tindak lanjut serah terima', ...(isDental ? ['Visual ekstraoral awal perawat - simetri wajah', 'Visual ekstraoral awal perawat - pembengkakan', 'Tanda bahaya gigi / mulut', 'Kondisi kesehatan yang perlu diketahui dokter gigi'] : [])].includes(label)
         ))
         : [];
+    const physicalNurseReferenceItems: Array<[string, string]> = visit.screening ? (() => {
+        const items: Array<[string, string]> = [];
+        const complaint = normalizeClinicalAnswer(visit.screening.complaint);
+        if (complaint) items.push(['Keluhan utama', complaint]);
+        if (isDental) {
+            for (const [label, val] of nurseDentalPainReference) {
+                if (!items.some(([existing]) => existing === label)) items.push([label, val]);
+            }
+        }
+        for (const [label, value] of physicalNurseHandoverRows) {
+            const clean = normalizeClinicalAnswer(value);
+            if (clean && !items.some(([existing]) => existing === label)) items.push([label, clean]);
+        }
+        return items;
+    })() : [];
     const hasPhysicalNurseReference = Boolean(
-        visit.screening && (Boolean(normalizeClinicalAnswer(visit.screening.complaint)) || physicalNurseHandoverRows.length > 0 || oralObservations.length > 0),
+        visit.screening && (physicalNurseReferenceItems.length > 0 || oralObservations.length > 0),
     );
     const hasRepeatVitals = Boolean(
         physicalForm.data.td_sistole_ulang || physicalForm.data.td_diastole_ulang || physicalForm.data.nadi_ulang || physicalForm.data.suhu_ulang,
@@ -1210,7 +1238,29 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                     </div>
                 </header>
                 {activeTab === 'diagnosa' && unresolvedDiagnoses.length > 0 && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Diagnosis perlu pemetaan ICD-10 WHO</AlertTitle><AlertDescription>{visit.examination?.signedAt ? 'Catatan ini ditandatangani dengan diagnosis unresolved pada kondisi darurat/downtime. Tindak lanjuti rekonsiliasi coding sesuai penugasan klinik.' : 'Diagnosis manual atau kode tanpa verifikasi katalog masih tersimpan sebagai draf. Tinjau pada bagian Diagnosis sebelum finalisasi normal.'}</AlertDescription></Alert>}
-                {!!visit.cancelledDraftEntries?.length && <details className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"><summary className="cursor-pointer text-sm font-semibold text-neutral-900">Riwayat pembatalan entri draf ({visit.cancelledDraftEntries.length})</summary><ul className="mt-4 divide-y divide-neutral-200">{visit.cancelledDraftEntries.map((entry) => <li key={`${entry.kind}-${entry.id}`} className="space-y-1 py-3 text-sm"><p className="font-medium text-neutral-900">{entry.kind}: {entry.label}</p>{entry.details && <p className="whitespace-pre-wrap text-neutral-600">{entry.details}</p>}<p className="text-neutral-600">Alasan: {entry.reason}</p><p className="text-xs text-neutral-500">Dibatalkan {entry.at} · Operator #{entry.actorId}</p></li>)}</ul></details>}
+                {!!visit.cancelledDraftEntries?.length && (
+                    <details className="group/disclosure min-w-0 rounded-xl bg-surface" id="cancelled-draft-entries">
+                        <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 [&::-webkit-details-marker]:hidden">
+                            <div className="min-w-0 text-sm leading-6">
+                                <p className="font-semibold text-neutral-950">{`Riwayat pembatalan entri draf (${visit.cancelledDraftEntries.length})`}</p>
+                                <p className="line-clamp-2 text-neutral-600">Catatan entri draf diagnosis, tindakan, resep, atau odontogram yang dibatalkan pada kunjungan ini.</p>
+                            </div>
+                            {disclosureToggle}
+                        </summary>
+                        <div className="border-t border-neutral-200 px-4 pb-4 pt-2 sm:px-5 sm:pb-5">
+                            <ul className="divide-y divide-neutral-200">
+                                {visit.cancelledDraftEntries.map((entry) => (
+                                    <li key={`${entry.kind}-${entry.id}`} className="space-y-1 py-3 text-sm">
+                                        <p className="font-medium text-neutral-900">{entry.kind}: {entry.label}</p>
+                                        {entry.details && <p className="whitespace-pre-wrap text-neutral-600">{entry.details}</p>}
+                                        <p className="text-neutral-600">Alasan: {entry.reason}</p>
+                                        <p className="text-xs text-neutral-500">Dibatalkan {entry.at} · Operator #{entry.actorId}</p>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </details>
+                )}
 
                 <Card><CardContent className="space-y-4 p-5 sm:p-6">
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -1245,7 +1295,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                 </Alert>}
                 {visit.screeningSubmitted && ['darurat', 'segera'].includes(visit.screening?.priority ?? '') && <Alert dismissible={false} variant={visit.screening?.priority === 'darurat' ? 'destructive' : 'default'}>
                     <AlertTriangle aria-hidden="true" /><AlertTitle>Prioritas pengkajian perawat · {visit.screening?.priority}</AlertTitle>
-                    <AlertDescription>{visit.screening?.summary?.['Tanda bahaya gigi / mulut'] ?? 'Tinjau hasil pengkajian sebelum melanjutkan.'}</AlertDescription>
+                    <AlertDescription>{visit.screening?.summary?.['Tanda bahaya gigi / mulut'] ?? visit.screening?.summary?.['Tanda bahaya / hasil penilaian'] ?? 'Tinjau hasil pengkajian sebelum melanjutkan.'}</AlertDescription>
                 </Alert>}
                 <details open={!visit.examination || ['darurat', 'segera'].includes(visit.screening?.priority ?? '')} id="nurse-assessment-summary" className="group/disclosure rounded-xl bg-surface"><summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 [&::-webkit-details-marker]:hidden"><div className="min-w-0 text-sm leading-6"><p className="font-semibold">Ringkasan pengkajian awal perawat</p><p className="line-clamp-2 text-neutral-600">TD: {visit.screening ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : 'Belum diukur'} | Nadi: {visit.screening?.pulse ?? 'Belum diukur'} | Alergi: {visit.screening?.allergyHistory || 'Belum diketahui'} | Keluhan: {visit.screening?.complaint || 'Belum dicatat'}</p></div>{disclosureToggle}</summary><Card className="rounded-t-none border-t border-neutral-200"><CardHeader><div className="flex items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-600"><Stethoscope className="size-5" /></span><div className="min-w-0 space-y-1"><CardTitle>Ringkasan pengkajian awal perawat</CardTitle><CardDescription>Isian tersimpan dari pengkajian {isDental ? 'Poli Gigi dan Mulut' : 'Poli Umum'} untuk konteks pemeriksaan dokter.</CardDescription></div></div></CardHeader><CardContent className="space-y-5">
                     {visit.screening ? <>
@@ -1290,7 +1340,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             setConsentUrl(null);
                             if (resumeSignature) setFinishAfterDraft(true);
                         }} />
-                            : consentLoadFailed ? <p role="alert" className="text-sm text-red-700">Persetujuan gagal dimuat. <a className="underline" href={consentUrl ?? undefined}>Buka halaman persetujuan</a></p>
+                            : consentLoadFailed ? <p role="alert" className="text-sm text-red-700">Persetujuan gagal dimuat. <Link className="underline" href={consentUrl ?? ''}>Buka halaman persetujuan</Link></p>
                             : <ConsentDialogSkeleton label="Memuat persetujuan…" />}
                     </DialogContent>
                 </Dialog>
@@ -1499,7 +1549,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                         </p>
                                     </div>
                                 )}
-                                <Button type="button" size="sm" variant="secondary" onClick={() => navigateSection('anamnesis')}>{(showDoctorComplaintDetails || showDoctorSystemReview || showDoctorDentalPain) ? 'Lengkapi anamnesis & ROS' : 'Riwayat lain'}</Button>
+                                <div className="flex justify-end">
+                                    <Button type="button" size="sm" variant="secondary" onClick={() => navigateSection('anamnesis')}>{(showDoctorComplaintDetails || showDoctorSystemReview || showDoctorDentalPain) ? 'Lengkapi anamnesis & ROS' : 'Riwayat lain'}</Button>
+                                </div>
                             </section>
                             <section className="space-y-4 rounded-xl border border-neutral-200 p-4">
                                 <h4 className="font-semibold">O · Objektif</h4>
@@ -1518,7 +1570,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 )}
                                 {!isDental && Object.values(visit.examination?.physicalSystems ?? {}).some(Boolean) && <SoapEntries entries={Object.values(visit.examination?.physicalSystems ?? {}).filter((item): item is string => Boolean(item))} empty="" />}
                                 {!isDental && Boolean(visit.examination?.bodyMap?.findings.length) && <SoapEntries entries={visit.examination?.bodyMap?.findings.map(describeGeneralFinding) ?? []} empty="" />}
-                                <Button type="button" size="sm" variant="secondary" onClick={() => navigateSection(physicalTab)}>{isDental ? 'Buka odontogram' : 'Buka pemeriksaan interaktif'}</Button>
+                                <div className="flex justify-end">
+                                    <Button type="button" size="sm" variant="secondary" onClick={() => navigateSection(physicalTab)}>{isDental ? 'Buka odontogram' : 'Buka pemeriksaan interaktif'}</Button>
+                                </div>
                             </section>
                             <section className="space-y-4 rounded-xl border border-neutral-200 p-4">
                                 <h4 className="font-semibold">A · Asesmen</h4>
@@ -1526,7 +1580,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 <Field htmlFor="soap-differential" label="Diagnosis banding" error={differentialForm.errors.diagnosis_banding}>
                                     <Textarea id="soap-differential" maxLength={5000} rows={3} value={differentialForm.data.diagnosis_banding} onChange={(event) => differentialForm.setData('diagnosis_banding', event.target.value)} />
                                 </Field>
-                                <Button type="button" size="sm" variant="secondary" onClick={() => advanceSection('soap', 'diagnosa')}>Lanjut ke Diagnosis</Button>
+                                <div className="flex justify-end">
+                                    <Button type="button" size="sm" variant="secondary" onClick={() => advanceSection('soap', 'diagnosa')}>Lanjut ke Diagnosis</Button>
+                                </div>
                             </section>
                             <section className="space-y-4 rounded-xl border border-neutral-200 p-4">
                                 <h4 className="font-semibold">P · Rencana</h4>
@@ -1557,7 +1613,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                         </Select>
                                     </Field>
                                 </div>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap justify-end gap-2">
                                     <Button type="button" size="sm" variant="secondary" onClick={() => advanceSection('soap', 'tindakan')}>Tindakan</Button>
                                     <Button type="button" size="sm" variant="secondary" onClick={() => advanceSection('soap', 'resep')}>Resep klinik</Button>
                                 </div>
@@ -1588,25 +1644,18 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             )}
                         </div>
                         {hasPhysicalNurseReference && showPhysicalNurseReference && visit.screening && (
-                            <section className="relative space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 pr-12 text-amber-950" aria-label="Acuan pemeriksaan dari perawat">
-                                <Button type="button" variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Tutup acuan pemeriksaan dari perawat" onClick={() => setShowPhysicalNurseReference(false)}><X className="size-4" /></Button>
-                                <p className="whitespace-pre-wrap text-sm"><strong>Keluhan:</strong> {visit.screening.complaint || 'Belum dicatat'}</p>
-                                {physicalNurseHandoverRows.length > 0 && (
-                                    <>
-                                        <h4 className="text-sm font-semibold">Temuan awal dan tindak lanjut dari perawat</h4>
-                                        <dl className="grid gap-3 sm:grid-cols-2">
-                                            {physicalNurseHandoverRows.map(([label, value]) => <div key={label}><dt className="text-xs text-neutral-500">{label}</dt><dd className="whitespace-pre-wrap text-sm">{value}</dd></div>)}
-                                        </dl>
-                                    </>
-                                )}
-                                <p className="text-xs text-neutral-600">Gunakan temuan awal sebagai acuan. Catat hasil pemeriksaan objektif dokter {isDental ? 'pada pemeriksaan ekstraoral, intraoral, dan odontogram.' : 'pada diagram dan lokasi keluhan.'}</p>
-                                {oralObservations.length > 0 && (
-                                    <section aria-label="Observasi mukosa dari perawat" className="space-y-2 border-t border-amber-200 pt-3">
-                                        <h4 className="text-sm font-semibold">Observasi mukosa dari perawat</h4>
-                                        <dl className="grid gap-3 sm:grid-cols-2">{oralObservations.map(([label, value]) => <div key={label}><dt className="text-xs">{label}</dt><dd className="whitespace-pre-wrap text-sm">{value}</dd></div>)}</dl>
-                                    </section>
-                                )}
-                            </section>
+                            <NurseReferenceCallout
+                                closeLabel="Tutup acuan pemeriksaan dari perawat"
+                                description={`Gunakan temuan awal sebagai acuan. Catat hasil pemeriksaan objektif dokter ${isDental ? 'pada pemeriksaan ekstraoral, intraoral, dan odontogram.' : 'pada diagram dan lokasi keluhan.'}`}
+                                extraSections={oralObservations.length > 0 ? [{
+                                    title: 'Observasi mukosa dari perawat',
+                                    ariaLabel: 'Observasi mukosa dari perawat',
+                                    items: oralObservations.map(([label, value]) => [label, String(value ?? '')]),
+                                }] : []}
+                                items={physicalNurseReferenceItems}
+                                onClose={() => setShowPhysicalNurseReference(false)}
+                                title="Acuan pemeriksaan dari perawat"
+                            />
                         )}
                     <fieldset className="min-w-0" disabled={saving}><form className="space-y-5" onSubmit={(event) => submitClinicalSection(event, 'pemeriksaan')}>
                         {showRepeatVitals && (
@@ -1668,7 +1717,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 if (isDental) intraoralEdited.current = true;
                                 setPhysicalData('pemeriksaan_fisik', event.target.value);
                             }} placeholder={isDental ? 'Temuan mukosa, gingiva, jaringan lunak, dan oklusi yang diperiksa.' : 'Ringkasan temuan pemeriksaan fisik.'} rows={isDental ? 6 : 4} value={intraoralValue} />
-                            {isDental && canEdit && <p id="intraoral-source" className="mt-2 text-sm text-neutral-600">
+                            {isDental && canEdit && <p id="intraoral-source" className="mt-1.5 text-xs text-neutral-500">
                                 {intraoralNarrative.length > intraoralNarrativeLimit
                                     ? 'Naratif dari odontogram melebihi batas 10.000 karakter. Ringkas temuan yang relevan di kolom ini.'
                                     : 'Kolom kosong diisi dari odontogram yang sudah disimpan. Tinjau naratif dan lengkapi hanya dengan hasil yang Anda periksa.'}
@@ -1676,13 +1725,17 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                         </Field>
 
                         {isDental && (
-                            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
+                            showOralHygieneIndex ? (
+                                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
+                                    <Field error={physicalForm.errors.pemeriksaan_ekstraoral} htmlFor="extraoral" label="Hasil pemeriksaan ekstraoral"><Textarea disabled={!canEdit} id="extraoral" onChange={(event) => physicalForm.setData('pemeriksaan_ekstraoral', event.target.value)} placeholder="Asimetri/pembengkakan wajah, bibir, kelenjar getah bening, bukaan mulut" rows={3} value={physicalForm.data.pemeriksaan_ekstraoral} /></Field>
+                                    <Field error={physicalForm.errors.oral_hygiene_index} htmlFor="oral-hygiene-index" label="Skor OHI-S (0,0 – 6,0)">
+                                        <Input disabled={!canEdit} id="oral-hygiene-index" max={6} min={0} onChange={(event) => physicalForm.setData('oral_hygiene_index', event.target.value)} placeholder="Contoh: 1.5" step="0.1" type="number" value={physicalForm.data.oral_hygiene_index} />
+                                        <p className="mt-1 text-xs text-neutral-500">Baik: 0–1,2 · Sedang: 1,3–3,0 · Buruk: 3,1–6,0</p>
+                                    </Field>
+                                </div>
+                            ) : (
                                 <Field error={physicalForm.errors.pemeriksaan_ekstraoral} htmlFor="extraoral" label="Hasil pemeriksaan ekstraoral"><Textarea disabled={!canEdit} id="extraoral" onChange={(event) => physicalForm.setData('pemeriksaan_ekstraoral', event.target.value)} placeholder="Asimetri/pembengkakan wajah, bibir, kelenjar getah bening, bukaan mulut" rows={3} value={physicalForm.data.pemeriksaan_ekstraoral} /></Field>
-                                <Field error={physicalForm.errors.oral_hygiene_index} htmlFor="oral-hygiene-index" label="Skor OHI-S (0,0 – 6,0)">
-                                    <Input disabled={!canEdit} id="oral-hygiene-index" max={6} min={0} onChange={(event) => physicalForm.setData('oral_hygiene_index', event.target.value)} placeholder="Contoh: 1.5" step="0.1" type="number" value={physicalForm.data.oral_hygiene_index} />
-                                    <p className="mt-1 text-xs text-neutral-500">Baik: 0–1,2 · Sedang: 1,3–3,0 · Buruk: 3,1–6,0</p>
-                                </Field>
-                            </div>
+                            )
                         )}
                         {showDoctorMucosa && (
                             <DoctorMucosaObservationSection
@@ -1722,7 +1775,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 <Button onClick={() => changeDentition('adult')} size="sm" type="button" variant={dentition === 'adult' ? 'default' : 'secondary'}>Permanen · 32</Button>
                                 <Button onClick={() => changeDentition('primary')} size="sm" type="button" variant={dentition === 'primary' ? 'default' : 'secondary'}>Desidui · 20</Button>
                             </div>
-                        <div className="grid min-w-0 items-start gap-5 2xl:grid-cols-2"><section aria-label="Diagram odontogram" className="min-w-0 space-y-4 rounded-2xl border border-neutral-200/90 bg-neutral-50/50 p-4 sm:p-5">
+                        <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-2"><section aria-label="Diagram odontogram" className="flex min-w-0 flex-col rounded-xl border border-neutral-200 bg-neutral-50/50 p-4 sm:p-5">
                             <OdontogramFdi
                                 dentition={dentition}
                                 disabled={(!canEdit && !canCorrect) || saving}
@@ -1735,7 +1788,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
 
                         </section>
                         {(canEdit || canCorrect) && (
-                            <fieldset tabIndex={-1} id="dental-action-panel" className="min-w-0 rounded-xl border border-neutral-200 p-4 sm:p-5" disabled={saving}><form className="space-y-5" onSubmit={submitDentalFinding}><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold" aria-live="polite">{dentalForm.data.tooth_fdi ? `Gigi aktif ${dentalForm.data.tooth_fdi}` : 'Pilih gigi pada peta'}</h3><span className="text-xs text-neutral-500">1 layar ringkas · pilih gigi, permukaan, rincian & simpan</span></div>
+                            <fieldset tabIndex={-1} id="dental-action-panel" className="flex min-w-0 flex-col rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5" disabled={saving}><form className="flex flex-1 flex-col gap-5" onSubmit={submitDentalFinding}><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold" aria-live="polite">{dentalForm.data.tooth_fdi ? `Gigi aktif ${dentalForm.data.tooth_fdi}` : 'Pilih gigi pada peta'}</h3><span className="text-xs text-neutral-500">1 layar ringkas · pilih gigi, permukaan, rincian & simpan</span></div>
                                 <div className="grid min-w-0 items-start gap-4 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
                                     <div className="min-w-0 sm:col-start-1 sm:row-start-1"><div className="flex items-center gap-3 rounded-xl bg-neutral-50 p-3"><span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-neutral-50 font-sans tabular-nums text-xl font-semibold" aria-label="Gigi terpilih">{dentalForm.data.tooth_fdi || <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-6"><path d="M12 5C9.5 3 6 3 4.5 5.5 2.5 9 5 13 5.5 16c.3 2 1.2 5 2.5 5 1.5 0 1-7 4-7s2.5 7 4 7c1.3 0 2.2-3 2.5-5 .5-3 3-7 1-10.5C18 3 14.5 3 12 5Z" /></svg>}</span><div className="min-w-0"><p className="text-sm font-semibold">{dentalForm.data.tooth_fdi ? `Gigi ${dentalForm.data.tooth_fdi}` : 'Belum ada gigi dipilih'}</p><p className="mt-1 text-xs leading-5 text-neutral-500">Pilih gigi pada peta atau nomor FDI di bawah.</p></div></div></div>
                                     <div className="order-4 flex min-w-0 items-stretch sm:order-none sm:col-start-2 sm:row-span-2 sm:row-start-1"><DentalClinicalControls mode="surface" tooth={dentalForm.data.tooth_fdi} surface={dentalForm.data.surface} selectedSurfaces={dentalForm.data.surfaces} finding={dentalForm.data.finding_code} details={dentalForm.data.details} disabled={!dentalForm.data.tooth_fdi || saving || (dentalOptions.wholeToothFindings ?? ['missing', 'unerupted']).includes(dentalForm.data.finding_code)} onSurface={toggleDentalSurface} onChange={(details) => dentalForm.setData('details', details)} /></div>
@@ -1751,37 +1804,36 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                         </Select>
                                     </Field>
                                     </div>
-                                    <div className="min-w-0 space-y-4"></div>
                                     <div className="order-5 min-w-0 sm:order-none sm:col-start-2 sm:row-start-3"><Field error={dentalForm.errors.surface} htmlFor="dental-surface" label="Permukaan" required>
                                         <div id="dental-surface" className="flex flex-wrap gap-2">{Object.entries(dentalOptions.surfaces).map(([code, label]) => <Button key={code} type="button" size="sm" variant={(dentalForm.data.surfaces.length ? dentalForm.data.surfaces : [dentalForm.data.surface]).includes(code) ? 'default' : 'secondary'} aria-pressed={(dentalForm.data.surfaces.length ? dentalForm.data.surfaces : [dentalForm.data.surface]).includes(code)} disabled={(dentalOptions.wholeToothFindings ?? ['missing', 'unerupted']).includes(dentalForm.data.finding_code)} title={label} aria-label={`Permukaan ${label}`} onClick={() => toggleDentalSurface(code)}>{code === 'W' ? 'Seluruh gigi' : code}</Button>)}</div>
                                     </Field></div>
                                 </div>
 
-                                <details className="group/disclosure rounded-lg border border-neutral-200 p-3" open={Boolean(Object.keys(dentalForm.data.details).some(key => ['eruption', 'position', 'morphology', 'endodontic', 'prosthesis', 'material', 'restoration_state'].includes(key)) || ['malposition', 'anomaly', 'removable_denture'].includes(dentalForm.data.finding_code))} aria-label="Kondisi dan riwayat perawatan penyerta"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold [&::-webkit-details-marker]:hidden"><span>Kondisi & riwayat perawatan penyerta</span>{disclosureToggle}</summary>{pulpalConflictsWithPsa && <div className="mt-3 space-y-2 text-sm" role="status">
+                                <details className="group/disclosure min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/60" open={Boolean(Object.keys(dentalForm.data.details).some(key => ['eruption', 'position', 'morphology', 'endodontic', 'prosthesis', 'material', 'restoration_state'].includes(key)) || ['malposition', 'anomaly', 'removable_denture'].includes(dentalForm.data.finding_code))} aria-label="Kondisi dan riwayat perawatan penyerta"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3.5 text-sm font-semibold text-neutral-900 [&::-webkit-details-marker]:hidden"><span>Kondisi & riwayat perawatan penyerta</span>{disclosureToggle}</summary><div className="space-y-3 border-t border-neutral-200 bg-surface p-4">{pulpalConflictsWithPsa && <div className="space-y-2 text-sm" role="status">
                                     <p>Diagnosis pulpa yang masih terpilih: {dentalOptions.detailOptions?.pulpal?.[pulpal] ?? pulpal}. Tinjau pilihan tersebut. Jika hanya mencatat riwayat PSA, kosongkan diagnosis pulpa pada temuan ini.</p>
-                                    <Button type="button" size="sm" variant="secondary" onClick={() => {
+                                    <div className="flex justify-end"><Button type="button" size="sm" variant="secondary" onClick={() => {
                                         dentalForm.setData('details', { ...dentalForm.data.details, pulpal: '' });
                                         dentalForm.clearErrors('details.pulpal' as keyof typeof dentalForm.data);
-                                    }}>Kosongkan diagnosis pulpa</Button>
-                                </div>}<p className="my-3 text-sm text-neutral-600">Catat kondisi yang dapat menyertai temuan utama, misalnya karies pada gigi yang memakai crown atau sudah PSA. Riwayat perawatan bukan tindakan yang dilakukan pada kunjungan ini. Gunakan regio dan daftar gigi terkait untuk prostesis; tambahkan temuan khusus pada catatan.</p><div className="grid gap-4 sm:grid-cols-2">{['eruption', 'position', 'morphology', 'endodontic', 'prosthesis', 'prosthesis_region', 'material', 'restoration_state'].filter(key => dentalOptions.detailOptions?.[key]).map(key => <Field key={key} htmlFor={`dental-context-${key}`} error={(dentalForm.errors as Record<string, string>)[`details.${key}`]} label={({ eruption: 'Erupsi', position: 'Posisi gigi', morphology: 'Bentuk / ukuran', endodontic: 'Pulpa / riwayat PSA', prosthesis: 'Prostesis / implan', prosthesis_region: 'Regio prostesis (bila relevan)', material: 'Material restorasi / prostesis', restoration_state: 'Jenis restorasi' } as Record<string, string>)[key]}><Select id={`dental-context-${key}`} value={dentalForm.data.details[key] ?? ''} disabled={!dentalForm.data.tooth_fdi} onChange={event => dentalForm.setData('details', { ...dentalForm.data.details, [key]: event.target.value })}><option value="">Belum dicatat / tidak diterapkan</option>{Object.entries(dentalOptions.detailOptions?.[key] ?? {}).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>)}</div>{Boolean(dentalForm.data.details.prosthesis || ['crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'].includes(dentalForm.data.finding_code)) && <Field className="mt-4" htmlFor="dental-prosthesis-span" label="Gigi terkait prostesis (opsional)" error={(dentalForm.errors as Record<string, string>)['details.prosthesis_span']}><Input id="dental-prosthesis-span" placeholder="Nomor FDI dipisahkan koma, misalnya 14, 15, 16" maxLength={200} value={dentalForm.data.details.prosthesis_span ?? ''} onChange={event => dentalForm.setData('details', { ...dentalForm.data.details, prosthesis_span: event.target.value })} /></Field>}</details>
+                                    }}>Kosongkan diagnosis pulpa</Button></div>
+                                </div>}<p className="text-xs leading-5 text-neutral-500">Catat kondisi yang dapat menyertai temuan utama, misalnya karies pada gigi yang memakai crown atau sudah PSA. Riwayat perawatan bukan tindakan yang dilakukan pada kunjungan ini. Gunakan regio dan daftar gigi terkait untuk prostesis; tambahkan temuan khusus pada catatan.</p><div className="grid gap-4 sm:grid-cols-2">{['eruption', 'position', 'morphology', 'endodontic', 'prosthesis', 'prosthesis_region', 'material', 'restoration_state'].filter(key => dentalOptions.detailOptions?.[key]).map(key => <Field key={key} htmlFor={`dental-context-${key}`} error={(dentalForm.errors as Record<string, string>)[`details.${key}`]} label={({ eruption: 'Erupsi', position: 'Posisi gigi', morphology: 'Bentuk / ukuran', endodontic: 'Pulpa / riwayat PSA', prosthesis: 'Prostesis / implan', prosthesis_region: 'Regio prostesis (bila relevan)', material: 'Material restorasi / prostesis', restoration_state: 'Jenis restorasi' } as Record<string, string>)[key]}><Select id={`dental-context-${key}`} value={dentalForm.data.details[key] ?? ''} disabled={!dentalForm.data.tooth_fdi} onChange={event => dentalForm.setData('details', { ...dentalForm.data.details, [key]: event.target.value })}><option value="">Belum dicatat / tidak diterapkan</option>{Object.entries(dentalOptions.detailOptions?.[key] ?? {}).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>)}</div>{Boolean(dentalForm.data.details.prosthesis || ['crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'].includes(dentalForm.data.finding_code)) && <Field htmlFor="dental-prosthesis-span" label="Gigi terkait prostesis (opsional)" error={(dentalForm.errors as Record<string, string>)['details.prosthesis_span']}><Input id="dental-prosthesis-span" placeholder="Nomor FDI dipisahkan koma, misalnya 14, 15, 16" maxLength={200} value={dentalForm.data.details.prosthesis_span ?? ''} onChange={event => dentalForm.setData('details', { ...dentalForm.data.details, prosthesis_span: event.target.value })} /></Field>}</div></details>
                                 {dentalFindingUsesNaturalTooth && <DentalClinicalControls mode="tests" tooth={dentalForm.data.tooth_fdi} surface={dentalForm.data.surface} selectedSurfaces={dentalForm.data.surfaces} finding={dentalForm.data.finding_code} details={dentalForm.data.details} disabled={!dentalForm.data.tooth_fdi || saving} onSurface={toggleDentalSurface} onChange={(details) => dentalForm.setData('details', details)} />}
                                 <section className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4" aria-label="Rincian klinis temuan gigi">
-                                    <div><h4 className="text-sm font-semibold text-neutral-900">Rincian klinis {dentalForm.data.finding_code === 'caries' ? 'karies' : 'temuan gigi'}</h4><p className="mt-1 text-sm text-neutral-600">Catat temuan dan hasil tes pada gigi yang dipilih. Bila hasilnya belum jelas, pilih belum dapat ditentukan dan tambahkan keterangan.</p></div>
+                                    <div><h4 className="text-sm font-semibold text-neutral-900">Rincian klinis {dentalForm.data.finding_code === 'caries' ? 'karies' : 'temuan gigi'}</h4><p className="mt-1 text-xs leading-5 text-neutral-500">Catat temuan dan hasil tes pada gigi yang dipilih. Bila hasilnya belum jelas, pilih belum dapat ditentukan dan tambahkan keterangan.</p></div>
                                     {dentalForm.errors.details && <p role="alert" className="text-sm text-red-600">{dentalForm.errors.details}</p>}
                                     <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
                                         {Object.entries(dentalOptions.detailOptions ?? {}).filter(([key]) => (dentalFindingUsesNaturalTooth && ['pulpal', 'periapical'].includes(key)) || (dentalForm.data.finding_code === 'caries' && ['activity', 'site', 'depth', 'root_severity'].includes(key))).filter(([key]) => key !== 'root_severity' || dentalForm.data.details.site === 'root').map(([key, options]) => <Field key={key} className={['pulpal', 'periapical'].includes(key) ? 'md:col-span-2 xl:col-span-3' : undefined} error={(dentalForm.errors as Record<string, string>)[`details.${key}`]} htmlFor={`dental-detail-${key}`} label={({ icdas: 'Stadium visual ICDAS', activity: 'Aktivitas lesi', site: 'Jenis / lokasi lesi', depth: 'Kedalaman hasil evaluasi', root_severity: 'Kavitas lesi akar', black_class: 'Klasifikasi Black (opsional)', pulpal: 'Diagnosis pulpa', periapical: 'Diagnosis apikal' } as Record<string, string>)[key] ?? key}>
                                             {['pulpal', 'periapical'].includes(key) ? <div id={`dental-detail-${key}`} className="flex flex-wrap gap-2">{Object.entries(options).map(([value, label]) => <Button type="button" key={value} size="sm" className="h-auto min-h-9 whitespace-normal text-left" variant={dentalForm.data.details[key] === value ? 'default' : 'secondary'} aria-pressed={dentalForm.data.details[key] === value} onClick={() => dentalForm.setData('details', { ...dentalForm.data.details, [key]: dentalForm.data.details[key] === value ? '' : value })}>{label}</Button>)}</div> : <Select id={`dental-detail-${key}`} onChange={(event) => dentalForm.setData('details', { ...dentalForm.data.details, [key]: event.target.value })} value={dentalForm.data.details[key] ?? ''}><option value="">Belum dicatat</option>{Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}
                                         </Field>)}
                                     </div>
-                                    {dentalForm.data.finding_code === 'caries' && <details className="group/disclosure rounded-lg border border-neutral-200 p-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold [&::-webkit-details-marker]:hidden"><span>ICDAS dan klasifikasi Black (opsional) · {dentalForm.data.details.icdas ? `Skor ${dentalForm.data.details.icdas}` : 'Tidak diisi'}</span>{disclosureToggle}</summary><p className="my-3 text-sm text-neutral-600">Isi bila dinilai dalam pemeriksaan. Skor ICDAS dan klasifikasi Black dapat dilewati; rincian lesi di atas tetap dicatat sesuai temuan.</p><div className="grid gap-4 sm:grid-cols-2">{Object.entries(dentalOptions.detailOptions ?? {}).filter(([key]) => ['icdas', 'black_class'].includes(key)).filter(([key]) => key !== 'root_severity' || dentalForm.data.details.site === 'root').map(([key, options]) => <Field key={key} className={['pulpal', 'periapical'].includes(key) ? 'md:col-span-2 xl:col-span-3' : undefined} error={(dentalForm.errors as Record<string, string>)[`details.${key}`]} htmlFor={`dental-detail-${key}`} label={({ icdas: 'Stadium visual ICDAS', activity: 'Aktivitas lesi', site: 'Jenis / lokasi lesi', depth: 'Kedalaman hasil evaluasi', root_severity: 'Kavitas lesi akar', black_class: 'Klasifikasi Black (opsional)', pulpal: 'Diagnosis pulpa', periapical: 'Diagnosis apikal' } as Record<string, string>)[key] ?? key}>
+                                    {dentalForm.data.finding_code === 'caries' && <details className="group/disclosure min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/60"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3.5 text-sm font-semibold text-neutral-900 [&::-webkit-details-marker]:hidden"><span>ICDAS dan klasifikasi Black (opsional) · {dentalForm.data.details.icdas ? `Skor ${dentalForm.data.details.icdas}` : 'Tidak diisi'}</span>{disclosureToggle}</summary><div className="space-y-3 border-t border-neutral-200 bg-surface p-4"><p className="text-xs leading-5 text-neutral-500">Isi bila dinilai dalam pemeriksaan. Skor ICDAS dan klasifikasi Black dapat dilewati; rincian lesi di atas tetap dicatat sesuai temuan.</p><div className="grid gap-4 sm:grid-cols-2">{Object.entries(dentalOptions.detailOptions ?? {}).filter(([key]) => ['icdas', 'black_class'].includes(key)).filter(([key]) => key !== 'root_severity' || dentalForm.data.details.site === 'root').map(([key, options]) => <Field key={key} className={['pulpal', 'periapical'].includes(key) ? 'md:col-span-2 xl:col-span-3' : undefined} error={(dentalForm.errors as Record<string, string>)[`details.${key}`]} htmlFor={`dental-detail-${key}`} label={({ icdas: 'Stadium visual ICDAS', activity: 'Aktivitas lesi', site: 'Jenis / lokasi lesi', depth: 'Kedalaman hasil evaluasi', root_severity: 'Kavitas lesi akar', black_class: 'Klasifikasi Black (opsional)', pulpal: 'Diagnosis pulpa', periapical: 'Diagnosis apikal' } as Record<string, string>)[key] ?? key}>
                                         {['pulpal', 'periapical'].includes(key) ? <div id={`dental-detail-${key}`} className="flex flex-wrap gap-2">{Object.entries(options).map(([value, label]) => <Button type="button" key={value} size="sm" className="h-auto min-h-9 whitespace-normal text-left" variant={dentalForm.data.details[key] === value ? 'default' : 'secondary'} aria-pressed={dentalForm.data.details[key] === value} onClick={() => dentalForm.setData('details', { ...dentalForm.data.details, [key]: dentalForm.data.details[key] === value ? '' : value })}>{label}</Button>)}</div> : <Select id={`dental-detail-${key}`} onChange={(event) => dentalForm.setData('details', { ...dentalForm.data.details, [key]: event.target.value })} value={dentalForm.data.details[key] ?? ''}><option value="">Belum dicatat</option>{Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}
-                                    </Field>)}</div></details>}
+                                    </Field>)}</div></div></details>}
                                     <Field error={(dentalForm.errors as Record<string, string>)['details.assessment']} htmlFor="dental-detail-assessment" label="Hasil pemeriksaan dan rencana perawatan">
                                         <Textarea id="dental-detail-assessment" maxLength={3000} rows={3} placeholder="Catat hasil tes, kondisi gigi dan jaringan sekitar, serta rencana perawatan. Tambahkan hasil radiograf bila tersedia." onChange={(event) => dentalForm.setData('details', { ...dentalForm.data.details, assessment: event.target.value.startsWith(assessmentLead) ? event.target.value.slice(assessmentLead.length) : event.target.value })} value={assessmentLead + assessmentManual} />
                                     </Field>
-                                    {dentalForm.data.finding_code === 'caries' && <p className="text-sm text-neutral-600">Lengkapi rincian karies sesuai temuan, lalu catat diagnosis pada tab Diagnosis.</p>}
+                                    {dentalForm.data.finding_code === 'caries' && <p className="text-xs text-neutral-500">Lengkapi rincian karies sesuai temuan, lalu catat diagnosis pada tab Diagnosis.</p>}
                                 </section>
-                                <Field error={dentalForm.errors.notes} htmlFor="dental-notes" label="Catatan temuan" className="border-t border-neutral-200 pt-4">
+                                <Field error={dentalForm.errors.notes} htmlFor="dental-notes" label="Catatan temuan">
                                     <Textarea id="dental-notes" placeholder="Tambahkan keterangan bila diperlukan" onChange={(event) => dentalForm.setData('notes', event.target.value)} rows={2} value={dentalForm.data.notes} />
                                 </Field>
                                 {!canEdit && (
@@ -1792,7 +1844,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                         {isAfter48Hours && <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"><label className="flex cursor-pointer items-start gap-2"><Checkbox checked={dentalForm.data.late_correction_acknowledged} onCheckedChange={(checked) => dentalForm.setData('late_correction_acknowledged', checked === true)} /><span>Konfirmasi koreksi odontogram melewati batas 2×24 jam (PMK 24/2022 Pasal 37).</span></label>{dentalForm.errors.late_correction_acknowledged && <p role="alert" className="text-red-700">{dentalForm.errors.late_correction_acknowledged}</p>}</div>}
                                     </>
                                 )}
-                                <div className="flex flex-wrap justify-end gap-2">
+                                <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4">
                                     <Button disabled={dentalForm.processing} onClick={() => changeDentition(dentition)} type="button" variant="secondary">Kosongkan isian</Button>
                                     <Button disabled={!canSaveDentalFinding} type="submit">{dentalForm.processing ? 'Menyimpan…' : canEdit ? visit.odontogram.some((finding) => finding.toothFdi === dentalForm.data.tooth_fdi && finding.surface === dentalForm.data.surface) ? 'Perbarui temuan' : 'Simpan temuan' : 'Simpan addendum odontogram'}</Button>
                                 </div>
@@ -1807,7 +1859,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 [&::-webkit-details-marker]:hidden">
                                 <div className="min-w-0 space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-sm font-semibold text-neutral-900">Ringkasan odontogram kunjungan (opsional)</span>
+                                        <h4 className="text-sm font-semibold text-neutral-900">Ringkasan odontogram kunjungan (opsional)</h4>
                                         <Badge variant={odontogramSummaryForm.data.ringkasan_odontogram.trim() ? 'complete' : 'default'}>{odontogramSummaryForm.data.ringkasan_odontogram.trim() ? 'Terisi' : 'Opsional'}</Badge>
                                     </div>
                                     <p className="text-xs leading-5 text-neutral-500">Pemeriksaan intraoral di atas sudah terisi otomatis dari temuan odontogram. Buka bila perlu menulis ringkasan tambahan terpisah.</p>
@@ -1822,7 +1874,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                     onSuccess: () => odontogramSummaryForm.setDefaults(odontogramSummaryForm.data),
                                 }));
                             }}>
-                                <Field error={odontogramSummaryForm.errors.ringkasan_odontogram} htmlFor="ringkasan-odontogram" label="Ringkasan odontogram kunjungan (opsional)">
+                                <Field error={odontogramSummaryForm.errors.ringkasan_odontogram} htmlFor="ringkasan-odontogram" label="Catatan ringkasan odontogram">
                                     <Textarea id="ringkasan-odontogram" rows={3} maxLength={5000} disabled={!canEdit || saving} value={odontogramSummaryForm.data.ringkasan_odontogram} onChange={event => odontogramSummaryForm.setData('ringkasan_odontogram', event.target.value)} placeholder="Ringkas temuan odontogram yang benar-benar diperiksa pada kunjungan ini" />
                                 </Field>
                                 {canEdit && <div className="flex justify-end"><Button type="submit" disabled={saving || !odontogramSummaryForm.isDirty}>Simpan ringkasan odontogram</Button></div>}
@@ -1837,31 +1889,33 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                     treatmentForm.setData('tooth_fdis', selectedOdontogramTeeth(nextFindings, nextFindings.map((finding) => `${finding.toothFdi}-${finding.surface}`)));
                                 }} size="sm" type="button" variant="secondary">{selectedDentalFindingKeys.length === visit.odontogram.length ? 'Batal pilih semua' : 'Pilih semua temuan'}</Button>}{(canEdit || canCorrect) && visit.odontogram.length > 0 && <Button disabled={saving || selectedDentalFindingKeys.length === 0} onClick={() => { odontogramUndoForm.setData({ tooth_fdi: '', surface: '', reason: '', findings: visit.odontogram.filter((finding) => selectedDentalFindingKeys.includes(`${finding.toothFdi}-${finding.surface}`)).map((finding) => ({ tooth_fdi: finding.toothFdi, surface: finding.surface })), confirmed: true }); setUndoFinding(null); }} size="sm" type="button" variant="destructiveOutline">Hapus temuan terpilih{selectedDentalFindingKeys.length > 0 ? ` (${selectedDentalFindingKeys.length})` : ''}</Button>}</div>
                             </div>
-                            <TableScroll className="overflow-x-auto"><Table aria-label="Tabel temuan odontogram" className="min-w-[48rem] table-fixed"><TableHeader><TableRow><TableHead className="w-[7%] px-2 text-center">Pilih</TableHead><TableHead className="w-[10%] px-2 text-center">Gigi FDI</TableHead><TableHead className="w-[14%] px-2 text-center">Permukaan</TableHead><TableHead className="w-[18%] text-left">Temuan</TableHead><TableHead className="w-[31%] text-left">Catatan</TableHead><TableHead className="w-[20%] text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>
-                                {visit.odontogram.length ? odontogramPagination.items.map((finding) => <TableRow key={`${finding.toothFdi}-${finding.surface}`}>
-                                    <TableCell><Checkbox aria-label={`Pilih temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} checked={selectedDentalFindingKeys.includes(`${finding.toothFdi}-${finding.surface}`)} disabled={(!canEdit && !canCorrect) || saving} onCheckedChange={(checked) => setDentalFindingSelection(finding, checked === true)} /></TableCell>
-                                    <TableCell className="font-sans tabular-nums font-semibold">{finding.toothFdi}</TableCell>
-                                    <TableCell>{dentalOptions.surfaces[finding.surface] ?? finding.surface}</TableCell>
-                                    <TableCell className="whitespace-normal text-left [overflow-wrap:anywhere]">{dentalOptions.findings[finding.findingCode] ?? finding.findingCode}</TableCell>
-                                    <TableCell className="whitespace-normal text-left [overflow-wrap:anywhere]">
-                                        {canEdit && Boolean(cariesDetailsByFinding.get(finding)?.length) && <p className="mb-2 whitespace-normal text-xs leading-5 text-amber-800">
-                                            <strong>Rincian karies belum lengkap</strong>
-                                            <span className="block">{cariesDetailsByFinding.get(finding)?.join(', ')}</span>
-                                            {finding.surface === 'W' && <span className="block">Simpan permukaan spesifik untuk mengganti catatan karies seluruh gigi.</span>}
-                                        </p>}
-                                        <RecordedTableNote parts={[finding.detailSummary, finding.notes]} />
-                                    </TableCell>
-                                    <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
-                                        {canEdit && dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)?.findings[0] === finding && <Button size="sm" type="button" variant="secondary" disabled={saving || isDentalDiagnosisRecorded(dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!, dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!.candidates[0], visit.diagnoses)} onClick={() => {
-                                            const group = dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi);
-                                            if (group) importDentalDiagnosis(group, group.candidates[0]);
-                                        }}>{isDentalDiagnosisRecorded(dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!, dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!.candidates[0], visit.diagnoses) ? 'Diagnosis sudah ditambahkan' : 'Susun diagnosis'}</Button>}
-                                        <ActionButton action="edit" disabled={(!canEdit && !canCorrect) || saving} label={`Ubah temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} onClick={() => selectDentalRecord(finding.toothFdi, finding.surface)} type="button" />
-                                        <ActionButton action="delete" disabled={(!canEdit && !canCorrect) || saving} label={`Batalkan temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} onClick={() => { odontogramUndoForm.setData({ tooth_fdi: finding.toothFdi, surface: finding.surface, reason: '', findings: [] as Array<{ tooth_fdi: string; surface: string }>, confirmed: true }); setUndoFinding(finding); }} type="button" />
-                                    </div></TableCell>
-                                </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={6}><Empty size="compact" title="Belum ada temuan odontogram" description="Catat temuan melalui input FDI di atas sebelum menyelesaikan pemeriksaan." /></TableCell></TableRow>}
-                            </TableBody></Table></TableScroll>
-                            <Pagination pagination={odontogramPagination} onPageChange={setOdontogramPage} />
+                            <div className="overflow-hidden rounded-xl border border-neutral-200">
+                                <TableScroll className="overflow-x-auto"><Table aria-label="Tabel temuan odontogram" className="min-w-[48rem] table-fixed"><TableHeader><TableRow><TableHead className="w-[7%] px-2 text-center">Pilih</TableHead><TableHead className="w-[10%] px-2 text-center">Gigi FDI</TableHead><TableHead className="w-[14%] px-2 text-center">Permukaan</TableHead><TableHead className="w-[18%] text-left">Temuan</TableHead><TableHead className="w-[31%] text-left">Catatan</TableHead><TableHead className="w-[20%] text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>
+                                    {visit.odontogram.length ? odontogramPagination.items.map((finding) => <TableRow key={`${finding.toothFdi}-${finding.surface}`}>
+                                        <TableCell><Checkbox aria-label={`Pilih temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} checked={selectedDentalFindingKeys.includes(`${finding.toothFdi}-${finding.surface}`)} disabled={(!canEdit && !canCorrect) || saving} onCheckedChange={(checked) => setDentalFindingSelection(finding, checked === true)} /></TableCell>
+                                        <TableCell className="font-sans tabular-nums font-semibold">{finding.toothFdi}</TableCell>
+                                        <TableCell>{dentalOptions.surfaces[finding.surface] ?? finding.surface}</TableCell>
+                                        <TableCell className="whitespace-normal text-left [overflow-wrap:anywhere]">{dentalOptions.findings[finding.findingCode] ?? finding.findingCode}</TableCell>
+                                        <TableCell className="whitespace-normal text-left [overflow-wrap:anywhere]">
+                                            {canEdit && Boolean(cariesDetailsByFinding.get(finding)?.length) && <p className="mb-2 whitespace-normal text-xs leading-5 text-amber-800">
+                                                <strong>Rincian karies belum lengkap</strong>
+                                                <span className="block">{cariesDetailsByFinding.get(finding)?.join(', ')}</span>
+                                                {finding.surface === 'W' && <span className="block">Simpan permukaan spesifik untuk mengganti catatan karies seluruh gigi.</span>}
+                                            </p>}
+                                            <RecordedTableNote parts={[finding.detailSummary, finding.notes]} />
+                                        </TableCell>
+                                        <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
+                                            {canEdit && dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)?.findings[0] === finding && <Button size="sm" type="button" variant="secondary" disabled={saving || isDentalDiagnosisRecorded(dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!, dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!.candidates[0], visit.diagnoses)} onClick={() => {
+                                                const group = dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi);
+                                                if (group) importDentalDiagnosis(group, group.candidates[0]);
+                                            }}>{isDentalDiagnosisRecorded(dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!, dentalDiagnosisGroups.find(group => group.toothFdi === finding.toothFdi)!.candidates[0], visit.diagnoses) ? 'Diagnosis sudah ditambahkan' : 'Susun diagnosis'}</Button>}
+                                            <ActionButton action="edit" disabled={(!canEdit && !canCorrect) || saving} label={`Ubah temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} onClick={() => selectDentalRecord(finding.toothFdi, finding.surface)} type="button" />
+                                            <ActionButton action="delete" disabled={(!canEdit && !canCorrect) || saving} label={`Batalkan temuan gigi ${finding.toothFdi} permukaan ${finding.surface}`} onClick={() => { odontogramUndoForm.setData({ tooth_fdi: finding.toothFdi, surface: finding.surface, reason: '', findings: [] as Array<{ tooth_fdi: string; surface: string }>, confirmed: true }); setUndoFinding(finding); }} type="button" />
+                                        </div></TableCell>
+                                    </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={6}><Empty size="compact" title="Belum ada temuan odontogram" description="Catat temuan melalui input FDI di atas sebelum menyelesaikan pemeriksaan." /></TableCell></TableRow>}
+                                </TableBody></Table></TableScroll>
+                                <Pagination pagination={odontogramPagination} onPageChange={setOdontogramPage} />
+                            </div>
                             {selectedDentalFindingKeys.length > 0 && <div className="space-y-1"><p className="text-sm font-medium text-neutral-700">{selectedDentalFindingKeys.length} temuan dari {treatmentForm.data.tooth_fdis.length} gigi dipilih.</p><p className="text-sm text-neutral-600">Pilihan gigi tetap tersimpan untuk pencatatan tindakan setelah diagnosis.</p></div>}
                         </section>
                     </CardContent>
@@ -1882,13 +1936,6 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                     description="Informasi tambahan dari pengkajian awal perawat untuk membantu penyusunan RPS dan pemeriksaan fisik."
                                     items={nurseComplaintReference}
                                     title="Acuan rincian keluhan & skala nyeri dari perawat"
-                                />
-                            )}
-                            {isDental && nurseDentalPainReference.length > 0 && !showDoctorDentalPain && (
-                                <NurseReferenceCallout
-                                    description="Informasi tambahan dari pengkajian awal perawat gigi untuk membantu penyusunan RPS dan pemeriksaan odontogram."
-                                    items={nurseDentalPainReference}
-                                    title="Acuan rincian nyeri gigi dari perawat"
                                 />
                             )}
                             {showDoctorComplaintDetails && (
@@ -1912,12 +1959,12 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 />
                             )}
                             <div className="grid gap-4 md:grid-cols-3"><ConfirmedHistoryField previousValues={previousHistoryValues.current} error={examinationForm.errors.riwayat_penyakit_dahulu} id="rpd" kind="past" label="Riwayat penyakit dahulu" onChange={(value) => examinationForm.setData('riwayat_penyakit_dahulu', value)} placeholder="Riwayat penyakit, operasi, dan pengobatan rutin" value={examinationForm.data.riwayat_penyakit_dahulu} /><ConfirmedHistoryField previousValues={previousHistoryValues.current} error={examinationForm.errors.riwayat_penyakit_keluarga} id="riwayat-keluarga" kind="family" label="Riwayat penyakit keluarga" onChange={(value) => examinationForm.setData('riwayat_penyakit_keluarga', value)} placeholder="Riwayat penyakit keluarga yang relevan" value={examinationForm.data.riwayat_penyakit_keluarga} /><ConfirmedHistoryField previousValues={previousHistoryValues.current} error={examinationForm.errors.riwayat_alergi} id="riwayat-alergi-dokter" kind="allergy" label="Riwayat alergi" onChange={(value) => examinationForm.setData('riwayat_alergi', value)} placeholder="Obat, makanan, dan reaksi alergi" value={examinationForm.data.riwayat_alergi} /></div>
-                            {isDental && <section className="grid gap-4 border-t border-neutral-200 pt-4 md:grid-cols-2" aria-label="Riwayat khusus gigi">
+                            {isDental && <section className="grid gap-4 border-t border-neutral-200 pt-4 md:grid-cols-3" aria-label="Riwayat khusus gigi">
                                 {([
                                     ['riwayat_obat', 'Obat yang sedang digunakan'],
                                     ['riwayat_perawatan_gigi', 'Riwayat perawatan gigi'],
                                     ['kebiasaan_gigi', 'Kebiasaan terkait gigi dan mulut'],
-                                ] as const).map(([name, label]) => <div className={name === 'riwayat_obat' ? 'md:col-span-2' : undefined} key={name}>
+                                ] as const).map(([name, label]) => <div key={name}>
                                     <ConfirmedHistoryField previousValues={previousHistoryValues.current} error={examinationForm.errors[name]} id={name} label={label} kind={name === 'riwayat_obat' ? 'medication' : name === 'riwayat_perawatan_gigi' ? 'dentalTreatment' : 'dentalHabits'} placeholder={name === 'riwayat_obat' ? 'Nama obat, dosis, dan frekuensi yang diketahui' : name === 'riwayat_perawatan_gigi' ? 'Jenis perawatan, waktu, dan keluhan atau komplikasi yang pernah dialami' : 'Kebiasaan perawatan mulut, merokok, atau kebiasaan lain yang relevan'} value={examinationForm.data[name]} onChange={value => examinationForm.setData(name, value)} />
                                 </div>)}
                             </section>}
@@ -1982,12 +2029,6 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                     <TabsContent className="space-y-6 p-5 sm:p-6" value="diagnosa">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0 flex-1"><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-diagnosa"><ClipboardPlus aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Diagnosis</h3><p className="mt-1 text-sm text-neutral-500">Tetapkan diagnosis berdasarkan seluruh hasil pemeriksaan. Gunakan usulan kode sebagai bantuan, lalu tinjau uraian dan pilih kategori kunjungan.</p></div>
-                            {isDental && dentalDiagnosisGroups.length === 0 && (
-                                <Button onClick={() => setExamSummaryDialogOpen(true)} size="sm" type="button" variant="secondary">
-                                    <Stethoscope className="size-4" />
-                                    Ringkasan pemeriksaan & odontogram
-                                </Button>
-                            )}
                         </div>
                         {isDental && <DentalDiagnosisBridge
                             groups={dentalDiagnosisGroups}
@@ -2015,6 +2056,13 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                     Ringkasan pemeriksaan fisik
                                 </Button>
                             }
+                            onSelectFinding={(source) => {
+                                if (!canEdit || saving) return;
+                                diagnosisForm.setData('keterangan', source.slice(0, 2000));
+                                if (source.length > 2000) {
+                                    toast.info('Keterangan diagnosis dibatasi 2.000 karakter. Detail lengkap tersedia di pemeriksaan fisik.');
+                                }
+                            }}
                             onSearch={searchDiagnosisFromFinding}
                         />}
                         <fieldset className="min-w-0" disabled={saving}><form data-entry-form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, diagnosisForm, `/pelayanan/pemeriksaan/${visit.id}/diagnosa`)}>
@@ -2053,36 +2101,39 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900" id="recorded-diagnoses-title"><ClipboardPlus className="size-4" />Diagnosis tercatat</h4>
                                 {canCorrect && <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pemeriksaan/${visit.id}/diagnosa/koreksi`}>Koreksi coding diagnosis</Link></Button>}
                             </div>
-                            <TableScroll className="overflow-x-auto rounded-xl border border-neutral-200">
-                                <Table aria-label="Tabel diagnosis tercatat" className={`table-fixed ${isDental ? 'min-w-[56rem]' : 'min-w-[48rem]'}`}>
-                                    <TableHeader><TableRow>
-                                        <TableHead className={isDental ? 'w-[15%] text-center' : 'w-[16%] text-center'}>Kode / sistem</TableHead>
-                                        <TableHead className={isDental ? 'w-[24%] text-left' : 'w-[32%] text-left'}>Diagnosis</TableHead>
-                                        {isDental && <TableHead className="w-[15%] text-center">Konteks pemeriksaan</TableHead>}
-                                        <TableHead className={isDental ? 'w-[10%] text-center' : 'w-[12%] text-center'}>Kategori</TableHead>
-                                        <TableHead className={isDental ? 'w-[22%] text-left' : 'w-[26%] text-left'}>Catatan</TableHead>
-                                        <TableHead className="w-[14%] text-center">Aksi</TableHead>
-                                    </TableRow></TableHeader>
-                                    <TableBody>{visit.diagnoses.length ? visit.diagnoses.map(diagnosis => <TableRow key={diagnosis.id}>
-                                        <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere]">
-                                            <span className="font-sans font-semibold tabular-nums">{diagnosis.code || 'Manual'}</span>
-                                            <span className="mt-1 block text-xs text-neutral-500">{diagnosis.code ? diagnosisCodeSystems.find(system => system.value === diagnosis.codeSystem)?.label ?? diagnosis.codeSystem ?? 'Sistem belum dicatat' : 'Manual'}{diagnosis.codeRelease ? ` · ${diagnosis.codeRelease}` : ''}</span>
-                                            {diagnosis.codingStatus === 'verified' && <Badge className="mt-2" variant="complete">Terverifikasi</Badge>}
-                                            {diagnosis.codingStatus === 'unresolved' && <Badge className="mt-2" variant="warning">Perlu pemetaan</Badge>}
-                                        </TableCell>
-                                        <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">
-                                            {diagnosis.name}
-                                            {isDental && !diagnosisMatchesFindings(diagnosis, visit.odontogram) && <p role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-normal text-amber-950">Temuan asal berubah. Tinjau pemeriksaan, lalu hapus dan susun ulang diagnosis ini bila perlu.</p>}
-                                        </TableCell>
-                                        {isDental && <TableCell className="align-top">
-                                            {diagnosis.toothFdi ? <><span className="block font-semibold">Gigi {diagnosis.toothFdi}</span><span className="mt-1 block text-xs text-neutral-600">{dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</span></> : <span className="text-neutral-600">Tanpa gigi spesifik</span>}
-                                        </TableCell>}
-                                        <TableCell className="align-top"><Badge variant={diagnosis.type === 'utama' ? 'examination' : 'default'}>{diagnosis.type === 'utama' ? 'Utama' : 'Tambahan'}</Badge></TableCell>
-                                        <TableCell className="align-top text-left"><RecordedTableNote parts={[dentalDiagnosisDescription(diagnosis)]} /></TableCell>
-                                        <TableCell className="align-top"><div className="flex flex-wrap items-center justify-center gap-1.5">{!isDental && <ActionButton disabled={!canEdit || saving} onClick={() => useGeneralDiagnosisForTreatment(diagnosis)} type="button" action="procedure" label={`Siapkan tindakan dari diagnosis ${diagnosis.name}`} />}{isDental && diagnosis.toothFdi && <ActionButton disabled={!canEdit || saving} onClick={() => useDentalDiagnosisForTreatment(diagnosis)} type="button" action="procedure" label={`Siapkan tindakan dari diagnosis ${diagnosis.name} gigi ${diagnosis.toothFdi}`} />}{diagnosis.type !== 'utama' && <ActionButton disabled={!canEdit || saving} onClick={() => confirmAction('Jadikan diagnosis ini sebagai diagnosis utama kunjungan? Diagnosis utama sebelumnya menjadi tambahan.', () => primaryDiagnosisForm.patch(`/pelayanan/pemeriksaan/diagnosa/${diagnosis.id}/utama`, { preserveScroll: true }), 'Jadikan utama')} type="button" action="primary" label={`Jadikan diagnosis ${diagnosis.name} sebagai utama`} />}<ActionButton disabled={!canEdit || saving} onClick={() => deleteItem(`/pelayanan/pemeriksaan/diagnosa/${diagnosis.id}`, 'Hapus diagnosis ini?')} type="button" action="delete" label={`Hapus diagnosis ${diagnosis.name}${diagnosis.toothFdi ? ` gigi ${diagnosis.toothFdi}` : ''}`} /></div></TableCell>
-                                    </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={isDental ? 6 : 5}><Empty size="compact" description="Diagnosis yang sudah disimpan akan tampil di sini." title="Belum ada diagnosis" /></TableCell></TableRow>}</TableBody>
-                                </Table>
-                            </TableScroll>
+                            <div className="overflow-hidden rounded-xl border border-neutral-200">
+                                <TableScroll className="overflow-x-auto">
+                                    <Table aria-label="Tabel diagnosis tercatat" className={`table-fixed ${isDental ? 'min-w-[56rem]' : 'min-w-[48rem]'}`}>
+                                        <TableHeader><TableRow>
+                                            <TableHead className={isDental ? 'w-[15%] text-center' : 'w-[16%] text-center'}>Kode / sistem</TableHead>
+                                            <TableHead className={isDental ? 'w-[24%] text-left' : 'w-[32%] text-left'}>Diagnosis</TableHead>
+                                            {isDental && <TableHead className="w-[15%] text-center">Konteks pemeriksaan</TableHead>}
+                                            <TableHead className={isDental ? 'w-[10%] text-center' : 'w-[12%] text-center'}>Kategori</TableHead>
+                                            <TableHead className={isDental ? 'w-[22%] text-left' : 'w-[26%] text-left'}>Catatan</TableHead>
+                                            <TableHead className="w-[14%] text-center">Aksi</TableHead>
+                                        </TableRow></TableHeader>
+                                        <TableBody>{pagedDiagnoses.items.length ? pagedDiagnoses.items.map(diagnosis => <TableRow key={diagnosis.id}>
+                                            <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere]">
+                                                <span className="font-sans font-semibold tabular-nums">{diagnosis.code || 'Manual'}</span>
+                                                <span className="mt-1 block text-xs text-neutral-500">{diagnosis.code ? diagnosisCodeSystems.find(system => system.value === diagnosis.codeSystem)?.label ?? diagnosis.codeSystem ?? 'Sistem belum dicatat' : 'Manual'}{diagnosis.codeRelease ? ` · ${diagnosis.codeRelease}` : ''}</span>
+                                                {diagnosis.codingStatus === 'verified' && <Badge className="mt-2" variant="complete">Terverifikasi</Badge>}
+                                                {diagnosis.codingStatus === 'unresolved' && <Badge className="mt-2" variant="warning">Perlu pemetaan</Badge>}
+                                            </TableCell>
+                                            <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">
+                                                {diagnosis.name}
+                                                {isDental && !diagnosisMatchesFindings(diagnosis, visit.odontogram) && <p role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-normal text-amber-950">Temuan asal berubah. Tinjau pemeriksaan, lalu hapus dan susun ulang diagnosis ini bila perlu.</p>}
+                                            </TableCell>
+                                            {isDental && <TableCell className="align-top">
+                                                {diagnosis.toothFdi ? <><span className="block font-semibold">Gigi {diagnosis.toothFdi}</span><span className="mt-1 block text-xs text-neutral-600">{dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</span></> : <span className="text-neutral-600">Tanpa gigi spesifik</span>}
+                                            </TableCell>}
+                                            <TableCell className="align-top"><Badge variant={diagnosis.type === 'utama' ? 'examination' : 'default'}>{diagnosis.type === 'utama' ? 'Utama' : 'Tambahan'}</Badge></TableCell>
+                                            <TableCell className="align-top text-left"><RecordedTableNote parts={[dentalDiagnosisDescription(diagnosis)]} /></TableCell>
+                                            <TableCell className="align-top"><div className="flex flex-wrap items-center justify-center gap-1.5">{!isDental && <ActionButton disabled={!canEdit || saving} onClick={() => useGeneralDiagnosisForTreatment(diagnosis)} type="button" action="procedure" label={`Siapkan tindakan dari diagnosis ${diagnosis.name}`} />}{isDental && diagnosis.toothFdi && <ActionButton disabled={!canEdit || saving} onClick={() => useDentalDiagnosisForTreatment(diagnosis)} type="button" action="procedure" label={`Siapkan tindakan dari diagnosis ${diagnosis.name} gigi ${diagnosis.toothFdi}`} />}{diagnosis.type !== 'utama' && <ActionButton disabled={!canEdit || saving} onClick={() => confirmAction('Jadikan diagnosis ini sebagai diagnosis utama kunjungan? Diagnosis utama sebelumnya menjadi tambahan.', () => primaryDiagnosisForm.patch(`/pelayanan/pemeriksaan/diagnosa/${diagnosis.id}/utama`, { preserveScroll: true }), 'Jadikan utama')} type="button" action="primary" label={`Jadikan diagnosis ${diagnosis.name} sebagai utama`} />}<ActionButton disabled={!canEdit || saving} onClick={() => deleteItem(`/pelayanan/pemeriksaan/diagnosa/${diagnosis.id}`, 'Hapus diagnosis ini?')} type="button" action="delete" label={`Hapus diagnosis ${diagnosis.name}${diagnosis.toothFdi ? ` gigi ${diagnosis.toothFdi}` : ''}`} /></div></TableCell>
+                                        </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={isDental ? 6 : 5}><Empty size="compact" description="Diagnosis yang sudah disimpan akan tampil di sini." title="Belum ada diagnosis" /></TableCell></TableRow>}</TableBody>
+                                    </Table>
+                                </TableScroll>
+                                <Pagination onPageChange={setDiagnosisPage} pagination={pagedDiagnoses} />
+                            </div>
                         </section>
                         <fieldset className="min-w-0" disabled={saving}><form className="space-y-4 rounded-xl border border-neutral-200 p-4" onSubmit={(event) => submitClinicalSection(event, 'diagnosis')}>
                             <ConfirmedHistoryField previousValues={previousHistoryValues.current} error={differentialForm.errors.diagnosis_banding} id="diagnosis-banding" label="Diagnosis banding" kind="differential" placeholder="Diagnosis alternatif yang dipertimbangkan berdasarkan pemeriksaan" value={differentialForm.data.diagnosis_banding} onChange={value => differentialForm.setData('diagnosis_banding', value)} />
@@ -2241,56 +2292,78 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 </Button>
                             </div>
                         </form></fieldset>
-                        <TableScroll className="overflow-x-auto rounded-xl border border-neutral-200">
-                            <Table aria-label="Tabel tindakan tercatat" className="min-w-[46rem] table-fixed">
-                                <TableHeader><TableRow>
-                                    <TableHead className="w-[15%] text-center">Kode ICD-9-CM</TableHead>
-                                    <TableHead className="w-[38%] text-left">Nama tindakan</TableHead>
-                                    <TableHead className="w-[9%] px-2 text-center">Jumlah</TableHead>
-                                    <TableHead className="w-[28%] text-left">Catatan</TableHead>
-                                    <TableHead className="w-[10%] px-2 text-center">Aksi</TableHead>
-                                </TableRow></TableHeader>
-                                <TableBody>{visit.treatments.length ? visit.treatments.map(item => <TableRow key={item.id}>
-                                    <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere]">
-                                        <span className="font-sans font-semibold tabular-nums">{item.code || 'Tanpa kode'}</span>
-                                        {item.codeRelease && <span className="mt-1 block text-xs text-neutral-500">{item.codeRelease}</span>}
-                                        {item.codingStatus === 'unresolved' && <Badge className="mt-2" variant="warning">Perlu pemetaan</Badge>}
-                                        {item.codingStatus === 'not_applicable' && <span className="mt-1 block text-xs text-neutral-500">Tidak memerlukan kode prosedur</span>}
-                                    </TableCell>
-                                    <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">
-                                        {item.name}
-                                        <span className="mt-1 block text-xs text-neutral-500">{item.executionRole === 'perawat' ? 'Ditugaskan ke perawat' : 'Dilakukan dokter'}{item.toothFdi && ` · Gigi ${item.toothFdi}`}</span>
-                                        {canEdit && !item.completed && item.codingRevision && <div className="mt-2"><ProcedureCodingReview visitId={visit.id} procedureId={item.id} name={item.name} revision={item.codingRevision} searchUrl={procedureSearchUrl} disabled={saving || item.consent?.signaturePending === true} /></div>}
-                                        {item.consent && <div className="mt-2 space-y-1.5">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <Badge variant={item.consent.signaturePending ? 'warning' : ['refused', 'withdrawn'].includes(item.consent.decision) ? 'cancelled' : !consentAllowsExecution(item.consent) || !item.consent.planMatches ? 'warning' : 'complete'}>
-                                                    {item.consent.signaturePending ? 'Menunggu tanda tangan atau saksi' : (procedureConsentLabels[item.consent.decision] ?? 'Persetujuan belum ditinjau')}
-                                                </Badge>
-                                                <Button type="button" size="sm" variant="secondary" onClick={() => openProcedureConsent(item.consent!.url)}>
-                                                    {item.consent.signaturePending ? 'Lihat sesi tanda tangan' : consentAllowsExecution(item.consent) ? 'Lihat persetujuan' : 'Tinjau persetujuan'}
-                                                </Button>
-                                            </div>
-                                            {item.consent.effectiveModeLabel && <p className="text-xs font-normal text-neutral-500">Standar: {item.consent.effectiveModeLabel}</p>}
-                                            {!consentAllowsExecution(item.consent) && item.consent.blockReason && <p className="text-xs font-normal text-amber-800">{item.consent.blockReason}</p>}
-                                        </div>}
-                                        {item.consent?.doctorStartedAt && <Badge className="mt-2" variant="examination">Mulai tercatat · {item.consent.doctorStartedAt}</Badge>}
-                                        {canEdit && !isAdminAssistance && item.consent?.doctorStartRequired && !item.consent.doctorStartedAt && consentAllowsExecution(item.consent) && <Button
-                                            className="mt-2" disabled={saving} size="sm" type="button"
-                                            onClick={() => {
-                                                procedureStartForm.clearErrors();
-                                                procedureStartForm.setData({ consent_id: item.consent?.currentId ?? 0, confirmed: false });
-                                                setStartingProcedure(item);
-                                            }}
-                                        >Mulai tindakan</Button>}
-                                    </TableCell>
-                                    <TableCell className="px-2 align-top tabular-nums">{item.quantity}x</TableCell>
-                                    <TableCell className="align-top text-left"><RecordedTableNote parts={[item.note]} /></TableCell>
-                                    <TableCell className="px-2 align-top">
-                                        <ActionButton disabled={!canEdit || saving || item.completed || item.consent?.signaturePending} onClick={() => deleteItem(`/pelayanan/pemeriksaan/tindakan/${item.id}`, 'Hapus tindakan ini?')} type="button" action="delete" label={`Hapus tindakan ${item.name}`} />
-                                    </TableCell>
-                                </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada tindakan medis." /></TableCell></TableRow>}</TableBody>
-                            </Table>
-                        </TableScroll>
+                        <section className="space-y-3" aria-labelledby="recorded-treatments-title">
+                            <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900" id="recorded-treatments-title"><HeartPulse aria-hidden="true" className="size-4" />Tindakan tercatat</h4>
+                            <div className="overflow-hidden rounded-xl border border-neutral-200">
+                                <TableScroll className="overflow-x-auto">
+                                    <Table aria-label="Tabel tindakan tercatat" className="min-w-[46rem] table-fixed">
+                                        <TableHeader><TableRow>
+                                            <TableHead className="w-[15%] text-center">Kode ICD-9-CM</TableHead>
+                                            <TableHead className="w-[36%] text-left">Nama tindakan</TableHead>
+                                            <TableHead className="w-[9%] px-2 text-center">Jumlah</TableHead>
+                                            <TableHead className="w-[25%] text-left">Catatan</TableHead>
+                                            <TableHead className="w-[15%] px-2 text-center">Aksi</TableHead>
+                                        </TableRow></TableHeader>
+                                        <TableBody>{pagedTreatments.items.length ? pagedTreatments.items.map(item => {
+                                            const consentActionLabel = item.consent
+                                                ? (item.consent.signaturePending
+                                                    ? 'Lihat sesi tanda tangan'
+                                                    : consentAllowsExecution(item.consent)
+                                                        ? `Lihat persetujuan ${item.name}`
+                                                        : `Tinjau persetujuan ${item.name}`)
+                                                : '';
+                                            const rawBlockReason = item.consent?.blockReason?.trim() ?? '';
+                                            const conciseConsentHint = item.consent && !consentAllowsExecution(item.consent)
+                                                ? (rawBlockReason && !rawBlockReason.startsWith('Tinjau kebutuhan dan bukti persetujuan untuk tindakan ')
+                                                    ? rawBlockReason
+                                                    : 'Tinjau kebutuhan dan bukti persetujuan melalui ikon persetujuan di kolom Aksi sebelum pelaksanaan. Penolakan atau pencabutan tidak boleh dilewati.')
+                                                : null;
+
+                                            return <TableRow key={item.id}>
+                                                <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere]">
+                                                    <span className="font-sans font-semibold tabular-nums">{item.code || 'Tanpa kode'}</span>
+                                                    {item.codeRelease && <span className="mt-1 block text-xs text-neutral-500">{item.codeRelease}</span>}
+                                                    {item.codingStatus === 'unresolved' && <Badge className="mt-2" variant="warning">Perlu pemetaan</Badge>}
+                                                    {item.codingStatus === 'not_applicable' && <span className="mt-1 block text-xs text-neutral-500">Tidak memerlukan kode prosedur</span>}
+                                                </TableCell>
+                                                <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">
+                                                    {item.name}
+                                                    <span className="mt-1 block text-xs font-normal text-neutral-500">{item.executionRole === 'perawat' ? 'Ditugaskan ke perawat' : 'Dilakukan dokter'}{item.toothFdi && ` · Gigi ${item.toothFdi}`}</span>
+                                                    {item.consent && <div className="mt-2.5 space-y-1.5 rounded-lg border border-neutral-200/80 bg-neutral-50/70 p-2.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                                            <Badge variant={item.consent.signaturePending ? 'warning' : ['refused', 'withdrawn'].includes(item.consent.decision) ? 'cancelled' : !consentAllowsExecution(item.consent) || !item.consent.planMatches ? 'warning' : 'complete'}>
+                                                                {item.consent.signaturePending ? 'Menunggu tanda tangan atau saksi' : (procedureConsentLabels[item.consent.decision] ?? 'Persetujuan belum ditinjau')}
+                                                            </Badge>
+                                                            {item.consent.effectiveModeLabel && <span className="text-xs font-normal text-neutral-500">Standar: {item.consent.effectiveModeLabel}</span>}
+                                                        </div>
+                                                        {conciseConsentHint && <p className="text-xs leading-5 font-normal text-amber-800 dark:text-amber-300">{conciseConsentHint}</p>}
+                                                    </div>}
+                                                    {item.consent?.doctorStartedAt && <Badge className="mt-2" variant="examination">Mulai tercatat · {item.consent.doctorStartedAt}</Badge>}
+                                                    {canEdit && !isAdminAssistance && item.consent?.doctorStartRequired && !item.consent.doctorStartedAt && consentAllowsExecution(item.consent) && <Button
+                                                        className="mt-2" disabled={saving} size="sm" type="button"
+                                                        onClick={() => {
+                                                            procedureStartForm.clearErrors();
+                                                            procedureStartForm.setData({ consent_id: item.consent?.currentId ?? 0, confirmed: false });
+                                                            setStartingProcedure(item);
+                                                        }}
+                                                    >Mulai tindakan</Button>}
+                                                </TableCell>
+                                                <TableCell className="px-2 align-top tabular-nums">{item.quantity}x</TableCell>
+                                                <TableCell className="align-top text-left"><RecordedTableNote parts={[item.note]} /></TableCell>
+                                                <TableCell className="px-2 align-top">
+                                                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                                        {canEdit && !item.completed && item.codingRevision && <ProcedureCodingReview iconOnly visitId={visit.id} procedureId={item.id} name={item.name} revision={item.codingRevision} searchUrl={procedureSearchUrl} disabled={saving || item.consent?.signaturePending === true} />}
+                                                        {item.consent && <ActionButton action="consent" label={consentActionLabel} onClick={() => openProcedureConsent(item.consent!.url)} type="button" />}
+                                                        <ActionButton disabled={!canEdit || saving || item.completed || item.consent?.signaturePending} onClick={() => deleteItem(`/pelayanan/pemeriksaan/tindakan/${item.id}`, 'Hapus tindakan ini?')} type="button" action="delete" label={`Hapus tindakan ${item.name}`} />
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>;
+                                        }) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada tindakan medis." /></TableCell></TableRow>}</TableBody>
+                                    </Table>
+                                </TableScroll>
+                                <Pagination onPageChange={setTreatmentPage} pagination={pagedTreatments} />
+                            </div>
+                        </section>
                         {renderTabNavigation('tindakan', 'resep', 'Lanjut ke resep klinik')}
                     </TabsContent>
 
@@ -2327,7 +2400,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             <div className="grid gap-4 md:grid-cols-2"><Field error={prescriptionForm.errors.aturan_pakai} htmlFor="aturan_pakai" label="Aturan pakai" required><Input id="aturan_pakai" onChange={(event) => prescriptionForm.setData('aturan_pakai', event.target.value)} placeholder="Contoh: 3 x 1 tablet sesudah makan" required value={prescriptionForm.data.aturan_pakai} /></Field><Field error={prescriptionForm.errors.catatan} htmlFor="catatan-resep" label="Catatan"><Input id="catatan-resep" onChange={(event) => prescriptionForm.setData('catatan', event.target.value)} placeholder="Instruksi tambahan sesuai resep" value={prescriptionForm.data.catatan} /></Field></div>
                             <div className="flex justify-end border-t border-neutral-200 pt-4"><Button disabled={!canSubmitEntry(prescriptionForm) || Boolean(matchedClinicAllergy && prescriptionForm.data.allergy_override_reason.trim().length < 10)} type="submit"><Plus className="size-4" />Tambahkan resep klinik</Button></div>
                         </form></fieldset>
-                        {renderPrescriptionItems(visit.prescription.items.filter((item) => !item.external), prescriptionEditable && !saving, deleteItem)}
+                        {renderPrescriptionItems(visit.prescription.items.filter((item) => !item.external), clinicRxPage, setClinicRxPage, prescriptionEditable && !saving, deleteItem)}
                         {renderTabNavigation('resep', 'rencana', 'Lanjut ke tindak lanjut & edukasi')}
                     </TabsContent>
 
@@ -2377,15 +2450,15 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             <div className="grid gap-4 md:grid-cols-2"><Field error={externalPrescriptionForm.errors.aturan_pakai} htmlFor="aturan-pakai-luar" label="Aturan pakai" required><Input id="aturan-pakai-luar" onChange={(event) => externalPrescriptionForm.setData('aturan_pakai', event.target.value)} placeholder="Contoh: 3 x 1 tablet sesudah makan" required value={externalPrescriptionForm.data.aturan_pakai} /></Field><Field error={externalPrescriptionForm.errors.catatan} htmlFor="catatan-resep-luar" label="Catatan"><Input id="catatan-resep-luar" placeholder="Instruksi tambahan sesuai resep" onChange={(event) => externalPrescriptionForm.setData('catatan', event.target.value)} value={externalPrescriptionForm.data.catatan} /></Field></div>
                             <div className="flex justify-end border-t border-neutral-200 pt-4"><Button disabled={!canSubmitEntry(externalPrescriptionForm) || Boolean(matchedExternalAllergy && externalPrescriptionForm.data.allergy_override_reason.trim().length < 10)} type="submit"><Plus className="size-4" />Simpan resep luar</Button></div>
                         </form></fieldset>
-                        {visit.prescription.items.some((item) => item.external) && (visit.examination?.signedAt && visit.prescription.printUrl ? <div className="flex justify-end"><Button asChild variant="secondary"><a href={visit.prescription.printUrl}><FileText className="size-4" />Cetak resep luar</a></Button></div> : <Alert dismissible={false} variant="info"><AlertDescription>Cetak resep luar tersedia setelah pemeriksaan dokter selesai dan ditandatangani.</AlertDescription></Alert>)}
-                        {renderPrescriptionItems(visit.prescription.items.filter((item) => item.external), prescriptionEditable && !saving, deleteItem)}
+                        {visit.prescription.items.some((item) => item.external) && (visit.examination?.signedAt && visit.prescription.printUrl ? <div className="flex justify-end"><Button asChild variant="secondary"><Link href={visit.prescription.printUrl}><FileText className="size-4" />Cetak resep luar</Link></Button></div> : <Alert dismissible={false} variant="info"><AlertDescription>Cetak resep luar tersedia setelah pemeriksaan dokter selesai dan ditandatangani.</AlertDescription></Alert>)}
+                        {renderPrescriptionItems(visit.prescription.items.filter((item) => item.external), externalRxPage, setExternalRxPage, prescriptionEditable && !saving, deleteItem)}
                         {renderTabNavigation('resep-luar')}
                     </TabsContent>
                     <TabsContent className="space-y-6 p-5 sm:p-6" value="surat">
                         <div><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-surat"><FileText aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Surat medis</h3><p className="mt-1 text-sm text-neutral-500">Terbitkan surat keterangan resmi setelah pemeriksaan dokter difinalisasi dan ditandatangani.</p></div>
                         {!visit.examination?.signedAt && <Alert dismissible={false} variant="info"><AlertDescription>Selesaikan dan tandatangani pemeriksaan terlebih dahulu sebelum menerbitkan surat medis resmi agar diagnosis dan data klinis tervalidasi.</AlertDescription></Alert>}
                         <fieldset className="min-w-0" disabled={saving || !visit.examination?.signedAt}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, letterForm, `/pelayanan/pemeriksaan/${visit.id}/surat`)}><div className="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-3"><Field error={letterForm.errors.jenis} htmlFor="jenis-surat" label="Jenis surat" required><Select id="jenis-surat" onChange={(event) => { letterForm.setData((data) => ({ ...data, jenis: event.target.value, surat_template_id: '', details: { ...emptyLetterDetails } })); }} value={letterForm.data.jenis}>{letterTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field><Field error={letterForm.errors.surat_template_id} htmlFor="letter-template" label="Template surat"><Select id="letter-template" onChange={(event) => letterForm.setData('surat_template_id', event.target.value)} value={letterForm.data.surat_template_id}><option value="">Format standar klinik</option>{correspondenceTemplates.filter((template) => template.type === letterForm.data.jenis).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</Select></Field><Field error={letterForm.errors.tanggal} htmlFor="tanggal-surat" label="Tanggal surat" required><DatePicker id="tanggal-surat" onChange={(event) => letterForm.setData('tanggal', event.target.value)} required value={letterForm.data.tanggal} /></Field></div><p className="text-xs text-neutral-500">Nomor dibuat otomatis untuk semua surat; urutan terus berjalan tanpa reset.</p><MedicalLetterFields type={letterForm.data.jenis} value={letterForm.data.details} onChange={(details) => letterForm.setData('details', details)} errors={letterForm.errors} /><Field error={letterForm.errors.konten} htmlFor="konten-surat" label="Isi keterangan"><Textarea id="konten-surat" placeholder="Kosongkan untuk menggunakan isi template" onChange={(event) => letterForm.setData('konten', event.target.value)} rows={4} value={letterForm.data.konten} /></Field><div className="flex justify-end"><Button disabled={!canSubmitEntry(letterForm) || !visit.examination?.signedAt} type="submit"><Plus className="size-4" />Buat surat medis</Button></div></form></fieldset>
-                        <div className="space-y-3"><h4 className="text-sm font-semibold text-neutral-900">Surat yang diterbitkan</h4>{visit.letters.length ? visit.letters.map((letter) => <article className="flex flex-col justify-between gap-2 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center" key={letter.id}><div><Badge variant="examination">{letter.type}</Badge><p className="mt-2 text-sm font-medium text-neutral-900">No: {letter.number ?? 'Belum dicatat'}</p>{letter.content && <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-600">{letter.content}</p>}</div><div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><span className="text-xs text-neutral-500">{letter.date ?? 'Belum dicatat'}</span><ActionButton asChild action="print" label="Cetak"><a href={letter.printUrl} /></ActionButton></div></article>) : <Empty className="min-h-0 py-6" description="Surat medis yang diterbitkan akan tercatat di sini." title="Belum ada surat medis" />}</div>
+                        <div className="space-y-3"><h4 className="text-sm font-semibold text-neutral-900">Surat yang diterbitkan</h4>{visit.letters.length ? visit.letters.map((letter) => <article className="flex flex-col justify-between gap-2 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center" key={letter.id}><div><Badge variant="examination">{letter.type}</Badge><p className="mt-2 text-sm font-medium text-neutral-900">No: {letter.number ?? 'Belum dicatat'}</p>{letter.content && <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-600">{letter.content}</p>}</div><div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><span className="text-xs text-neutral-500">{letter.date ?? 'Belum dicatat'}</span><ActionButton asChild action="print" label="Cetak"><Link href={letter.printUrl} /></ActionButton></div></article>) : <Empty className="min-h-0 py-6" description="Surat medis yang diterbitkan akan tercatat di sini." title="Belum ada surat medis" />}</div>
                         {renderTabNavigation('surat')}
                     </TabsContent>
 
@@ -2397,18 +2470,21 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                         <fieldset className="min-w-0" disabled={!canEdit || saving}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, referralForm, `/pelayanan/pemeriksaan/${visit.id}/rujukan`)}><div className="grid items-end gap-4 md:grid-cols-2"><Field error={referralForm.errors.ke_poli_id} htmlFor="ke_poli_id" label="Poliklinik tujuan" required><Select id="ke_poli_id" onChange={(event) => referralForm.setData('ke_poli_id', event.target.value)} required value={referralForm.data.ke_poli_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field><Field error={referralForm.errors.surat_template_id} htmlFor="referral-template" label="Template rujukan"><Select id="referral-template" onChange={(event) => referralForm.setData('surat_template_id', event.target.value)} value={referralForm.data.surat_template_id}><option value="">Format standar klinik</option>{correspondenceTemplates.filter((template) => template.type === 'rujukan_internal').map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</Select></Field></div><Field error={referralForm.errors.konten_surat} htmlFor="referral-content" label="Isi surat rujukan"><Textarea id="referral-content" onChange={(event) => referralForm.setData('konten_surat', event.target.value)} placeholder="Kosongkan untuk menggunakan isi template" rows={4} value={referralForm.data.konten_surat} /></Field><Field error={referralForm.errors.catatan} htmlFor="catatan-rujukan" label="Catatan konsultasi"><Textarea id="catatan-rujukan" placeholder="Keterangan tambahan untuk konsultasi" onChange={(event) => referralForm.setData('catatan', event.target.value)} rows={3} value={referralForm.data.catatan} /></Field><div className="flex justify-end"><Button disabled={!canSubmitEntry(referralForm)} type="submit"><Plus className="size-4" />Kirim rujukan</Button></div></form></fieldset>
                         <section className="space-y-3" aria-labelledby="referral-history-title">
                             <h4 className="text-sm font-semibold text-neutral-900" id="referral-history-title">Riwayat rujukan</h4>
-                            <TableScroll className="overflow-x-auto rounded-xl border border-neutral-200">
-                                <Table aria-label="Rujukan dari kunjungan ini" className="min-w-[46rem] table-fixed">
-                                    <TableHeader><TableRow><TableHead className="w-[18%] text-center">Nomor</TableHead><TableHead className="w-[20%] text-left">Poli tujuan</TableHead><TableHead className="w-[34%] text-left">Catatan konsultasi</TableHead><TableHead className="w-[18%] text-center">Status</TableHead><TableHead className="w-[10%] text-center">Aksi</TableHead></TableRow></TableHeader>
-                                    <TableBody>{visit.referrals.length ? visit.referrals.map(referral => <TableRow key={referral.id}>
-                                        <TableCell className="align-top font-sans tabular-nums [overflow-wrap:anywhere]">{referral.number ?? 'Nomor belum tercatat'}</TableCell>
-                                        <TableCell className="align-top text-left [overflow-wrap:anywhere]">{referral.toClinic ?? 'Belum tercatat'}</TableCell>
-                                        <TableCell className="align-top text-left"><RecordedTableNote parts={[referral.notes]} /></TableCell>
-                                        <TableCell className="align-top"><InternalReferralStatus status={referral.status} />{referral.destinationVisit && <p className="mt-1 break-words text-xs text-neutral-600">{referral.destinationVisit}</p>}</TableCell>
-                                        <TableCell className="px-2 align-top"><ActionButton asChild action="print" label="Cetak rujukan internal"><a href={referral.printUrl} /></ActionButton></TableCell>
-                                    </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada rujukan internal." /></TableCell></TableRow>}</TableBody>
-                                </Table>
-                            </TableScroll>
+                            <div className="overflow-hidden rounded-xl border border-neutral-200">
+                                <TableScroll className="overflow-x-auto">
+                                    <Table aria-label="Rujukan dari kunjungan ini" className="min-w-[46rem] table-fixed">
+                                        <TableHeader><TableRow><TableHead className="w-[18%] text-center">Nomor</TableHead><TableHead className="w-[20%] text-left">Poli tujuan</TableHead><TableHead className="w-[34%] text-left">Catatan konsultasi</TableHead><TableHead className="w-[18%] text-center">Status</TableHead><TableHead className="w-[10%] text-center">Aksi</TableHead></TableRow></TableHeader>
+                                        <TableBody>{pagedReferrals.items.length ? pagedReferrals.items.map(referral => <TableRow key={referral.id}>
+                                            <TableCell className="align-top font-sans tabular-nums [overflow-wrap:anywhere]">{referral.number ?? 'Nomor belum tercatat'}</TableCell>
+                                            <TableCell className="align-top text-left [overflow-wrap:anywhere]">{referral.toClinic ?? 'Belum tercatat'}</TableCell>
+                                            <TableCell className="align-top text-left"><RecordedTableNote parts={[referral.notes]} /></TableCell>
+                                            <TableCell className="align-top"><InternalReferralStatus status={referral.status} />{referral.destinationVisit && <p className="mt-1 break-words text-xs text-neutral-600">{referral.destinationVisit}</p>}</TableCell>
+                                            <TableCell className="px-2 align-top"><ActionButton asChild action="print" label="Cetak rujukan internal"><Link href={referral.printUrl} /></ActionButton></TableCell>
+                                        </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada rujukan internal." /></TableCell></TableRow>}</TableBody>
+                                    </Table>
+                                </TableScroll>
+                                <Pagination onPageChange={setReferralPage} pagination={pagedReferrals} />
+                            </div>
                         </section>
                         {renderTabNavigation('rujukan')}
                     </TabsContent>
@@ -2418,7 +2494,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
             </div>
             <Dialog onOpenChange={setSignatureDialogOpen} open={signatureDialogOpen}>
                 <DialogContent className="max-h-[90dvh] overflow-y-auto">
-                    <DialogHeader><DialogTitle>Selesaikan pemeriksaan</DialogTitle><DialogDescription>Tinjau kembali hasil pemeriksaan, lalu masukkan kata sandi untuk menandatangani. Perubahan setelah ditandatangani dicatat melalui addendum.</DialogDescription></DialogHeader>
+                    <DialogHeader><DialogTitle>Selesaikan pemeriksaan</DialogTitle><DialogDescription>{signingCredential.usesPin ? 'Tinjau kembali hasil pemeriksaan, lalu masukkan PIN pengesahan klinis pribadi Anda untuk menandatangani (bukan kata sandi login akun). Perubahan setelah ditandatangani dicatat melalui addendum.' : 'Tinjau kembali hasil pemeriksaan, lalu masukkan kata sandi akun Anda untuk menandatangani. Perubahan setelah ditandatangani dicatat melalui addendum.'}</DialogDescription></DialogHeader>
                     <fieldset className="min-w-0" disabled={saving}><form className="space-y-4" onSubmit={signExamination}><p className="rounded-lg bg-neutral-50 p-3 text-sm text-neutral-700">{visit.treatments.some((item) => item.executionRole === 'perawat') ? (visit.prescription.items.some((item) => !item.external) ? 'Pasien ke perawat untuk tindakan, kemudian ke farmasi, lalu selesai.' : 'Pasien ke perawat untuk tindakan, kemudian kunjungan selesai tanpa farmasi.') : visit.prescription.items.some((item) => !item.external) ? 'Pasien diteruskan ke farmasi untuk resep klinik.' : visit.prescription.items.some((item) => item.external) ? 'Kunjungan selesai setelah ditandatangani. Resep luar ditebus di luar klinik.' : 'Kunjungan selesai setelah ditandatangani tanpa resep obat.'}</p>
                         {visit.treatments.some((item) => !consentAllowsExecution(item.consent)) && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Tindakan perlu ditinjau</AlertTitle><AlertDescription className="space-y-2"><p>Buka tindakan yang tercantum untuk mencatat keputusan pasien atau mengonfirmasi dasar klasifikasi dokter.</p><div className="flex flex-wrap gap-2">{visit.treatments.filter((item) => !consentAllowsExecution(item.consent)).map((item) => <Button key={item.id} type="button" size="sm" variant="secondary" onClick={() => { if (item.consent) { setSignatureDialogOpen(false); signatureForm.setData('signature_password', ''); openProcedureConsent(item.consent.url, true); } }}>{item.name}</Button>)}</div>{(signatureForm.errors as Record<string, string>).procedure_consent && <p role="alert" className="text-sm font-medium text-red-700">{(signatureForm.errors as Record<string, string>).procedure_consent}</p>}</AlertDescription></Alert>}
                         {(signatureForm.errors as Record<string, string>).procedure_consent && visit.treatments.every((item) => consentAllowsExecution(item.consent)) && <p role="alert" className="text-sm font-medium text-red-700">{(signatureForm.errors as Record<string, string>).procedure_consent}</p>}
@@ -2438,13 +2514,13 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             </AlertDescription>
                         </Alert>}
                         {(unresolvedDiagnoses.length > 0 || unresolvedProcedures.length > 0) && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Coding diagnosis atau tindakan belum lengkap</AlertTitle><AlertDescription className="space-y-3"><p>{codingExceptionAvailable ? 'Kondisi darurat/downtime dapat ditandatangani sebagai unresolved, tetapi wajib direkonsiliasi.' : 'Tinjau pemetaan ICD-10 WHO dan ICD-9-CM sebelum menandatangani pemeriksaan normal.'}</p>{codingExceptionAvailable && <><label className="flex items-start gap-2 text-sm"><Checkbox checked={signatureForm.data.coding_downtime_acknowledged} onCheckedChange={(checked) => signatureForm.setData('coding_downtime_acknowledged', checked === true)} /><span>Saya mengonfirmasi coding unresolved untuk kondisi darurat/downtime dan akan menindaklanjuti rekonsiliasi.</span></label><Field error={signatureForm.errors.coding_downtime_reason} htmlFor="coding-downtime-reason" label="Alasan dan rencana rekonsiliasi" required><Textarea id="coding-downtime-reason" maxLength={2000} required rows={3} value={signatureForm.data.coding_downtime_reason} onChange={(event) => signatureForm.setData('coding_downtime_reason', event.target.value)} /></Field></>}{(signatureForm.errors as Record<string, string>).coding_review && <p role="alert" className="text-sm font-medium text-red-700">{(signatureForm.errors as Record<string, string>).coding_review}</p>}</AlertDescription></Alert>}
-                        {assistanceReview && <div className="space-y-2"><label className="flex items-start gap-2 text-sm"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_admin_assistance)} required checked={signatureForm.data.review_admin_assistance} onCheckedChange={(checked) => signatureForm.setData('review_admin_assistance', checked === true)} />Saya telah meninjau draf bantuan admin dan menyetujui isinya sebagai dokter penanggung jawab.</label>{signatureForm.errors.review_admin_assistance && <p className="text-sm text-red-600">{signatureForm.errors.review_admin_assistance}</p>}{signatureForm.errors.assistance_review_hash && <p className="text-sm text-red-600">{signatureForm.errors.assistance_review_hash}</p>}{reviewPageStale && <Button onClick={() => window.location.reload()} type="button" variant="secondary">Muat ulang draf terbaru</Button>}{signatureForm.errors.assistance_review_id && <p className="text-sm text-red-600">{signatureForm.errors.assistance_review_id}</p>}</div>}
+                        {assistanceReview && <div className="space-y-2"><label className="flex items-start gap-2 text-sm"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_admin_assistance)} required checked={signatureForm.data.review_admin_assistance} onCheckedChange={(checked) => signatureForm.setData('review_admin_assistance', checked === true)} />Saya telah meninjau draf bantuan admin dan menyetujui isinya sebagai dokter penanggung jawab.</label>{signatureForm.errors.review_admin_assistance && <p className="text-sm text-red-600">{signatureForm.errors.review_admin_assistance}</p>}{signatureForm.errors.assistance_review_hash && <p className="text-sm text-red-600">{signatureForm.errors.assistance_review_hash}</p>}{reviewPageStale && <div className="flex justify-end"><Button onClick={() => window.location.reload()} type="button" variant="secondary">Muat ulang draf terbaru</Button></div>}{signatureForm.errors.assistance_review_id && <p className="text-sm text-red-600">{signatureForm.errors.assistance_review_id}</p>}</div>}
                         {isDental && dentalDiagnosisGroups.some(group => group.warnings.length > 0) && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Tinjau kembali temuan berikut</AlertTitle><div className="space-y-2 text-sm leading-5">{dentalDiagnosisGroups.flatMap(group => group.warnings.map(warning => <p key={`${group.toothFdi}-${warning}`}>Gigi {group.toothFdi}: {warning}</p>))}</div><p className="mt-2 text-xs">Lanjutkan setelah hasil pemeriksaan dan penetapan diagnosis Anda sudah sesuai.</p></Alert>}
                         <label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm leading-6"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_final_plan)} required checked={signatureForm.data.review_final_plan} onCheckedChange={checked => signatureForm.setData('review_final_plan', checked === true)} /><span>Saya telah meninjau diagnosis banding, perawatan nonfarmakologis, edukasi, dan tindak lanjut. Bagian yang kosong tetap belum dicatat dan tidak diubah menjadi pernyataan klinis.</span></label>
                         {visit.treatments.some((item) => item.executionRole === 'dokter') && <div className="space-y-2"><label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm leading-6"><Checkbox required checked={signatureForm.data.review_performed_procedures} onCheckedChange={(checked) => signatureForm.setData('review_performed_procedures', checked === true)} /><span>Saya mengonfirmasi seluruh tindakan dengan pelaksana dokter yang tercantum telah benar-benar dilakukan. Hapus rencana yang belum dilakukan sebelum menandatangani.</span></label>{signatureForm.errors.review_performed_procedures && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_performed_procedures}</p>}</div>}
                         {signatureForm.errors.review_final_plan && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_final_plan}</p>}
-                        {!isDental && <div className="space-y-3"><label className="flex items-start gap-2 text-sm leading-6"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_nursing_assessment)} required checked={signatureForm.data.review_nursing_assessment} onCheckedChange={checked => signatureForm.setData('review_nursing_assessment', checked === true)} /><span>{hasNurseSystemAssessment || workflow.umum_system_review !== 'dokter' ? 'Saya telah memverifikasi keluhan, tanda vital, alergi, riwayat obat dan penyakit, temuan abnormal, serta catatan serah terima perawat.' : 'Saya telah memverifikasi keluhan utama, tanda vital, alergi, riwayat obat dan penyakit, triase awal, serta catatan serah terima perawat.'}</span></label>{signatureForm.errors.review_nursing_assessment && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_nursing_assessment}</p>}<Field htmlFor="nursing-clarification" label="Klarifikasi dokter / tindak lanjut serah terima" error={signatureForm.errors.nursing_clarification}><Textarea id="nursing-clarification" maxLength={3000} value={signatureForm.data.nursing_clarification} onChange={event => signatureForm.setData('nursing_clarification', event.target.value)} /></Field></div>}
-                        {isDental && <div className="space-y-2"><label className="flex items-start gap-2 text-sm leading-6"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_dental_assessment)} required checked={signatureForm.data.review_dental_assessment} onCheckedChange={(checked) => signatureForm.setData('review_dental_assessment', checked === true)} /><span>Saya telah meninjau pengkajian / observasi awal dan catatan serah terima perawat, melakukan pemeriksaan ekstraoral dan intraoral sesuai cakupan, serta memvalidasi temuan, diagnosis dan rencana perawatan.</span></label>{signatureForm.errors.review_dental_assessment && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_dental_assessment}</p>}{(signatureForm.errors as Record<string, string>).dental_diagnoses && <p role="alert" className="text-sm text-red-700">{(signatureForm.errors as Record<string, string>).dental_diagnoses}</p>}{(signatureForm.errors as Record<string, string>).dental_findings && <p role="alert" className="text-sm text-red-600">{(signatureForm.errors as Record<string, string>).dental_findings}</p>}</div>}
+                        {!isDental && <div className="space-y-3"><label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm leading-6"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_nursing_assessment)} required checked={signatureForm.data.review_nursing_assessment} onCheckedChange={checked => signatureForm.setData('review_nursing_assessment', checked === true)} /><span>{hasNurseSystemAssessment || workflow.umum_system_review !== 'dokter' ? 'Saya telah memverifikasi keluhan, tanda vital, alergi, riwayat obat dan penyakit, temuan abnormal, serta catatan serah terima perawat.' : 'Saya telah memverifikasi keluhan utama, tanda vital, alergi, riwayat obat dan penyakit, triase awal, serta catatan serah terima perawat.'}</span></label>{signatureForm.errors.review_nursing_assessment && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_nursing_assessment}</p>}<Field htmlFor="nursing-clarification" label="Klarifikasi dokter / tindak lanjut serah terima" error={signatureForm.errors.nursing_clarification}><Textarea id="nursing-clarification" maxLength={3000} value={signatureForm.data.nursing_clarification} onChange={event => signatureForm.setData('nursing_clarification', event.target.value)} /></Field></div>}
+                        {isDental && <div className="space-y-2"><label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm leading-6"><Checkbox aria-invalid={Boolean(signatureForm.errors.review_dental_assessment)} required checked={signatureForm.data.review_dental_assessment} onCheckedChange={(checked) => signatureForm.setData('review_dental_assessment', checked === true)} /><span>Saya telah meninjau pengkajian / observasi awal dan catatan serah terima perawat, melakukan pemeriksaan ekstraoral dan intraoral sesuai cakupan, serta memvalidasi temuan, diagnosis dan rencana perawatan.</span></label>{signatureForm.errors.review_dental_assessment && <p role="alert" className="text-sm text-red-600">{signatureForm.errors.review_dental_assessment}</p>}{(signatureForm.errors as Record<string, string>).dental_diagnoses && <p role="alert" className="text-sm text-red-700">{(signatureForm.errors as Record<string, string>).dental_diagnoses}</p>}{(signatureForm.errors as Record<string, string>).dental_findings && <p role="alert" className="text-sm text-red-600">{(signatureForm.errors as Record<string, string>).dental_findings}</p>}</div>}
                         {signatureForm.errors.screening_revision && <Alert dismissible={false} variant="destructive"><AlertTriangle aria-hidden="true" className="size-4" /><AlertDescription>{signatureForm.errors.screening_revision}</AlertDescription></Alert>}
                         {isDental && <Field htmlFor="dental-exam-scope" label="Cakupan saat finalisasi" error={signatureForm.errors.dental_scope}>
                             <Select id="dental-exam-scope" value={signatureForm.data.dental_scope} onChange={(event) => {
@@ -2478,7 +2554,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 <Textarea id="dental-escalation-note" required rows={2} maxLength={2000} placeholder="Catat hasil penilaian ulang, pengukuran yang dapat dilakukan, dan tujuan serta hasil koordinasi bila dirujuk." value={signatureForm.data.dental_escalation_note} onChange={(event) => signatureForm.setData('dental_escalation_note', event.target.value)} />
                             </Field>
                         </div>}
-                        <Field error={signatureForm.errors.signature_password} htmlFor="signature-password" label="Kata sandi akun" required><Input placeholder="Masukkan kata sandi akun Anda" autoComplete="current-password" id="signature-password" onChange={(event) => signatureForm.setData('signature_password', event.target.value)} required type="password" value={signatureForm.data.signature_password} /></Field>
+                        <Field error={signatureForm.errors.signature_password} htmlFor="signature-password" label={signingCredential.label} required><Input autoComplete={signingCredential.autoComplete} id="signature-password" onChange={(event) => signatureForm.setData('signature_password', event.target.value)} placeholder={signingCredential.placeholder} required type="password" value={signatureForm.data.signature_password} /><p className="text-xs text-neutral-500">{signingCredential.description}</p></Field>
                         <div className="flex justify-end gap-2"><Button onClick={() => setSignatureDialogOpen(false)} type="button" variant="secondary">Batal</Button><Button disabled={reviewPageStale || saving || !canEdit} type="submit"><Check className="size-4" />Tandatangani pemeriksaan</Button></div>
                     </form></fieldset>
                 </DialogContent>
@@ -2546,27 +2622,35 @@ function ConfirmedHistoryField({ id, kind, label, placeholder, value, onChange, 
     </Field>;
 }
 
-function renderPrescriptionItems(items: PrescriptionItem[], editable: boolean, onDelete: (url: string, confirmation: string) => void) {
-    return <TableScroll className="overflow-x-auto rounded-xl border border-neutral-200">
-        <Table aria-label="Tabel resep tercatat" className="min-w-[40rem] table-fixed">
-            <TableHeader><TableRow>
-                <TableHead className="w-[30%] text-left">Nama obat</TableHead>
-                <TableHead className="w-[11%] px-2 text-center">Jenis</TableHead>
-                <TableHead className="w-[14%] px-2 text-center">Jumlah</TableHead>
-                <TableHead className="w-[35%] text-left">Aturan pakai</TableHead>
-                <TableHead className="w-[10%] px-2 text-center">Aksi</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>{items.length ? items.map(item => <TableRow key={item.id}>
-                <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">{item.name}<div className="mt-1 flex flex-wrap gap-1">{item.isHighAlert && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800">HIGH ALERT</span>}{item.isLasa && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">LASA</span>}</div>{item.allergyOverrideReason && <p className="mt-1 text-xs font-normal text-red-700">Override alergi ({item.allergyMatchedTerm}): {item.allergyOverrideReason}</p>}</TableCell>
-                <TableCell className="px-2 align-top">{item.type === 'jadi' ? 'Jadi' : 'Racikan'}</TableCell>
-                <TableCell className="px-2 align-top tabular-nums [overflow-wrap:anywhere]">{item.quantity} {item.unit}</TableCell>
-                <TableCell className="align-top text-left"><RecordedTableNote parts={[item.instructions]} emptyLabel="Belum ditetapkan oleh dokter" /></TableCell>
-                <TableCell className="px-2 align-top">
-                    <ActionButton disabled={!editable} onClick={() => onDelete(`/pelayanan/pemeriksaan/resep/${item.id}`, 'Hapus obat dari resep? Stok akan dikembalikan bila sebelumnya dikurangi.')} type="button" action="delete" label={`Hapus obat ${item.name}`} />
-                </TableCell>
-            </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada obat dalam resep." /></TableCell></TableRow>}</TableBody>
-        </Table>
-    </TableScroll>;
+function renderPrescriptionItems(items: PrescriptionItem[], page: number, onPageChange: (page: number) => void, editable: boolean, onDelete: (url: string, confirmation: string) => void) {
+    const paged = paginateItems(items, page, 5);
+
+    return <section className="space-y-3">
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900"><Pill aria-hidden="true" className="size-4" />Resep tercatat</h4>
+        <div className="overflow-hidden rounded-xl border border-neutral-200">
+            <TableScroll className="overflow-x-auto">
+                <Table aria-label="Tabel resep tercatat" className="min-w-[40rem] table-fixed">
+                    <TableHeader><TableRow>
+                        <TableHead className="w-[30%] text-left">Nama obat</TableHead>
+                        <TableHead className="w-[11%] px-2 text-center">Jenis</TableHead>
+                        <TableHead className="w-[14%] px-2 text-center">Jumlah</TableHead>
+                        <TableHead className="w-[35%] text-left">Aturan pakai</TableHead>
+                        <TableHead className="w-[10%] px-2 text-center">Aksi</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>{paged.items.length ? paged.items.map(item => <TableRow key={item.id}>
+                        <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">{item.name}<div className="mt-1 flex flex-wrap gap-1">{item.isHighAlert && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800">HIGH ALERT</span>}{item.isLasa && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">LASA</span>}</div>{item.allergyOverrideReason && <p className="mt-1 text-xs font-normal text-red-700">Override alergi ({item.allergyMatchedTerm}): {item.allergyOverrideReason}</p>}</TableCell>
+                        <TableCell className="px-2 align-top">{item.type === 'jadi' ? 'Jadi' : 'Racikan'}</TableCell>
+                        <TableCell className="px-2 align-top tabular-nums [overflow-wrap:anywhere]">{item.quantity} {item.unit}</TableCell>
+                        <TableCell className="align-top text-left"><RecordedTableNote parts={[item.instructions]} emptyLabel="Belum ditetapkan oleh dokter" /></TableCell>
+                        <TableCell className="px-2 align-top">
+                            <ActionButton disabled={!editable} onClick={() => onDelete(`/pelayanan/pemeriksaan/resep/${item.id}`, 'Hapus obat dari resep? Stok akan dikembalikan bila sebelumnya dikurangi.')} type="button" action="delete" label={`Hapus obat ${item.name}`} />
+                        </TableCell>
+                    </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Belum ada obat dalam resep." /></TableCell></TableRow>}</TableBody>
+                </Table>
+            </TableScroll>
+            <Pagination onPageChange={onPageChange} pagination={paged} />
+        </div>
+    </section>;
 }
 
 function formatMeasurement(value: number | string | null, unit: string): string | null {

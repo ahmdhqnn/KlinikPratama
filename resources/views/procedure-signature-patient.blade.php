@@ -9,47 +9,57 @@
     @vite('resources/css/app.css')
 </head>
 <body class="min-h-screen bg-canvas px-4 py-8 text-neutral-950">
-<main class="mx-auto max-w-xl space-y-5 rounded-2xl border border-neutral-200 bg-surface p-5 sm:p-8">
-    <header class="flex items-center gap-3">
-        <img src="{{ asset('logo_kemenpar.webp') }}" alt="" class="size-10 object-contain">
-        <div>
-            <p class="text-sm text-neutral-600">Klinik Pratama Kementerian Pariwisata</p>
-            <h1 class="text-xl font-semibold">Keputusan tindakan pasien</h1>
+<main class="mx-auto w-full max-w-3xl space-y-6 rounded-2xl bg-surface p-5 sm:p-8">
+    <header class="flex items-center gap-3.5 border-b border-neutral-100 pb-4">
+        <img src="{{ asset('logo_kemenpar.webp') }}" alt="" class="size-11 shrink-0 object-contain">
+        <div class="min-w-0">
+            <p class="text-sm font-medium text-neutral-600">Klinik Pratama Kementerian Pariwisata</p>
+            <h1 class="mt-0.5 text-xl font-semibold tracking-tight text-neutral-950 sm:text-2xl">Keputusan tindakan pasien</h1>
         </div>
     </header>
     @if ($submitted)
-        <p role="status">Tanda tangan diterima. Beri tahu perawat saksi agar bukti dapat diselesaikan.</p>
+        <p role="status" class="rounded-xl bg-neutral-50 p-4 text-sm leading-6 text-neutral-800">Tanda tangan diterima. Beri tahu perawat saksi agar bukti dapat diselesaikan.</p>
     @elseif (! $snapshot)
-        <form class="grid gap-3" action="{{ route('procedure-signature.pair', $token) }}" method="post">
+        <form class="space-y-4" action="{{ route('procedure-signature.pair', $token) }}" method="post">
             @csrf
-            <label for="pair-code">Masukkan kode pendamping 6 digit dari dokter</label>
-            <input id="pair-code" name="pair_code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required class="rounded-lg border border-neutral-300 px-3 py-2">
-            @error('pair_code')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
-            <button class="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-neutral-50">Lihat penjelasan</button>
+            <div class="space-y-1.5">
+                <label for="pair-code" class="block text-sm font-medium text-neutral-800">Masukkan kode pendamping 6 digit dari dokter</label>
+                <input id="pair-code" name="pair_code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 digit kode pendamping" required class="h-10 w-full rounded-lg border border-neutral-300 bg-surface px-3 py-2 text-base tracking-widest tabular-nums focus:border-neutral-500 focus:outline-none">
+                @error('pair_code')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div class="flex justify-end">
+                <button class="inline-flex h-10 items-center justify-center rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-50 transition hover:bg-neutral-800">Lihat penjelasan</button>
+            </div>
         </form>
     @else
-        <div class="rounded-lg border border-neutral-200 p-4">
-            <p class="font-semibold">{{ $snapshot['plan']['name'] }} {{ $snapshot['plan']['tooth'] ? '· Gigi '.$snapshot['plan']['tooth'] : '' }}</p>
-            <p class="text-sm">Jumlah {{ $snapshot['plan']['quantity'] }}{{ $snapshot['plan']['code'] ? ' · Kode '.$snapshot['plan']['code'] : '' }}</p>
-            <p class="text-sm">Pasien {{ $snapshot['patient'] }} · Penanda tangan {{ $snapshot['signer_name'] }}</p>
+        <div class="rounded-xl bg-neutral-50 p-4 sm:p-5">
+            <p class="text-base font-semibold text-neutral-950">{{ $snapshot['plan']['name'] }} {{ $snapshot['plan']['tooth'] ? '· Gigi '.$snapshot['plan']['tooth'] : '' }}</p>
+            <p class="mt-1 text-sm text-neutral-600">Jumlah {{ $snapshot['plan']['quantity'] }}{{ $snapshot['plan']['code'] ? ' · Kode '.$snapshot['plan']['code'] : '' }}</p>
+            <p class="mt-1 text-sm text-neutral-600">Pasien {{ $snapshot['patient'] }} · Penanda tangan {{ $snapshot['signer_name'] }}</p>
         </div>
-        <dl class="space-y-3">
+        <dl class="grid gap-4 sm:grid-cols-2">
             @foreach (['indication' => 'Diagnosis dan indikasi', 'method' => 'Cara dan tahapan', 'benefits' => 'Tujuan dan manfaat', 'risks' => 'Risiko dan komplikasi', 'alternatives' => 'Alternatif dan risikonya', 'without_procedure' => 'Konsekuensi bila tidak dilakukan', 'prognosis' => 'Prognosis'] as $key => $label)
-                <div><dt class="text-sm font-semibold">{{ $label }}</dt><dd class="break-words whitespace-pre-wrap text-sm text-neutral-700">{{ $snapshot['explanation'][$key] }}</dd></div>
+                <div class="rounded-xl bg-neutral-50/70 p-3.5 {{ $key === 'prognosis' ? 'sm:col-span-2' : '' }}"><dt class="text-xs font-semibold tracking-wide text-neutral-600 uppercase">{{ $label }}</dt><dd class="mt-1 break-words whitespace-pre-wrap text-sm leading-6 text-neutral-800">{{ $snapshot['explanation'][$key] }}</dd></div>
             @endforeach
         </dl>
-        <p class="text-sm font-medium">Keputusan yang akan dicatat adalah <strong>{{ ['accepted' => 'setuju', 'refused' => 'menolak', 'withdrawn' => 'mencabut persetujuan'][$snapshot['decision']] }}</strong>. Jika berbeda dengan pilihan Anda, beri tahu dokter.</p>
-        <p class="break-words whitespace-pre-wrap text-sm text-neutral-700">{{ $snapshot['reason'] }}</p>
-        <form id="signature-form" class="space-y-3 border-t border-neutral-200 pt-4" action="{{ route('procedure-signature.sign', $token) }}" method="post">
+        <div class="space-y-1.5 rounded-xl bg-neutral-50 p-4">
+            <p class="text-sm font-medium text-neutral-900">Keputusan yang akan dicatat adalah <strong>{{ ['accepted' => 'setuju', 'refused' => 'menolak', 'withdrawn' => 'mencabut persetujuan'][$snapshot['decision']] }}</strong>. Jika berbeda dengan pilihan Anda, beri tahu dokter.</p>
+            @if (! empty($snapshot['reason']))
+                <p class="break-words whitespace-pre-wrap text-sm text-neutral-700">{{ $snapshot['reason'] }}</p>
+            @endif
+        </div>
+        <form id="signature-form" class="space-y-4 border-t border-neutral-100 pt-5" action="{{ route('procedure-signature.sign', $token) }}" method="post">
             @csrf
-            <label class="flex items-start gap-2"><input class="mt-1" type="checkbox" name="confirmed" value="1" required> Saya telah mendapat penjelasan dan mengonfirmasi keputusan di atas.</label>
-            <p id="canvas-label" class="text-sm font-semibold">Bubuhkan tanda tangan Anda</p>
-            <canvas id="signature-pad" aria-labelledby="canvas-label" width="600" height="200" class="w-full touch-none rounded-lg border border-neutral-400 bg-white"></canvas>
-            <input type="hidden" id="signature" name="signature">
-            <p id="signature-error" role="alert" class="text-sm text-red-700">@error('signature'){{ $message }}@enderror</p>
-            <div class="flex flex-wrap justify-between gap-2">
-                <button type="button" id="clear-signature" class="rounded-lg border border-neutral-300 px-4 py-2">Hapus goresan</button>
-                <button type="submit" class="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-neutral-50">Kirim keputusan</button>
+            <label class="flex cursor-pointer items-start gap-2.5 text-sm leading-6 text-neutral-800"><input class="mt-1 size-4 shrink-0" type="checkbox" name="confirmed" value="1" required> <span>Saya telah mendapat penjelasan dan mengonfirmasi keputusan di atas.</span></label>
+            <div class="space-y-1.5">
+                <p id="canvas-label" class="text-sm font-semibold text-neutral-900">Bubuhkan tanda tangan Anda</p>
+                <canvas id="signature-pad" aria-labelledby="canvas-label" width="600" height="200" class="w-full touch-none rounded-xl border border-neutral-300 bg-white"></canvas>
+                <input type="hidden" id="signature" name="signature">
+                <p id="signature-error" role="alert" class="text-sm text-red-700">@error('signature'){{ $message }}@enderror</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 border-t border-neutral-100 pt-4">
+                <button type="button" id="clear-signature" class="inline-flex h-10 items-center justify-center rounded-lg border border-neutral-200 bg-surface px-4 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100">Hapus goresan</button>
+                <button type="submit" class="inline-flex h-10 items-center justify-center rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-50 transition hover:bg-neutral-800">Kirim keputusan</button>
             </div>
         </form>
         <script>

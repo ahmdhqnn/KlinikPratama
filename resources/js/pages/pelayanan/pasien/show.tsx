@@ -139,6 +139,7 @@ interface Props {
     documentFilters?: { search?: string; category: string; archived: boolean };
     documentPermissions?: DocumentPermissions | null;
     clinicalNotes?: ClinicalNoteSummary[];
+    clinicalNotesPagination?: PaginationData | null;
     adminSummary?: AdminSummary | null;
     permissions?: {
         viewRme: boolean;
@@ -253,6 +254,7 @@ export default function PatientDetail({
     documentFilters = { search: '', category: '', archived: false },
     documentPermissions = null,
     clinicalNotes = [],
+    clinicalNotesPagination = null,
     adminSummary = null,
     permissions,
 }: Props) {
@@ -390,10 +392,10 @@ export default function PatientDetail({
 
                 {patient.allergies !== null && <AllergyHistory value={patient.allergies} />}
 
-                <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
+                <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)] lg:items-stretch">
                     {/* Left Identity & Quick Navigation Panel */}
-                    <aside className="min-w-0 space-y-4">
-                        <Card className="overflow-hidden">
+                    <aside className="flex min-w-0 flex-col gap-4">
+                        <Card className={cn('overflow-hidden', isPharmacy && 'flex flex-1 flex-col')}>
                             <CardContent className="space-y-4 pt-5 sm:pt-6">
                                 <div className="flex items-start gap-3.5">
                                     <Avatar className="size-12 shrink-0 border border-neutral-200 bg-neutral-100">
@@ -447,12 +449,12 @@ export default function PatientDetail({
                             </CardContent>
                         </Card>
 
-                        {!isPharmacy && <GeneralInfoCard gender={gender} patient={patient} />}
-                        {!isPharmacy && patient.address !== undefined && <ContactInfoCard patient={patient} />}
+                        {!isPharmacy && <GeneralInfoCard className={patient.address === undefined ? 'flex flex-1 flex-col' : undefined} gender={gender} patient={patient} />}
+                        {!isPharmacy && patient.address !== undefined && <ContactInfoCard className="flex flex-1 flex-col" patient={patient} />}
                     </aside>
 
                     {/* Right Primary Workspace */}
-                    <section aria-label={title} className="min-w-0 space-y-5">
+                    <section aria-label={title} className="flex min-w-0 flex-col gap-5">
                         {generalConsent && (
                             <Card>
                                 <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5 sm:pt-6">
@@ -485,7 +487,7 @@ export default function PatientDetail({
                                 total={documentsTotal}
                             />
                         ) : section === 'obat-langsung' ? (
-                            <Card className="min-w-0 overflow-hidden">
+                            <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
                                 <CardHeader className="border-b border-neutral-100">
                                     <div className="flex items-start gap-3">
                                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
@@ -497,7 +499,7 @@ export default function PatientDetail({
                                         </div>
                                     </div>
                                 </CardHeader>
-                                <CardContent className="space-y-3 p-5 sm:p-6">
+                                <CardContent className="flex-1 space-y-3 p-5 sm:p-6">
                                     {directRecords.length ? directRecords.map((item) => (
                                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 p-3.5" key={item.id}>
                                             <div className="min-w-0">
@@ -510,10 +512,10 @@ export default function PatientDetail({
                                         </div>
                                     )) : <Empty size="compact" title="Belum ada pemberian obat langsung." />}
                                 </CardContent>
-                                {pagination && <Pagination pagination={pagination} />}
+                                {pagination && <Pagination onlyWhenNeeded={false} pagination={pagination} />}
                             </Card>
                         ) : (
-                            <div className="min-w-0 space-y-4">
+                            <div className={cn('flex min-w-0 flex-col gap-4', (!overview || isPharmacy) && 'flex-1')}>
                                 {(overview || section === 'kunjungan') && (
                                     <Tabs
                                         className="w-full"
@@ -626,57 +628,40 @@ export default function PatientDetail({
                                     </div>
                                 )}
 
-                                <Card className="min-w-0 overflow-hidden">
+                                <Card className={cn('flex min-w-0 flex-col overflow-hidden', (!overview || isPharmacy) && 'flex-1')}>
                                     <CardHeader className="border-b border-neutral-100">
-                                        <div className="flex items-start gap-3">
-                                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
-                                                <SectionIcon aria-hidden="true" className="size-5" />
-                                            </span>
-                                            <div className="min-w-0">
-                                                <CardTitle>{visitCardTitle}</CardTitle>
-                                                <CardDescription className="mt-1">{visitCardDescription}</CardDescription>
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="flex min-w-0 items-start gap-3">
+                                                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
+                                                    <SectionIcon aria-hidden="true" className="size-5" />
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <CardTitle>{visitCardTitle}</CardTitle>
+                                                    <CardDescription className="mt-1">{visitCardDescription}</CardDescription>
+                                                </div>
                                             </div>
+                                            {overview && history && (
+                                                <Button asChild size="sm" variant="secondary">
+                                                    <Link href={history.url}>Lihat semua kunjungan<ArrowUpRight className="size-4" /></Link>
+                                                </Button>
+                                            )}
                                         </div>
                                     </CardHeader>
-                                    <CardContent className="p-0">
+                                    <CardContent className="flex-1 p-0">
                                         <VisitHistory canSeeClinical={canSeeClinical} visits={patient.visits} />
-                                        {pagination && <Pagination pagination={pagination} />}
+                                        {pagination && <Pagination onlyWhenNeeded={false} pagination={pagination} />}
                                     </CardContent>
-                                    {overview && history && (
-                                        <div className="flex justify-end border-t border-neutral-100 p-4">
-                                            <Button asChild size="sm" variant="secondary">
-                                                <Link href={history.url}>Lihat semua kunjungan<ArrowUpRight className="size-4" /></Link>
-                                            </Button>
-                                        </div>
-                                    )}
                                 </Card>
                             </div>
                         )}
 
                         {overview && !isPharmacy && (
-                            <div className="min-w-0 space-y-5">
+                            <div className="flex min-w-0 flex-1 flex-col gap-5">
                                 {/* Patient Documents Section (Full Width) */}
-                                <div className="min-w-0 space-y-3">
-                                    {(documentPermissions?.canUpload || documentsMenu) && (
-                                        <div className="flex flex-wrap items-center justify-end gap-2">
-                                            {documentsMenu && (
-                                                <Button asChild size="sm" variant="secondary">
-                                                    <Link href={documentsMenu.url}>
-                                                        Lihat semua dokumen{documentsTotal > 0 ? ` (${documentsTotal})` : ''}
-                                                    </Link>
-                                                </Button>
-                                            )}
-                                            {documentPermissions?.canUpload && (
-                                                <Button onClick={() => setUploadOpen(true)} size="sm">
-                                                    <FilePlus2 className="size-4" />
-                                                    Tambah dokumen
-                                                </Button>
-                                            )}
-                                        </div>
-                                    )}
-                                    <Card className="min-w-0 overflow-hidden">
-                                        <CardHeader className="border-b border-neutral-100">
-                                            <div className="flex items-start gap-3">
+                                <Card className="min-w-0 overflow-hidden">
+                                    <CardHeader className="border-b border-neutral-100">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="flex min-w-0 items-start gap-3">
                                                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
                                                     <FolderOpen aria-hidden="true" className="size-5" />
                                                 </span>
@@ -685,67 +670,78 @@ export default function PatientDetail({
                                                     <CardDescription className="mt-1">{documentSectionDescription} ({new Intl.NumberFormat('id-ID').format(documentsTotal)} dokumen aktif).</CardDescription>
                                                 </div>
                                             </div>
-                                        </CardHeader>
-                                        <CardContent className="p-5 sm:p-6">
-                                            {documents.length > 0 ? (
-                                                <ul className="divide-y divide-neutral-200">
-                                                    {documents.map((doc) => (
-                                                        <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" key={doc.id}>
-                                                            <div className="flex min-w-0 items-center gap-3">
-                                                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-neutral-600">
-                                                                    <DocumentFileIcon mimeType={doc.mimeType} />
-                                                                </span>
-                                                                <div className="min-w-0">
-                                                                    <p className="truncate text-sm font-medium text-neutral-950">{doc.title}</p>
-                                                                    <p className="truncate text-xs text-neutral-500">
-                                                                        {[doc.categoryLabel, doc.documentDate, formatDocumentSize(doc.fileSize)].filter(Boolean).join(' · ')}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                            <div className="flex shrink-0 items-center gap-1.5">
-                                                                {doc.canPreview && doc.previewUrl && (
-                                                                    <ActionButton
-                                                                        action="detail"
-                                                                        label={`Pratinjau ${doc.title}`}
-                                                                        onClick={() => setPreviewDoc(doc)}
-                                                                    />
-                                                                )}
-                                                                {doc.canDownload && doc.downloadUrl && (
-                                                                    <ActionButton action="download" asChild label={`Unduh ${doc.title}`}>
-                                                                        <a href={doc.downloadUrl} />
-                                                                    </ActionButton>
-                                                                )}
-                                                                {doc.canArchive && doc.archiveUrl && (
-                                                                    <ActionButton
-                                                                        action="archive"
-                                                                        label={`Arsipkan ${doc.title}`}
-                                                                        onClick={() => setArchiveDoc(doc)}
-                                                                    />
-                                                                )}
-                                                            </div>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            ) : (
-                                                <Empty size="compact" title="Belum ada dokumen pasien tersimpan." />
+                                            {(documentPermissions?.canUpload || documentsMenu) && (
+                                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                                    {documentsMenu && (
+                                                        <Button asChild size="sm" variant="secondary">
+                                                            <Link href={documentsMenu.url}>
+                                                                Lihat semua dokumen{documentsTotal > 0 ? ` (${documentsTotal})` : ''}
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                    {documentPermissions?.canUpload && (
+                                                        <Button onClick={() => setUploadOpen(true)} size="sm">
+                                                            <FilePlus2 className="size-4" />
+                                                            Tambah dokumen
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             )}
-                                        </CardContent>
-                                    </Card>
-                                </div>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent className="p-5 sm:p-6">
+                                        {documents.length > 0 ? (
+                                            <ul className="divide-y divide-neutral-200">
+                                                {documents.map((doc) => (
+                                                    <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" key={doc.id}>
+                                                        <div className="flex min-w-0 items-center gap-3">
+                                                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-neutral-600">
+                                                                <DocumentFileIcon mimeType={doc.mimeType} />
+                                                            </span>
+                                                            <div className="min-w-0">
+                                                                <p className="truncate text-sm font-medium text-neutral-950">{doc.title}</p>
+                                                                <p className="truncate text-xs text-neutral-500">
+                                                                    {[doc.categoryLabel, doc.documentDate, formatDocumentSize(doc.fileSize)].filter(Boolean).join(' · ')}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex shrink-0 items-center gap-1.5">
+                                                            {doc.canPreview && doc.previewUrl && (
+                                                                <ActionButton
+                                                                    action="detail"
+                                                                    label={`Pratinjau ${doc.title}`}
+                                                                    onClick={() => setPreviewDoc(doc)}
+                                                                />
+                                                            )}
+                                                            {doc.canDownload && doc.downloadUrl && (
+                                                                <ActionButton action="download" asChild label={`Unduh ${doc.title}`}>
+                                                                    <a href={doc.downloadUrl} />
+                                                                </ActionButton>
+                                                            )}
+                                                            {doc.canArchive && doc.archiveUrl && (
+                                                                <ActionButton
+                                                                    action="archive"
+                                                                    label={`Arsipkan ${doc.title}`}
+                                                                    onClick={() => setArchiveDoc(doc)}
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ) : (
+                                            <Empty size="compact" title="Belum ada dokumen pasien tersimpan." />
+                                        )}
+                                    </CardContent>
+                                    {documentsPagination && <Pagination onlyWhenNeeded={false} pagination={documentsPagination} />}
+                                </Card>
 
                                 {/* Below Documents: Clinical Notes (Dokter/Perawat) OR Administrative Summary (Admin/Pendaftaran) */}
                                 {canSeeClinical ? (
-                                    <div className="min-w-0 space-y-3">
-                                        {notesMenu && (
-                                            <div className="flex flex-wrap items-center justify-end gap-2">
-                                                <Button asChild size="sm" variant="secondary">
-                                                    <Link href={notesMenu.url}>Lihat semua catatan medis</Link>
-                                                </Button>
-                                            </div>
-                                        )}
-                                        <Card className="min-w-0 overflow-hidden">
-                                            <CardHeader className="border-b border-neutral-100">
-                                                <div className="flex items-start gap-3">
+                                    <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                                        <CardHeader className="border-b border-neutral-100">
+                                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                                <div className="flex min-w-0 items-start gap-3">
                                                     <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
                                                         <ClipboardList aria-hidden="true" className="size-5" />
                                                     </span>
@@ -754,42 +750,48 @@ export default function PatientDetail({
                                                         <CardDescription className="mt-1">Ringkasan pemeriksaan dokter dan diagnosis kronologis sesuai akses layanan.</CardDescription>
                                                     </div>
                                                 </div>
-                                            </CardHeader>
-                                            <CardContent className="p-5 sm:p-6">
-                                                {clinicalNotes.length > 0 ? (
-                                                    <ul className="divide-y divide-neutral-200">
-                                                        {clinicalNotes.map((note) => (
-                                                            <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" key={note.visitId}>
-                                                                <div className="flex min-w-0 items-center gap-3">
-                                                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-neutral-600">
-                                                                        <FileText aria-hidden="true" className="size-4" />
-                                                                    </span>
-                                                                    <div className="min-w-0">
-                                                                        <p className="truncate text-sm font-medium text-neutral-950">{note.title}</p>
-                                                                        <p className="truncate text-xs text-neutral-500">
-                                                                            {[note.date, note.clinic, note.doctor].filter(Boolean).join(' · ')}
-                                                                        </p>
-                                                                    </div>
-                                                                </div>
-                                                                <div className="flex shrink-0 items-center gap-2">
-                                                                    <Badge variant={note.signed ? 'success' : 'secondary'}>
-                                                                        {note.signed ? 'Final' : 'Draf'}
-                                                                    </Badge>
-                                                                    <ActionButton action="detail" asChild label={`Lihat catatan medis ${note.visitNumber}`}>
-                                                                        <Link href={note.detailUrl} />
-                                                                    </ActionButton>
-                                                                </div>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                ) : (
-                                                    <Empty size="compact" title="Belum ada catatan pemeriksaan medis." />
+                                                {notesMenu && (
+                                                    <Button asChild size="sm" variant="secondary">
+                                                        <Link href={notesMenu.url}>Lihat semua catatan medis</Link>
+                                                    </Button>
                                                 )}
-                                            </CardContent>
-                                        </Card>
-                                    </div>
+                                            </div>
+                                        </CardHeader>
+                                        <CardContent className="flex-1 p-5 sm:p-6">
+                                            {clinicalNotes.length > 0 ? (
+                                                <ul className="divide-y divide-neutral-200">
+                                                    {clinicalNotes.map((note) => (
+                                                        <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" key={note.visitId}>
+                                                            <div className="flex min-w-0 items-center gap-3">
+                                                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-neutral-600">
+                                                                    <FileText aria-hidden="true" className="size-4" />
+                                                                </span>
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-sm font-medium text-neutral-950">{note.title}</p>
+                                                                    <p className="truncate text-xs text-neutral-500">
+                                                                        {[note.date, note.clinic, note.doctor].filter(Boolean).join(' · ')}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex shrink-0 items-center gap-2">
+                                                                <Badge variant={note.signed ? 'success' : 'secondary'}>
+                                                                    {note.signed ? 'Final' : 'Draf'}
+                                                                </Badge>
+                                                                <ActionButton action="detail" asChild label={`Lihat catatan medis ${note.visitNumber}`}>
+                                                                    <Link href={note.detailUrl} />
+                                                                </ActionButton>
+                                                            </div>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <Empty size="compact" title="Belum ada catatan pemeriksaan medis." />
+                                            )}
+                                        </CardContent>
+                                        {clinicalNotesPagination && <Pagination onlyWhenNeeded={false} pagination={clinicalNotesPagination} />}
+                                    </Card>
                                 ) : adminSummary ? (
-                                    <Card className="min-w-0 overflow-hidden">
+                                    <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
                                         <CardHeader className="border-b border-neutral-100">
                                             <div className="flex items-start gap-3">
                                                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
@@ -868,7 +870,7 @@ export default function PatientDetail({
     );
 }
 
-function GeneralInfoCard({ patient, gender }: { patient: Patient; gender: string | null }) {
+function GeneralInfoCard({ patient, gender, className }: { patient: Patient; gender: string | null; className?: string }) {
     const birthDisplay = [patient.birthPlace, patient.birthDate].filter(Boolean).join(', ');
     const rows: [string, string | null | undefined][] = [
         ['Jenis kelamin', gender],
@@ -885,7 +887,7 @@ function GeneralInfoCard({ patient, gender }: { patient: Patient; gender: string
     const visibleRows = rows.filter(([, value]) => value !== undefined);
 
     return (
-        <Card>
+        <Card className={className}>
             <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold">Informasi umum</CardTitle>
             </CardHeader>
@@ -905,7 +907,7 @@ function GeneralInfoCard({ patient, gender }: { patient: Patient; gender: string
     );
 }
 
-function ContactInfoCard({ patient }: { patient: Patient }) {
+function ContactInfoCard({ patient, className }: { patient: Patient; className?: string }) {
     const locality = [
         patient.rt && `RT ${patient.rt}`,
         patient.rw && `RW ${patient.rw}`,
@@ -923,7 +925,7 @@ function ContactInfoCard({ patient }: { patient: Patient }) {
     ];
 
     return (
-        <Card>
+        <Card className={className}>
             <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold">Informasi kontak</CardTitle>
             </CardHeader>
@@ -990,7 +992,7 @@ function DocumentsSectionCard({
     }
 
     return (
-        <div className="min-w-0 space-y-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
             <FilterPanel
                 actions={
                     permissions?.canUpload ? (
@@ -1041,7 +1043,7 @@ function DocumentsSectionCard({
                 </form>
             </FilterPanel>
 
-            <Card className="min-w-0 overflow-hidden">
+            <Card className="flex min-w-0 flex-1 flex-col overflow-hidden">
                 <CardHeader className="border-b border-neutral-100">
                     <div className="flex items-start gap-3">
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
@@ -1053,7 +1055,7 @@ function DocumentsSectionCard({
                         </div>
                     </div>
                 </CardHeader>
-                <CardContent className="p-0">
+                <CardContent className="flex-1 p-0">
                     <TableScroll className="overflow-x-auto">
                         <Table className="min-w-[760px]">
                             <TableHeader>
@@ -1130,7 +1132,7 @@ function DocumentsSectionCard({
                             </TableBody>
                         </Table>
                     </TableScroll>
-                    {pagination && <Pagination pagination={pagination} />}
+                    {pagination && <Pagination onlyWhenNeeded={false} pagination={pagination} />}
                 </CardContent>
             </Card>
         </div>

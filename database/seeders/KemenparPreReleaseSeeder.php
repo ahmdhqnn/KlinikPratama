@@ -167,12 +167,13 @@ class KemenparPreReleaseSeeder extends Seeder
             if ($signaturePng !== '') {
                 Storage::disk('local')->put($sigPath, $signaturePng);
             }
+            $supportsPin = in_array($spec['role'], ['dokter', 'perawat', 'farmasi', 'admin'], true);
             $attributes = [
                 'name' => $spec['name'],
                 'email' => $spec['email'],
                 'password' => $passwordHash,
-                'signing_pin_hash' => $pinHash,
-                'signing_pin_set_at' => now(),
+                'signing_pin_hash' => $supportsPin ? $pinHash : null,
+                'signing_pin_set_at' => $supportsPin ? now() : null,
                 'must_setup_signing_pin' => false,
                 'role' => $spec['role'],
                 'is_active' => true,

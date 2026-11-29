@@ -1,4 +1,5 @@
 import { printFontCss, printWithFonts } from '@/lib/print-typography';
+import { Pagination } from '@/components/dashboard/pagination';
 import { StatusBadge } from '@/components/dashboard/status-badge';
 import { AssistanceReasonField } from '@/components/kunjungan/assistance-reason-field';
 import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
@@ -15,6 +16,8 @@ import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { getAllergyStatus } from '@/lib/allergy-status';
+import { paginateItems } from '@/lib/client-pagination';
+import { handleBackNavigation } from '@/lib/navigation';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Check, ChevronDown, ChevronUp, CircleCheck, CircleHelp, Pill, Printer, Save, TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent, type MouseEvent } from 'react';
@@ -106,6 +109,8 @@ export default function PharmacyDispensing({
     clinicProfile?: ClinicProfile;
     pharmacist?: PharmacistInfo;
 }) {
+    const [itemPage, setItemPage] = useState(1);
+    const [allocationPage, setAllocationPage] = useState(1);
     const [etiketItem, setEtiketItem] = useState<{
         name: string;
         instructions: string;
@@ -159,9 +164,16 @@ export default function PharmacyDispensing({
 
     function printLabel() {
         if (!etiketItem) return;
-        const printWindow = window.open('', '_blank', 'width=460,height=660');
+        document.getElementById('pharmacy-label-print-frame')?.remove();
+        const frame = document.createElement('iframe');
+        frame.id = 'pharmacy-label-print-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;pointer-events:none';
+        document.body.appendChild(frame);
+        const printWindow = frame.contentWindow;
         if (!printWindow) {
-            toast.error('Izinkan jendela cetak untuk menampilkan etiket obat.');
+            frame.remove();
+            toast.error('Etiket obat belum dapat disiapkan untuk dicetak.');
             return;
         }
 
@@ -180,11 +192,20 @@ export default function PharmacyDispensing({
             `Tgl: ${today}`,
         ].join(' · ');
 
+        printWindow.document.open();
         printWindow.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Etiket Obat - ${escapeHtml(visit.patient.name)}</title><style>${printFontCss}body{font-family:'Plus Jakarta Sans Variable',sans-serif;line-height:1.4;padding:18px;background:#f5f5f5;color:#111}.label{background:${bgColor};border:2px solid ${borderColor};border-radius:10px;padding:14px 16px;max-width:340px;margin:0 auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}.head{text-align:center;border-bottom:1.5px solid ${borderColor};padding-bottom:8px}.brand{font-size:12px;font-weight:800;text-transform:uppercase}.sub{font-size:9.5px;color:#333;margin-top:2px}.meta{display:flex;justify-content:space-between;font-size:9.5px;margin-top:8px;color:#222}.patient{margin:8px 0;padding:6px 8px;border:1px solid ${borderColor};border-radius:6px;background:rgba(255,255,255,0.7)}.patient strong{display:block;font-size:13px}.patient span{font-size:10px;color:#333}.medicine{text-align:center;font-size:15px;font-weight:800;margin:10px 0 4px}.qty{text-align:center;font-size:11px;font-weight:600;color:#333;margin-bottom:8px}.sig{background:rgba(255,255,255,0.9);border:1px solid ${borderColor};border-radius:6px;padding:8px;text-align:center;font-size:13px;font-weight:700}.usage-banner{margin-top:8px;padding:4px 8px;border-radius:4px;text-align:center;font-size:10px;font-weight:800;letter-spacing:0.04em}.usage-banner.blue{background:#1e40af;color:#fff}.usage-banner.white{border:1px solid #525252;color:#171717;background:#fafafa}.foot{margin-top:8px;display:flex;justify-content:space-between;font-size:9.5px;color:#333}@media print{body{padding:0;background:#fff}@page{size:80mm auto;margin:3mm}}</style></head><body><main class="label"><div class="head"><div class="brand">${escapeHtml(facilityName)}</div><div class="sub">${escapeHtml(facilityAddress)} · Telp. ${escapeHtml(facilityPhone)}</div><div class="sub"><strong>${escapeHtml(sipaLine)}</strong></div></div><div class="meta"><span>${escapeHtml(rxMeta)}</span></div><div class="patient"><strong>${escapeHtml(visit.patient.name)}</strong><span>${escapeHtml(patientIdentity)}</span></div><div class="medicine">${escapeHtml(etiketItem.name)}</div><div class="qty">Jumlah: ${escapeHtml(`${etiketItem.quantity} ${etiketItem.unit ?? ''}`.trim())}</div><div class="sig">${escapeHtml(etiketItem.instructions || 'Ikuti petunjuk dokter')}</div>${bannerHtml}<div class="foot"><span>${etiketItem.expiryDate ? `ED: ${escapeHtml(etiketItem.expiryDate)}` : 'Simpan di tempat sejuk & kering'}</span><span>Semoga lekas sembuh</span></div></main></body></html>`);
         printWindow.document.close();
-        void printWithFonts(printWindow);
+        void printWithFonts(printWindow).finally(() => {
+            window.setTimeout(() => frame.remove(), 1000);
+        });
     }
 
+    const pagedPrescriptionRows = paginateItems(
+        visit.prescriptionItems.map((item, originalIndex) => ({ item, originalIndex })),
+        itemPage,
+        10,
+    );
+    const pagedAllocations = paginateItems(visit.allocations, allocationPage, 10);
     const allExternal = visit.prescriptionItems.length > 0 && visit.prescriptionItems.every((item) => item.external);
     const pharmacyStatus = visit.status === 'batal' ? null : visit.pharmacy?.status ?? (visit.status === 'farmasi' ? 'menunggu' : null);
     const dispensedMedicineCount = new Set(visit.allocations.map((allocation) => allocation.medicine)).size;
@@ -242,7 +263,7 @@ export default function PharmacyDispensing({
                 <Card className="overflow-hidden"><CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><Pill className="size-5" /></span><div><CardTitle>{alreadyComplete ? 'Rincian penyerahan resep' : 'Verifikasi dan penyiapan obat'}</CardTitle><CardDescription className="mt-1">{alreadyComplete ? 'Jumlah dan aturan pakai yang tercatat pada kunjungan ini.' : 'Periksa jumlah dan aturan pakai. Stok keluar saat obat diserahkan. Catat alasan dan tindak lanjut jika resep belum terpenuhi seluruhnya.'}</CardDescription></div></div></CardHeader>
                     {adminAssistance && !alreadyComplete && <CardContent className="space-y-4 pt-5 sm:pt-6"><p className="text-sm text-neutral-600">Bantuan farmasi admin. Akun Anda dicatat sebagai pelaku penyerahan; alasan bantuan dipisahkan dari catatan tindak lanjut resep.</p><AssistanceReasonField error={form.errors.assistance_reason} id="pharmacy-assistance" value={form.data.assistance_reason} onChange={(value) => form.setData('assistance_reason', value)} disabled={form.processing} /></CardContent>}
                     <form onSubmit={saveDispensing}><CardContent className="p-0"><TableScroll className="overflow-x-auto"><Table className={alreadyComplete ? 'min-w-[640px]' : 'min-w-[980px]'}><TableHeader><TableRow><TableHead className="text-center">Obat</TableHead><TableHead className="text-center">Permintaan resep</TableHead>{!alreadyComplete && <TableHead className="text-center">Stok layak pakai</TableHead>}<TableHead className="text-center">Jumlah diserahkan</TableHead><TableHead className="text-center">Aturan pakai</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>
-                        {visit.prescriptionItems.length ? visit.prescriptionItems.map((item, index) => {
+                        {pagedPrescriptionRows.items.length ? pagedPrescriptionRows.items.map(({ item, originalIndex: index }) => {
                             const current = form.data.items[index];
                             const quantity = alreadyComplete ? item.dispensedQuantity : Number(current?.jumlah_diberikan ?? 0);
                             const instructions = alreadyComplete ? item.instructions : current?.aturan_pakai;
@@ -266,10 +287,12 @@ export default function PharmacyDispensing({
                                 </div></TableCell>
                             </TableRow>;
                         }) : <TableRow className="hover:bg-transparent"><TableCell className="text-center" colSpan={alreadyComplete ? 5 : 6}><Empty size="compact" title="Tidak ada item resep." /></TableCell></TableRow>}
-                    </TableBody></Table></TableScroll></CardContent>
+                    </TableBody></Table></TableScroll><Pagination onPageChange={setItemPage} pagination={pagedPrescriptionRows} /></CardContent>
                     {!alreadyComplete && <CardContent className="space-y-4 border-t border-neutral-100 pt-5 sm:pt-6">
-                        <Button asChild variant="secondary"><Link href={`/pelayanan/farmasi/${visit.id}/review`}>Telaah resep klinis oleh apoteker</Link></Button>
-                        <p className="text-sm text-neutral-500">Simpan rencana penyerahan sebelum telaah resep. Perubahan resep atau rencana penyerahan memerlukan telaah ulang.</p>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-sm text-neutral-500">Simpan rencana penyerahan sebelum telaah resep. Perubahan resep atau rencana penyerahan memerlukan telaah ulang.</p>
+                            <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/farmasi/${visit.id}/review`}>Telaah resep klinis oleh apoteker</Link></Button>
+                        </div>
                         {form.errors.pharmacy_review && <p role="alert" className="text-sm text-red-600">{form.errors.pharmacy_review}</p>}
                         <div className="grid gap-4 sm:grid-cols-2"><Field label="Nama penerima obat / resep luar" htmlFor="pharmacy-recipient" error={form.errors.recipient_name}><Input id="pharmacy-recipient" value={form.data.recipient_name} onChange={(event) => form.setData('recipient_name', event.target.value)} maxLength={200} /></Field><Field label="Hubungan dengan pasien" htmlFor="pharmacy-recipient-relationship" error={form.errors.recipient_relationship}><Input id="pharmacy-recipient-relationship" value={form.data.recipient_relationship} onChange={(event) => form.setData('recipient_relationship', event.target.value)} maxLength={200} /></Field></div>
                         <div className="space-y-2.5 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4">
@@ -291,7 +314,7 @@ export default function PharmacyDispensing({
                         <Field label="Catatan konseling dan pemahaman penerima" htmlFor="pharmacy-counseling-notes" error={form.errors.counseling_notes}><Input id="pharmacy-counseling-notes" value={form.data.counseling_notes} onChange={(event) => form.setData('counseling_notes', event.target.value)} maxLength={2000} /></Field>
                     </CardContent>}
                     {alreadyComplete ? (visit.pharmacy?.notes && <div className="space-y-1 border-t border-neutral-100 p-5 sm:p-6"><p className="text-sm font-medium text-neutral-900">Catatan penyerahan</p><p className="whitespace-pre-wrap break-words text-sm text-neutral-700">{visit.pharmacy.notes}</p></div>) : <div className="space-y-4 border-t border-neutral-100 p-5 sm:p-6"><Field error={form.errors.catatan} htmlFor="catatan-farmasi" label="Catatan tambahan"><Input id="catatan-farmasi" onChange={(event) => form.setData('catatan', event.target.value)} placeholder="Informasi penyerahan atau penyimpanan obat" value={form.data.catatan} /></Field>{form.errors.items && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{form.errors.items}</p>}
-                        {form.isDirty && <p role="status" className="text-sm text-muted-foreground">Perubahan akan disimpan saat layanan diselesaikan.</p>}<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-xs text-neutral-500">{allExternal ? 'Siapkan dokumen resep luar untuk pasien. Tidak ada obat yang diserahkan dari stok klinik.' : 'Obat dari resep luar dicatat, tetapi tidak mengurangi persediaan klinik.'}</p><div className="flex flex-wrap justify-end gap-2"><Button asChild variant="secondary"><Link href="/pelayanan/farmasi">Batalkan</Link></Button><Button disabled={form.processing || alreadyComplete} type="submit" variant="secondary"><Save className="size-4" />{form.processing ? 'Menyimpan…' : 'Simpan draf'}</Button><Button disabled={form.processing || alreadyComplete || visit.prescriptionItems.length === 0} onClick={finishDispensing} type="button"><Check className="size-4" />{allExternal ? 'Selesaikan resep luar' : 'Serahkan obat & selesaikan'}</Button></div></div>
+                        {form.isDirty && <p role="status" className="text-sm text-muted-foreground">Perubahan akan disimpan saat layanan diselesaikan.</p>}<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-xs text-neutral-500">{allExternal ? 'Siapkan dokumen resep luar untuk pasien. Tidak ada obat yang diserahkan dari stok klinik.' : 'Obat dari resep luar dicatat, tetapi tidak mengurangi persediaan klinik.'}</p><div className="flex flex-wrap justify-end gap-2"><Button asChild variant="secondary"><Link href="/pelayanan/farmasi" onClick={(event) => handleBackNavigation(event, '/pelayanan/farmasi')}>Batalkan</Link></Button><Button disabled={form.processing || alreadyComplete} type="submit" variant="secondary"><Save className="size-4" />{form.processing ? 'Menyimpan…' : 'Simpan draf'}</Button><Button disabled={form.processing || alreadyComplete || visit.prescriptionItems.length === 0} onClick={finishDispensing} type="button"><Check className="size-4" />{allExternal ? 'Selesaikan resep luar' : 'Serahkan obat & selesaikan'}</Button></div></div>
                     </div>}</form>
                 </Card>
                 {visit.allocations.length > 0 && (
@@ -320,21 +343,24 @@ export default function PharmacyDispensing({
                             </div>
                         </CardHeader>
                         {allocationsExpanded && (
-                            <div className="overflow-x-auto border-t border-neutral-100" id="dispensed-allocation-details">
-                                <Table className="min-w-[760px]">
-                                    <TableHeader><TableRow><TableHead className="text-center">Obat</TableHead><TableHead className="text-center">Batch</TableHead><TableHead className="text-center">Kedaluwarsa</TableHead><TableHead className="text-center">Jumlah</TableHead><TableHead className="text-center">Petugas / waktu</TableHead></TableRow></TableHeader>
-                                    <TableBody>
-                                        {visit.allocations.map((allocation, index) => (
-                                            <TableRow key={`${allocation.medicine}-${allocation.batch ?? 'historis'}-${index}`}>
-                                                <TableCell className="text-center">{allocation.medicine}</TableCell>
-                                                <TableCell className="text-center font-sans tabular-nums">{allocation.batch ?? 'Historis'}</TableCell>
-                                                <TableCell className="text-center">{allocation.expiry ?? 'Historis'}</TableCell>
-                                                <TableCell className="text-center">{allocation.quantity}</TableCell>
-                                                <TableCell className="text-center">{allocation.actor ?? 'Historis'}<p className="text-xs text-muted-foreground">{allocation.at}</p></TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                            <div className="border-t border-neutral-100" id="dispensed-allocation-details">
+                                <TableScroll className="overflow-x-auto">
+                                    <Table className="min-w-[760px]">
+                                        <TableHeader><TableRow><TableHead className="text-center">Obat</TableHead><TableHead className="text-center">Batch</TableHead><TableHead className="text-center">Kedaluwarsa</TableHead><TableHead className="text-center">Jumlah</TableHead><TableHead className="text-center">Petugas / waktu</TableHead></TableRow></TableHeader>
+                                        <TableBody>
+                                            {pagedAllocations.items.map((allocation, index) => (
+                                                <TableRow key={`${allocation.medicine}-${allocation.batch ?? 'historis'}-${index}`}>
+                                                    <TableCell className="text-center">{allocation.medicine}</TableCell>
+                                                    <TableCell className="text-center font-sans tabular-nums">{allocation.batch ?? 'Historis'}</TableCell>
+                                                    <TableCell className="text-center">{allocation.expiry ?? 'Historis'}</TableCell>
+                                                    <TableCell className="text-center">{allocation.quantity}</TableCell>
+                                                    <TableCell className="text-center">{allocation.actor ?? 'Historis'}<p className="text-xs text-muted-foreground">{allocation.at}</p></TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </TableScroll>
+                                <Pagination onPageChange={setAllocationPage} pagination={pagedAllocations} />
                             </div>
                         )}
                     </Card>

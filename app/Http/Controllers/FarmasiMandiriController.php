@@ -205,12 +205,14 @@ class FarmasiMandiriController extends Controller
         $directQuery = FarmasiMandiri::query()
             ->when($assignedClinicId !== null, fn (Builder $query) => $query->forClinic($assignedClinicId))
             ->when($assignedClinicId === null && $poli !== null, fn (Builder $query) => $query->whereHas('poliklinik', fn (Builder $clinic) => $clinic->where('jenis', $poli)));
-        $directRecords = (clone $directQuery)->with(['pasien', 'obat'])
+        $directPaginator = (clone $directQuery)->with(['pasien', 'obat'])
             ->when($filters['dari'] ?? null, fn (Builder $query, string $date) => $query->whereDate('diserahkan_pada', '>=', $date))
             ->when($filters['sampai'] ?? null, fn (Builder $query, string $date) => $query->whereDate('diserahkan_pada', '<=', $date))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->whereHas('pasien', fn (Builder $patients) => $patients
                 ->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")))
-            ->latest('diserahkan_pada')->limit(10)->get();
+            ->latest('diserahkan_pada')
+            ->paginate(10, ['*'], 'direct_page')
+            ->withQueryString();
 
         return Inertia::render('farmasi/pasien', [
             'search' => $filters['search'] ?? '',
@@ -225,12 +227,21 @@ class FarmasiMandiriController extends Controller
                 'directToday' => (clone $directQuery)->whereDate('diserahkan_pada', today())->count(),
                 'allPrescriptions' => $completed->count(),
             ],
-            'directRecords' => $directRecords->map(fn (FarmasiMandiri $record): array => [
+            'directRecords' => $directPaginator->getCollection()->map(fn (FarmasiMandiri $record): array => [
                 'number' => $record->nomor, 'date' => $record->diserahkan_pada->format('d/m/Y H:i'),
                 'patient' => $record->pasien->nama, 'medicalRecordNumber' => $record->pasien->no_rm,
                 'profileUrl' => $record->pasien->trashed() ? null : route('pelayanan.pasien.show', [$record->pasien, 'bagian' => 'obat-langsung']),
                 'medicine' => $record->obat->nama, 'quantity' => $record->jumlah, 'unit' => $record->obat->satuan_kecil,
             ])->values(),
+            'directRecordsPagination' => [
+                'currentPage' => $directPaginator->currentPage(),
+                'lastPage' => $directPaginator->lastPage(),
+                'from' => $directPaginator->firstItem(),
+                'to' => $directPaginator->lastItem(),
+                'total' => $directPaginator->total(),
+                'previousUrl' => $directPaginator->previousPageUrl(),
+                'nextUrl' => $directPaginator->nextPageUrl(),
+            ],
             'visits' => [
                 'data' => $visits->getCollection()->map(fn (Kunjungan $visit): array => [
                     'id' => $visit->id, 'date' => $visit->tanggal?->format('d/m/Y'), 'number' => $visit->no_kunjungan,

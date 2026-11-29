@@ -18,6 +18,8 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { confirmAction } from '@/components/ui/confirm-dialog';
+import { Pagination } from '@/components/dashboard/pagination';
+import { paginateItems } from '@/lib/client-pagination';
 
 interface TerminologySystem {
     system: string;
@@ -42,6 +44,8 @@ export default function ClinicalTerminologyIndex({ systems, codeSystems }: Props
     const [search, setSearch] = useState(appliedSearch);
     const [systemFilter, setSystemFilter] = useState(appliedSystem);
     const visibleSystems = systems.filter((system) => (!appliedSystem || system.system === appliedSystem) && `${system.label} ${system.system} ${system.release}`.toLocaleLowerCase('id-ID').includes(appliedSearch.trim().toLocaleLowerCase('id-ID')));
+    const [page, setPage] = useState(1);
+    const pagedSystems = paginateItems(visibleSystems, page, 10);
     const form = useForm<{ file: File | null; code_system: string; custom_system: string; release: string }>({
         file: null,
         code_system: 'icd10_who',
@@ -111,7 +115,7 @@ export default function ClinicalTerminologyIndex({ systems, codeSystems }: Props
                 </DialogContent></Dialog>
                 <Card className="overflow-hidden">
                     <CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><FileSpreadsheet className="size-5" /></span><div><CardTitle>Katalog terpasang</CardTitle><CardDescription className="mt-1">Setiap sistem dan rilis tetap terpisah untuk mempertahankan identitas kode aslinya.</CardDescription></div></div></CardHeader>
-                    <CardContent className="p-0"><TableScroll className="overflow-x-auto"><Table className="min-w-[900px]"><TableHeader><TableRow><TableHead>Sistem kode</TableHead><TableHead>Rilis</TableHead><TableHead>Jumlah kode</TableHead><TableHead>Status</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>{visibleSystems.length ? visibleSystems.map((system) => <TableRow key={`${system.system}-${system.releaseValue}`}><TableCell className="font-medium text-neutral-900">{system.label}</TableCell><TableCell>{system.release}</TableCell><TableCell>{new Intl.NumberFormat('id-ID').format(system.count)}</TableCell><TableCell><Badge variant="complete">Tersedia untuk pencarian</Badge></TableCell><TableCell><div className="flex flex-wrap items-center justify-center gap-2"><ActionButton asChild action="detail" label="Detail"><Link href={`/master/terminologi-klinis/detail?system=${encodeURIComponent(system.system)}&release=${encodeURIComponent(system.releaseValue)}`} /></ActionButton><ActionButton onClick={() => remove(system)} action="delete" label="Hapus" /></div></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty description={systems.length ? "Ubah kata pencarian atau sistem kode untuk melihat katalog lainnya." : "Impor berkas terminologi resmi yang diizinkan untuk penggunaan instansi."} size="compact" title={systems.length ? "Tidak ada katalog sesuai filter" : "Belum ada katalog terminologi"} /></TableCell></TableRow>}</TableBody></Table></TableScroll></CardContent>
+                    <CardContent className="p-0"><TableScroll className="overflow-x-auto"><Table className="min-w-[900px]"><TableHeader><TableRow><TableHead>Sistem kode</TableHead><TableHead>Rilis</TableHead><TableHead>Jumlah kode</TableHead><TableHead>Status</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>{pagedSystems.items.length ? pagedSystems.items.map((system) => <TableRow key={`${system.system}-${system.releaseValue}`}><TableCell className="font-medium text-neutral-900">{system.label}</TableCell><TableCell>{system.release}</TableCell><TableCell>{new Intl.NumberFormat('id-ID').format(system.count)}</TableCell><TableCell><Badge variant="complete">Tersedia untuk pencarian</Badge></TableCell><TableCell><div className="flex flex-wrap items-center justify-center gap-2"><ActionButton asChild action="detail" label="Detail"><Link href={`/master/terminologi-klinis/detail?system=${encodeURIComponent(system.system)}&release=${encodeURIComponent(system.releaseValue)}`} /></ActionButton><ActionButton onClick={() => remove(system)} action="delete" label="Hapus" /></div></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty description={systems.length ? "Ubah kata pencarian atau sistem kode untuk melihat katalog lainnya." : "Impor berkas terminologi resmi yang diizinkan untuk penggunaan instansi."} size="compact" title={systems.length ? "Tidak ada katalog sesuai filter" : "Belum ada katalog terminologi"} /></TableCell></TableRow>}</TableBody></Table></TableScroll><Pagination onPageChange={setPage} pagination={pagedSystems} /></CardContent>
                 </Card>
             </div>
         </>

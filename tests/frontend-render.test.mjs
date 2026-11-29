@@ -1769,7 +1769,8 @@ test('dental nurse observation exposes explicit unknown answers and an immediate
         visit: { id: 1, number: 'K-DENTAL', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-DENTAL', gender: 'P', age: 35, bloodType: null, allergyHistory: null }, screening: { extraoral_swelling: 'present', dental_red_flags: ['breathing'] }, triage: null, priority: null, printUrl: null, startedAt: null },
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
-    assert.match(html, /Observasi ekstraoral dan kondisi umum/);
+    assert.match(html, /Observasi ekstraoral awal/);
+    assert.match(html, /Kondisi awal dan triase/);
     assert.equal((html.match(/id="kesadaran-sadar"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /id="section-triage"/);
     assert.match(html, /Simetri wajah/);
@@ -3766,7 +3767,8 @@ for (const hasMedication of [true, false]) {
         assert.match(html, /<div class="space-y-6">/);
         assert.doesNotMatch(html, /mx-auto max-w-5xl/);
         assert.match(html, /href="\/pelayanan\/tindakan-perawat"[^>]*>[\s\S]*?Kembali<\/a>/);
-        assert.match(html, /href="\/perawat\/laporan-tindakan\/cetak\?search=K-CARE"[^>]*target="_blank"[^>]*>[\s\S]*?Cetak tindakan/);
+        assert.match(html, /href="\/perawat\/laporan-tindakan\/cetak\?search=K-CARE"[^>]*>[\s\S]*?Cetak tindakan/);
+        assert.doesNotMatch(html, /target="_blank"/);
         assert.match(html, /Belum diketahui; konfirmasi bersama pasien sebelum tindakan/);
         assert.match(html, /Latihan sesuai toleransi/);
         assert.match(html, />Mulai tindakan<\/button>/);
@@ -4880,4 +4882,128 @@ test('workflow setting nonaktif hides ROS and dental mucosa from both nurse and 
     dentalDoctorProps.workflowSettings = disabledWorkflow;
     const dentalDoctor = await renderPage('pelayanan/pemeriksaan/show', dentalDoctorProps);
     assert.doesNotMatch(examinationPanel(dentalDoctor, 'odontogram'), /Observasi mukosa mulut/);
+});
+
+test('nurse assessment note builds short narrative from complaint, duration, symptoms, source, BP, and BMI', async () => {
+    const { assessmentNoteNarrative } = await server.ssrLoadModule('/resources/js/lib/general-screening-narrative.ts');
+    const summary = assessmentNoteNarrative({
+        keluhan: 'Demam dan batuk',
+        lama_keluhan: '3 hari',
+        keluhan_tambahan: 'Mual; Lemas',
+        sumber_informasi: 'pasien',
+        td_sistole: '120',
+        td_diastole: '80',
+        bmi: '22.49',
+        bmiCategory: 'Normal',
+    });
+    assert.match(summary, /Keluhan Demam dan batuk sejak 3 hari/);
+    assert.match(summary, /gejala penyerta Mual, Lemas/);
+    assert.match(summary, /sumber informasi pasien sendiri/);
+    assert.match(summary, /TD 120\/80 mmHg/);
+    assert.match(summary, /IMT 22\.49 kg\/m² \(Normal\)/);
+});
+
+test('conditional pagination hides when single page and renders when records exceed max per page', async () => {
+    const { Pagination } = await server.ssrLoadModule('/resources/js/components/dashboard/pagination.tsx');
+    const { paginateItems } = await server.ssrLoadModule('/resources/js/lib/client-pagination.ts');
+    const fitSlice = paginateItems([1, 2, 3], 1, 5);
+    const overflowSlice = paginateItems([1, 2, 3, 4, 5, 6], 1, 5);
+    assert.equal(renderToString(createElement(Pagination, { pagination: fitSlice, onlyWhenNeeded: true })), '');
+    const overflowHtml = renderToString(createElement(Pagination, { pagination: overflowSlice, onlyWhenNeeded: true }));
+    assert.match(overflowHtml, /1–5 dari 6 data/);
+    assert.match(overflowHtml, /Navigasi halaman/);
+});
+
+test('medical record places filter panel below Riwayat kunjungan title and renders QR zoom trigger on print views', async () => {
+    const rmeHtml = await renderPage('pelayanan/pasien/rekam-medis', {
+        patient: { id: 88, name: 'Pasien Uji', medicalRecordNumber: 'RM-88', age: 29 },
+        visits: [],
+        backUrl: '/dokter/pasien',
+        canSelectClinic: false,
+        filters: { search: '', poliklinik_id: '', status: '', dari: '', sampai: '' },
+        clinics: [],
+        pagination: { ...singlePage, total: 0 },
+    }, '/pelayanan/pasien/88/rekam-medis');
+    assert.ok(rmeHtml.indexOf('Riwayat kunjungan') < rmeHtml.indexOf('aria-label="Filter data"'));
+
+    const signatureHtml = await renderPage('pelayanan/pemeriksaan/procedure-signature', {
+        id: 'sesi-1',
+        procedure: 'Terapi Inhalasi',
+        decision: 'accepted',
+        signer: 'Pasien Uji',
+        status: 'signed',
+        patientUrl: 'https://klinik.test/persetujuan-tindakan/pasien/token',
+        qr: 'data:image/svg+xml;base64,PHN2Zy8+',
+        code: '123456',
+        canWitness: true,
+        canCancel: false,
+        backUrl: '/pelayanan/pemeriksaan/1',
+        workflowUrl: '/perawat/dashboard',
+        evidenceUrl: null,
+    });
+    assert.match(signatureHtml, /Menunggu saksi/);
+    assert.match(signatureHtml, /aria-label="Perbesar QR"/);
+});
+
+test('dental and general screening/examination follow aligned structure, expandable draft cancellation card, and configurable OHI-S', async () => {
+    const dentalScreeningHtml = await renderPage('pelayanan/screening/show', {
+        visit: {
+            id: 101,
+            number: 'KNJ-DENT-101',
+            status: 'screening',
+            examinationStarted: false,
+            editable: true,
+            submitted: false,
+            clinic: 'Poli Gigi dan Mulut',
+            clinicType: 'gigi',
+            doctor: 'drg. Sari',
+            patient: { name: 'Pasien Gigi', medicalRecordNumber: 'RM-101', gender: 'P', age: 27, bloodType: 'B', allergyHistory: null },
+            screening: {},
+            triage: null,
+            priority: null,
+            printUrl: null,
+            startedAt: '29/11/2026 09:00',
+        },
+        staff: [],
+        canSelectStaff: false,
+        currentStaff: 'Ns. Gigi',
+    });
+    const idxHistory = dentalScreeningHtml.indexOf('Riwayat kesehatan umum');
+    const idxDentalHistory = dentalScreeningHtml.indexOf('Riwayat dan kebiasaan gigi dan mulut');
+    const idxDentalHabits = dentalScreeningHtml.indexOf('Kebiasaan yang dilaporkan pasien');
+    const idxVitals = dentalScreeningHtml.indexOf('Tanda vital');
+    const idxTriage = dentalScreeningHtml.indexOf('Kondisi awal dan triase');
+    const idxAssessmentNote = dentalScreeningHtml.indexOf('Catatan pengkajian');
+    const idxHandover = dentalScreeningHtml.indexOf('Ringkasan dan serah terima');
+    assert.ok(idxHistory > -1 && idxDentalHistory > idxHistory && idxDentalHabits > idxDentalHistory && idxVitals > idxDentalHabits,
+        'Dental history and patient habits must sit directly below Riwayat kesehatan umum and before Tanda vital');
+    assert.ok(idxTriage > idxVitals && idxAssessmentNote > idxTriage && idxHandover > idxAssessmentNote,
+        'Kondisi awal dan triase must precede Catatan pengkajian and Ringkasan dan serah terima');
+
+    const dentalExamDefaultProps = examinationProps('gigi', {
+        cancelledDraftEntries: [{ id: 7, kind: 'Diagnosis', label: 'K02.9 · Karies gigi', details: null, reason: 'Koreksi salah pilih gigi', at: '29/11/2026 09:15', actorId: 3 }],
+    });
+    dentalExamDefaultProps.initialTab = 'anamnesis';
+    const dentalAnamnesisHtml = await renderPage('pelayanan/pemeriksaan/show', dentalExamDefaultProps);
+    assert.match(dentalAnamnesisHtml, /group\/disclosure[^>]*>[\s\S]*?Riwayat pembatalan entri draf \(1\)[\s\S]*?>Buka<\/span>/);
+    assert.doesNotMatch(examinationPanel(dentalAnamnesisHtml, 'anamnesis'), /Acuan rincian nyeri gigi dari perawat/);
+    assert.doesNotMatch(dentalAnamnesisHtml, /id="oral-hygiene-index"/, 'OHI-S is hidden by default unless enabled in settings');
+
+    const dentalExamWithOhisProps = examinationProps('gigi');
+    dentalExamWithOhisProps.initialTab = 'odontogram';
+    dentalExamWithOhisProps.workflowSettings = { gigi_ohis: true };
+    const dentalOdontogramHtml = await renderPage('pelayanan/pemeriksaan/show', dentalExamWithOhisProps);
+    assert.match(examinationPanel(dentalOdontogramHtml, 'odontogram'), /id="oral-hygiene-index"/, 'OHI-S renders when enabled in workflow settings');
+    assert.match(dentalOdontogramHtml, /items-stretch gap-5 xl:grid-cols-2/, 'Odontogram map and action panel stretch evenly');
+
+    const nurseDashboardHtml = await renderPage('perawat/dashboard', {
+        clinicName: 'Poli Gigi dan Mulut',
+        schedules: [],
+        followUp: { upcoming: 0, overdue: 0, href: '/pendaftaran/laporan-kunjungan' },
+        stats: { menunggu_tindakan: 0, total_kunjungan: 1, total_kunjungan_hari_ini: 1, menunggu_ttv: 1, menunggu_ttv_hari_ini: 1, siap_dokter: 0, siap_dokter_hari_ini: 0, triase_darurat: 0 },
+        visits: pageOf([]),
+        signatureWitnessQueue: [{ id: 'wit-1', patient: 'Pasien Uji', visitNumber: 'KNJ-01', procedure: 'Ekstraksi Gigi', signed: true, url: '/persetujuan-tindakan/sesi/wit-1' }],
+    });
+    const witnessCard = htmlElementById(nurseDashboardHtml, 'saksi-persetujuan');
+    assert.ok(witnessCard.indexOf('Menunggu saksi') > -1 && witnessCard.indexOf('Menunggu saksi') < witnessCard.indexOf('Konfirmasi saksi'));
 });

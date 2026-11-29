@@ -184,7 +184,7 @@ class StoreScreeningRequest extends FormRequest
                     }
                 }
                 $unmeasurable = $this->route('kunjungan')->poliklinik?->jenis === 'gigi' ? $this->boolean('dental_vitals_unmeasurable') : $this->boolean('vitals_unmeasurable');
-                if ($unmeasurable && ! $this->filled('alasan_pengukuran_tidak_lengkap')) {
+                if ($unmeasurable && ! $this->hasNarrativeDetail('alasan_pengukuran_tidak_lengkap')) {
                     $validator->errors()->add('alasan_pengukuran_tidak_lengkap', 'Catat alasan TTV tidak dapat diukur, observasi cepat, dan serah terima ke dokter.');
                 }
                 foreach ($unmeasurable ? ['kesadaran', 'pola_pernapasan'] : ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi'] as $field) {

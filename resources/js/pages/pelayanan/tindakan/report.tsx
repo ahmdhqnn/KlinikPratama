@@ -1,3 +1,4 @@
+import { handleBackNavigation } from '@/lib/navigation';
 import { printWithFonts } from '@/lib/print-typography';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -61,7 +62,7 @@ export default function NursingProcedureReport({ title, clinicName, baseUrl = '/
         <Head title={title} />
         <div className="space-y-6">
             {printMode ? <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-                <Button asChild variant="secondary"><Link href={`${baseUrl}${queryString(filters)}`}><ArrowLeft className="size-4" />Kembali ke laporan tindakan</Link></Button>
+                <Button asChild variant="secondary"><Link href={`${baseUrl}${queryString(filters)}`} onClick={(event) => handleBackNavigation(event, `${baseUrl}${queryString(filters)}`)}><ArrowLeft className="size-4" />Kembali ke laporan tindakan</Link></Button>
                 <Button onClick={() => void printWithFonts()} type="button"><Printer className="size-4" />Cetak laporan</Button>
             </div> : <div>
                 <p className="text-sm font-medium text-neutral-700">Pelayanan keperawatan · {clinicName}</p>

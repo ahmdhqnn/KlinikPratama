@@ -10,10 +10,26 @@ export interface AppUser {
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;
+    hasSigningPin?: boolean;
+    mustSetupSigningPin?: boolean;
+}
+
+export interface NurseConfirmationItem {
+    key: string;
+    kind: 'witness' | 'treatment' | string;
+    title: string;
+    description: string;
+    actionLabel: string;
+    url: string;
 }
 
 export interface SharedProps extends PageProps {
-    nurseQueues?: { assessment: number; treatments: number } | null;
+    nurseQueues?: {
+        assessment: number;
+        treatments: number;
+        witnesses?: number;
+        confirmations?: NurseConfirmationItem[];
+    } | null;
     adminQueues?: { assessment: number; treatments: number; examinations: number; handovers: number } | null;
     doctorQueues?: { examinations: number } | null;
     registrationReferralCount?: number | null;

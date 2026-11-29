@@ -17,6 +17,7 @@ import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { Select } from '@/components/ui/select';
+import { paginateItems } from '@/lib/client-pagination';
 
 interface RoomItem {
     id: number;
@@ -57,6 +58,10 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
     const rooms = clinic.rooms.filter((room) => (room.name.toLocaleLowerCase('id-ID').includes(search) || (room.code ?? '').toLocaleLowerCase('id-ID').includes(search))
         && (!status || room.active === (status === 'aktif')));
     const treatments = clinic.treatments ?? [];
+    const [roomPage, setRoomPage] = useState(1);
+    const [treatmentPage, setTreatmentPage] = useState(1);
+    const pagedRooms = paginateItems(rooms, roomPage, 10);
+    const pagedTreatments = paginateItems(treatments, treatmentPage, 10);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const form = useForm({ kode: '', nama: '', satusehat_location_id: '', physical_type_code: 'ro', is_active: true });
@@ -167,7 +172,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                         <FilterSubmit />
                     </form>
                 </FilterPanel>
-                <ReportTableCard title="Daftar ruang periksa" description={clinic.name} icon={<DoorOpen className="size-5" />}>
+                <ReportTableCard title="Daftar ruang periksa" description={clinic.name} icon={<DoorOpen className="size-5" />} onPageChange={setRoomPage} pagination={pagedRooms}>
                     <Table className="min-w-[34rem]">
                         <TableHeader>
                             <TableRow>
@@ -179,7 +184,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {rooms.length ? rooms.map((room) => (
+                            {pagedRooms.items.length ? pagedRooms.items.map((room) => (
                                 <TableRow key={room.id}>
                                     <TableCell className="text-xs font-semibold tabular-nums text-neutral-700">{room.code || '—'}</TableCell>
                                     <TableCell className="font-medium text-neutral-950">{room.name}</TableCell>
@@ -196,6 +201,8 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                     title="Master tindakan & klasifikasi persetujuan"
                     description="Atur kewenangan delegasi ke perawat dan jenis persetujuan yang diwajibkan (terpadu dengan SOP Persetujuan Tindakan berbasis ICD-9-CM)."
                     icon={<Stethoscope className="size-5" />}
+                    onPageChange={setTreatmentPage}
+                    pagination={pagedTreatments}
                 >
                     <Table className="min-w-[46rem]">
                         <TableHeader>
@@ -210,7 +217,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {treatments.length ? treatments.map((item) => (
+                            {pagedTreatments.items.length ? pagedTreatments.items.map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell className="text-xs font-semibold tabular-nums text-neutral-700">{item.code}</TableCell>
                                     <TableCell className="font-medium text-neutral-950">{item.name}</TableCell>

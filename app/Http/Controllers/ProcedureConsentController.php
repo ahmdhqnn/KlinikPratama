@@ -127,7 +127,9 @@ class ProcedureConsentController extends Controller
             'evidence' => [$startSignature ? 'prohibited' : Rule::requiredIf($patientDecision && ! $oralDecision), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:5120'],
             'identity_verified' => [Rule::excludeIf(! $startSignature), 'accepted'],
         ], [
-            'signature_password.required' => 'Masukkan kata sandi dokter. Konfirmasi sebelumnya mungkin sudah berakhir.',
+            'signature_password.required' => ($request->user()?->supportsSigningPin() && ($request->user()?->hasSigningPin() || $request->user()?->must_setup_signing_pin))
+                ? 'Masukkan PIN pengesahan klinis dokter. Konfirmasi sebelumnya mungkin sudah berakhir.'
+                : 'Masukkan kata sandi dokter. Konfirmasi sebelumnya mungkin sudah berakhir.',
             'emergency_without_available_signer.accepted' => 'Konfirmasi kondisi pasien dan ketersediaan pihak yang dapat memberi persetujuan.',
         ]);
         foreach (['indication', 'method', 'benefits', 'risks', 'alternatives', 'without_procedure', 'prognosis'] as $field) {

@@ -459,10 +459,25 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        description="Penapisan gizi, riwayat penyakit keluarga, dan catatan pemeriksaan awal tambahan di pengkajian perawat gigi."
+                                        description="Riwayat infeksi, perawatan gigi sebelumnya, dan kebiasaan yang dilaporkan pasien di bawah Riwayat kesehatan umum. Dokter gigi tetap dapat mencatat atau mengonfirmasi langsung pada tab Anamnesis."
+                                        error={wfErrors['clinical_workflow.gigi_dental_history']}
+                                        htmlFor="wf-gigi-dental-history"
+                                        title="Riwayat perawatan & kebiasaan gigi mulut"
+                                    >
+                                        <Select
+                                            id="wf-gigi-dental-history"
+                                            onChange={(event) => updateWorkflowKey('gigi_dental_history', event.target.value as NurseOptionalAssignment)}
+                                            value={workflowForm.data.clinical_workflow.gigi_dental_history}
+                                        >
+                                            {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        description="Penapisan status gizi, kemampuan mobilitas, dan kebutuhan khusus pasien pada pengkajian awal perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_additional_assessment']}
                                         htmlFor="wf-gigi-additional"
-                                        title="Pengkajian tambahan Poli Gigi"
+                                        title="Nutrisi, mobilitas, & kebutuhan khusus"
                                     >
                                         <Select
                                             id="wf-gigi-additional"
@@ -470,6 +485,38 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                             value={workflowForm.data.clinical_workflow.gigi_additional_assessment}
                                         >
                                             {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis pada pengkajian perawat gigi."
+                                        error={wfErrors['clinical_workflow.gigi_anthropometry_mode']}
+                                        htmlFor="wf-gigi-anthropometry"
+                                        title="Tampilan antropometri perawat"
+                                    >
+                                        <Select
+                                            id="wf-gigi-anthropometry"
+                                            onChange={(event) => updateWorkflowKey('gigi_anthropometry_mode', event.target.value as AnthropometryMode)}
+                                            value={workflowForm.data.clinical_workflow.gigi_anthropometry_mode}
+                                        >
+                                            {anthropometryOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        badge="Default: Nonaktif"
+                                        description="Input skor Oral Hygiene Index-Simplified (0,0 – 6,0) pada tab Pemeriksaan & odontogram dokter gigi. Aktifkan bila klinik mencatat indeks kebersihan mulut terstruktur."
+                                        error={wfErrors['clinical_workflow.gigi_ohis']}
+                                        htmlFor="wf-gigi-ohis"
+                                        title="Skor OHI-S (0,0 – 6,0)"
+                                    >
+                                        <Select
+                                            id="wf-gigi-ohis"
+                                            onChange={(event) => updateWorkflowKey('gigi_ohis', event.target.value === '1')}
+                                            value={workflowForm.data.clinical_workflow.gigi_ohis ? '1' : '0'}
+                                        >
+                                            <option value="0">Nonaktif (disembunyikan)</option>
+                                            <option value="1">Aktif di pemeriksaan dokter gigi</option>
                                         </Select>
                                     </WorkflowSettingRow>
                                 </CardContent>

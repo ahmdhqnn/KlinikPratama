@@ -1,6 +1,9 @@
 import { ClinicalDocumentHeader } from '@/components/clinical-document-header';
+import { QrCodePreview } from '@/components/qr-code-preview';
 import { printWithFonts } from '@/lib/print-typography';
-import { Head, useForm } from '@inertiajs/react';
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -66,7 +69,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
     const restDays = details.rest_start && details.rest_end ? Math.round((Date.parse(details.rest_end) - Date.parse(details.rest_start)) / 86400000) + 1 : null;
     return <article className={`medical-letter print-preview-paper${supporting ? ' letter-supporting' : ''}`}>
         <style>{`
-            .medical-letter { color:#000; background:#fff; font-family:var(--font-sans); font-size:11pt; line-height:1.5; max-width:100%; min-height:250mm; margin:0 auto; padding:18mm; overflow-wrap:anywhere; }
+            .medical-letter { color:#000; background:#fff; font-family:var(--font-sans); font-size:11pt; line-height:1.5; max-width:100%; min-height:250mm; margin-inline:auto; padding:18mm; overflow-wrap:anywhere; }
             .medical-letter * { color:inherit; }
             .letter-head { text-align:center; padding:0; margin-bottom:5mm; break-inside:avoid; }
             .letter-head > strong { display:block; font-size:18pt; }
@@ -188,18 +191,19 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             {doc.doctor.sip && <p className="letter-small">SIP: {doc.doctor.sip}</p>}
             {doc.doctor.str && <p className="letter-small">STR: {doc.doctor.str}</p>}
         </footer>
-        {doc.verification && <div className="mt-6 flex break-inside-avoid items-center gap-3 border-t border-neutral-300 pt-3"><div className="relative size-24 shrink-0 bg-white"><img src={doc.verification.qrDataUrl} alt="QR verifikasi arsip dokumen" className="size-full" /><img src="/logo_kemenpar.webp" alt="" className="absolute top-1/2 left-1/2 size-[12.5%] -translate-x-1/2 -translate-y-1/2 rounded-xs bg-white object-contain" /></div><p className="text-xs leading-5">Pindai untuk memeriksa status arsip penerbitan.<br />QR tidak memuat identitas atau isi medis pasien.<br />Bukan tanda tangan elektronik tersertifikasi.</p></div>}
+        {doc.verification && <div className="mt-6 flex break-inside-avoid items-center gap-3 border-t border-neutral-300 pt-3"><QrCodePreview alt="QR verifikasi arsip dokumen" dialogDescription="Pindai untuk memeriksa status dan keaslian arsip penerbitan dokumen medis." dialogTitle="QR verifikasi arsip dokumen" sizeClassName="size-24" src={doc.verification.qrDataUrl} /><p className="text-xs leading-5">Pindai untuk memeriksa status arsip penerbitan.<br />QR tidak memuat identitas atau isi medis pasien.<br />Bukan tanda tangan elektronik tersertifikasi.</p></div>}
     </article>;
 }
 
 export default function Cetak({ document }: { document: DocumentData }) {
     const [voidOpen, setVoidOpen] = useState(false);
+    const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const voidForm = useForm({ reason: '', signature_password: '' });
     return <><Head title={`${titleOf(document)} · ${document.patient.name}`} />
-        <div className="letter-print-main mx-auto w-full max-w-[210mm] space-y-4">
+        <div className="letter-print-main mx-auto flex w-full max-w-[210mm] flex-col gap-6 pb-8 print:block print:pb-0">
             <div className="letter-toolbar flex flex-wrap items-center justify-between gap-3 print:hidden"><Button onClick={() => returnToPreviousScreen(document.backUrl)} type="button" variant="secondary"><ArrowLeft className="size-4" />{document.backLabel}</Button><Button onClick={() => void printWithFonts()}><Printer className="size-4" />Cetak dokumen</Button></div>
             <LetterSheet document={document} />
-            {document.verification?.status === 'valid' && <div className="flex justify-end print:hidden"><Button variant="secondary" onClick={() => setVoidOpen(true)}>Batalkan dokumen</Button></div>}
-            <Dialog open={voidOpen} onOpenChange={setVoidOpen}><DialogContent><DialogHeader><DialogTitle>Batalkan dokumen</DialogTitle><DialogDescription>Arsip asli dipertahankan. Status pembatalan akan terlihat saat QR diverifikasi.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (document.verification) voidForm.post(document.verification.voidUrl, { preserveScroll: true, onSuccess: () => setVoidOpen(false), onFinish: () => voidForm.reset('signature_password') }); }}><Field htmlFor="document-void-reason" label="Alasan pembatalan" required error={voidForm.errors.reason}><Textarea id="document-void-reason" required minLength={10} maxLength={2000} rows={3} value={voidForm.data.reason} onChange={(event) => voidForm.setData('reason', event.target.value)} /></Field><Field htmlFor="document-void-password" label="Kata sandi akun dokter" required error={voidForm.errors.signature_password}><Input id="document-void-password" type="password" autoComplete="current-password" required value={voidForm.data.signature_password} onChange={(event) => voidForm.setData('signature_password', event.target.value)} /></Field><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setVoidOpen(false)}>Batal</Button><Button type="submit" variant="secondary" disabled={voidForm.processing || voidForm.data.reason.trim().length < 10}>Konfirmasi pembatalan</Button></div></form></DialogContent></Dialog>
+            {document.verification?.status === 'valid' && <div className="flex justify-end pt-1 print:hidden"><Button variant="secondary" onClick={() => setVoidOpen(true)}>Batalkan dokumen</Button></div>}
+            <Dialog open={voidOpen} onOpenChange={setVoidOpen}><DialogContent><DialogHeader><DialogTitle>Batalkan dokumen</DialogTitle><DialogDescription>Arsip asli dipertahankan. Status pembatalan akan terlihat saat QR diverifikasi.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (document.verification) voidForm.post(document.verification.voidUrl, { preserveScroll: true, onSuccess: () => setVoidOpen(false), onFinish: () => voidForm.reset('signature_password') }); }}><Field htmlFor="document-void-reason" label="Alasan pembatalan" required error={voidForm.errors.reason}><Textarea id="document-void-reason" required minLength={10} maxLength={2000} rows={3} value={voidForm.data.reason} onChange={(event) => voidForm.setData('reason', event.target.value)} /></Field><Field htmlFor="document-void-password" label={credential.label} required error={voidForm.errors.signature_password}><Input id="document-void-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} required value={voidForm.data.signature_password} onChange={(event) => voidForm.setData('signature_password', event.target.value)} /></Field><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setVoidOpen(false)}>Batal</Button><Button type="submit" variant="secondary" disabled={voidForm.processing || voidForm.data.reason.trim().length < 10}>Konfirmasi pembatalan</Button></div></form></DialogContent></Dialog>
         </div></>;
 }

@@ -1,11 +1,16 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useEffect, type FormEvent } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { QrCodePreview } from '@/components/qr-code-preview';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { FormActionFooter } from '@/components/ui/form-action-footer';
 import { confirmReason } from '@/components/ui/confirm-dialog';
+import { handleBackNavigation } from '@/lib/navigation';
 
 const descriptions = {
     waiting: 'Menunggu pasien atau wakil membubuhkan tanda tangan.',
@@ -15,12 +20,21 @@ const descriptions = {
     cancelled: 'Sesi QR dibatalkan.',
 };
 
-export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, backUrl, workflowUrl, evidenceUrl }: {
+const statusBadges: Record<keyof typeof descriptions, { label: string; variant: 'examination' | 'warning' | 'complete' | 'cancelled' | 'secondary' }> = {
+    waiting: { label: 'Menunggu pasien', variant: 'examination' },
+    signed: { label: 'Menunggu saksi', variant: 'warning' },
+    complete: { label: 'Selesai', variant: 'complete' },
+    expired: { label: 'Kedaluwarsa', variant: 'secondary' },
+    cancelled: { label: 'Dibatalkan', variant: 'cancelled' },
+};
+
+export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, workflowUrl, evidenceUrl }: {
     id: string; procedure: string; decision: string; signer: string; status: keyof typeof descriptions;
     patientUrl: string | null; qr: string | null; code: string | null; canWitness: boolean; canCancel: boolean;
-    backUrl: string; workflowUrl: string; evidenceUrl: string | null;
+    backUrl?: string; workflowUrl: string; evidenceUrl: string | null;
 }) {
     const form = useForm({ witnessed: false });
+    const [patientDialogOpen, setPatientDialogOpen] = useState(false);
     const url = `/persetujuan-tindakan/sesi/${id}`;
 
     useEffect(() => {
@@ -32,6 +46,10 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
             });
         }, 4000);
         return () => window.clearInterval(interval);
+    }, [status]);
+
+    useEffect(() => {
+        if (status !== 'waiting') setPatientDialogOpen(false);
     }, [status]);
 
     function confirm(event: FormEvent) {
@@ -49,26 +67,39 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                     <p className="mt-1 max-w-3xl text-sm text-neutral-500">{procedure} · {signer} · {{ accepted: 'Setuju', refused: 'Menolak', withdrawn: 'Mencabut' }[decision]}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild size="sm" variant="secondary"><Link href={backUrl}>Kembali ke persetujuan tindakan</Link></Button>
-                    <Button asChild size="sm" variant="secondary"><Link href={workflowUrl}>{canWitness ? 'Kembali ke dasbor perawat' : 'Kembali ke pemeriksaan'}</Link></Button>
+                    <Button asChild size="sm" variant="secondary">
+                        <Link href={workflowUrl} onClick={(event) => handleBackNavigation(event, workflowUrl)}>
+                            <ArrowLeft className="size-4" />{canWitness ? 'Kembali ke dasbor perawat' : 'Kembali ke pemeriksaan'}
+                        </Link>
+                    </Button>
                 </div>
             </header>
             <Card>
                 <CardHeader className="border-b border-neutral-100">
-                    <CardTitle>Status sesi tanda tangan</CardTitle>
-                    <CardDescription>{descriptions[status]}</CardDescription>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <CardTitle>Status sesi tanda tangan</CardTitle>
+                            <CardDescription className="mt-1">{descriptions[status]}</CardDescription>
+                        </div>
+                        <Badge className="shrink-0" variant={statusBadges[status].variant}>{statusBadges[status].label}</Badge>
+                    </div>
                 </CardHeader>
                 <CardContent className="space-y-5 p-5 sm:p-6">
                     <p role="status" className="text-sm font-medium">{descriptions[status]}</p>
                     {qr && <div className="flex flex-col items-start gap-4 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center">
-                        <div className="relative w-40 shrink-0 bg-white">
-                            <img src={qr} width={160} height={160} alt="QR sesi tanda tangan pasien" />
-                            <img src="/logo_kemenpar.webp" alt="" className="absolute top-1/2 left-1/2 size-[12.5%] -translate-x-1/2 -translate-y-1/2 rounded-sm bg-white object-contain" />
-                        </div>
+                        <QrCodePreview
+                            alt="QR sesi tanda tangan pasien"
+                            companionCode={code}
+                            dialogDescription="Pasien atau wakil memindai QR berikut, lalu memasukkan kode pendamping 6 digit."
+                            dialogTitle="QR sesi tanda tangan tindakan"
+                            imageSize={160}
+                            sizeClassName="size-40"
+                            src={qr}
+                        />
                         <div className="space-y-2 text-sm">
                             <p>Pasien memindai QR dan memasukkan kode pendamping berikut.</p>
                             <p className="text-2xl font-semibold tracking-widest tabular-nums">{code}</p>
-                            {patientUrl && <a className="underline underline-offset-4" href={patientUrl} target="_blank" rel="noreferrer">Tanda tangan di perangkat ini</a>}
+                            {patientUrl && <Button onClick={() => setPatientDialogOpen(true)} size="sm" type="button" variant="secondary">Tanda tangan di perangkat ini</Button>}
                         </div>
                     </div>}
                     {canWitness && status === 'signed' && <form className="space-y-3" onSubmit={confirm}>
@@ -93,5 +124,16 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                 </CardContent>
             </Card>
         </div>
+        {patientUrl && <Dialog open={patientDialogOpen} onOpenChange={setPatientDialogOpen}>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Keputusan tindakan pasien</DialogTitle>
+                    <DialogDescription>
+                        Pasien atau wakil dapat langsung mengisi keputusan dan tanda tangan di bawah ini.{code ? <> Kode pendamping: <strong className="font-sans tabular-nums tracking-widest text-neutral-950">{code}</strong></> : null}
+                    </DialogDescription>
+                </DialogHeader>
+                <iframe className="h-[70dvh] w-full rounded-xl border border-neutral-200 bg-white" src={patientUrl} title="Formulir keputusan tindakan pasien" />
+            </DialogContent>
+        </Dialog>}
     </>;
 }

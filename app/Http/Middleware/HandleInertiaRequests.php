@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\DoctorAccessService;
 use App\FarmasiClinicResolver;
 use App\Models\Kunjungan;
+use App\Models\ProcedureSignatureSession;
 use App\Models\RujukanInternal;
 use App\NurseQueueCounts;
 use App\PerawatClinicResolver;
@@ -75,6 +76,8 @@ class HandleInertiaRequests extends Middleware
                     'clinicType' => $practiceClinic?->is_active ? $practiceClinic->jenis : null,
                     'clinicName' => $practiceClinic?->is_active ? $practiceClinic->nama : null,
                     'photoUrl' => $user->photo_path ? route('profile.photo', ['v' => basename($user->photo_path)]) : null,
+                    'hasSigningPin' => $user->supportsSigningPin() && $user->hasSigningPin(),
+                    'mustSetupSigningPin' => $user->supportsSigningPin() && (bool) $user->must_setup_signing_pin,
                 ] : null,
             ],
             'flash' => [
@@ -106,18 +109,100 @@ class HandleInertiaRequests extends Middleware
         ];
     }
 
-    /** @return array{assessment: int, treatments: int}|null */
+    /**
+     * @return array{
+     *     assessment: int,
+     *     treatments: int,
+     *     witnesses: int,
+     *     confirmations: list<array{key: string, kind: string, title: string, description: string, actionLabel: string, url: string}>
+     * }|null
+     */
     private function nurseQueues(Request $request): ?array
     {
-        if (! $request->user()?->isPerawat()) {
+        $user = $request->user();
+        if (! $user?->isPerawat()) {
             return null;
         }
 
-        $nurse = app(PerawatClinicResolver::class)->assignedNakes($request->user());
+        $nurse = app(PerawatClinicResolver::class)->assignedNakes($user);
+        if ($nurse === null) {
+            return ['assessment' => 0, 'treatments' => 0, 'witnesses' => 0, 'confirmations' => []];
+        }
 
-        return $nurse === null
-            ? ['assessment' => 0, 'treatments' => 0]
-            : app(NurseQueueCounts::class)->forClinic((int) $nurse->poliklinik_id);
+        $clinicId = (int) $nurse->poliklinik_id;
+        $counts = app(NurseQueueCounts::class)->forClinic($clinicId);
+
+        $witnessSessions = ProcedureSignatureSession::pending()
+            ->where('doctor_id', '!=', $user->id)
+            ->whereNotNull('signed_at')
+            ->whereDate('signed_at', today())
+            ->whereHas('procedure', fn ($query) => $query->whereNull('voided_at')->whereNull('performed_at')
+                ->where('execution_status', 'pending')
+                ->whereHas('kunjungan', fn ($visits) => $visits
+                    ->where('poliklinik_id', $clinicId)
+                    ->whereIn('status', ['pemeriksaan', 'tindakan'])))
+            ->with('procedure.kunjungan.pasien:id,nama,no_rm')
+            ->latest('signed_at')
+            ->limit(5)
+            ->get();
+
+        $pendingTreatmentVisits = Kunjungan::query()
+            ->where('poliklinik_id', $clinicId)
+            ->where('status', 'tindakan')
+            ->whereHas('pemeriksaan', fn ($query) => $query->whereNotNull('signed_at'))
+            ->whereHas('tindakanKunjungan', fn ($query) => $query
+                ->where('execution_role', 'perawat')
+                ->where('execution_status', 'pending'))
+            ->with([
+                'pasien:id,nama,no_rm',
+                'tindakanKunjungan' => fn ($query) => $query
+                    ->where('execution_role', 'perawat')
+                    ->where('execution_status', 'pending')
+                    ->with('tindakan:id,nama'),
+            ])
+            ->latest('updated_at')
+            ->limit(5)
+            ->get();
+
+        $confirmations = [];
+        foreach ($witnessSessions as $session) {
+            $visit = $session->procedure?->kunjungan;
+            $patient = $visit?->pasien?->nama ?? 'Pasien';
+            $procedure = (string) ($session->snapshot['plan']['name'] ?? 'Tindakan medis');
+            $visitNumber = $visit?->no_kunjungan ?? '';
+            $confirmations[] = [
+                'key' => 'witness:'.$session->id,
+                'kind' => 'witness',
+                'title' => 'Konfirmasi saksi persetujuan tindakan',
+                'description' => trim($patient.' · '.$procedure.($visitNumber ? ' ('.$visitNumber.')' : '')),
+                'actionLabel' => 'Konfirmasi saksi',
+                'url' => route('procedure-signature.show', $session),
+            ];
+        }
+
+        foreach ($pendingTreatmentVisits as $visit) {
+            $procedures = $visit->tindakanKunjungan
+                ->map(fn ($item): string => (string) ($item->nama_tindakan ?: $item->nama_tindakan_manual ?: $item->tindakan?->nama ?: ''))
+                ->filter()
+                ->values();
+            $summary = $procedures->count() > 1
+                ? $procedures->first().' (+'.($procedures->count() - 1).' lainnya)'
+                : ($procedures->first() ?? 'Tindakan keperawatan');
+            $confirmations[] = [
+                'key' => 'treatment:'.$visit->id,
+                'kind' => 'treatment',
+                'title' => 'Konfirmasi tindakan keperawatan',
+                'description' => trim(($visit->pasien?->nama ?? 'Pasien').' · '.$summary.' ('.$visit->no_kunjungan.')'),
+                'actionLabel' => 'Buka tindakan',
+                'url' => route('pelayanan.tindakan.show', $visit).'#pelaksanaan-tindakan',
+            ];
+        }
+
+        return [
+            ...$counts,
+            'witnesses' => $witnessSessions->count(),
+            'confirmations' => array_slice($confirmations, 0, 5),
+        ];
     }
 
     /** @return array{examinations: int}|null */

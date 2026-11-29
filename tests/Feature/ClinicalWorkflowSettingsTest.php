@@ -12,7 +12,6 @@ use App\Models\Poliklinik;
 use App\Models\Screening;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -88,6 +87,9 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('ringkas', $defaults['umum_anthropometry_mode']);
         $this->assertSame('nonaktif', $defaults['gigi_pain_details']);
         $this->assertSame('perawat', $defaults['gigi_mucosa_observation']);
+        $this->assertSame('perawat', $defaults['gigi_dental_history']);
+        $this->assertSame('ringkas', $defaults['gigi_anthropometry_mode']);
+        $this->assertFalse($defaults['gigi_ohis']);
         $this->assertFalse($defaults['dokter_soap_tab']);
         $this->assertTrue($defaults['dokter_repeat_vitals']);
 
@@ -329,5 +331,74 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
         $screening->refresh();
         $this->assertSame('Mengi ringan', $screening->general_assessment['systems']['respiratory']['notes']);
+    }
+
+    public function test_dental_ohis_field_is_excluded_by_default_and_saved_when_enabled_in_workflow_settings(): void
+    {
+        ['admin' => $admin, 'doctorUser' => $doctorUser, 'doctor' => $doctor, 'nurse' => $nurse, 'visit' => $visit] = $this->createClinicFixtures('gigi');
+
+        Screening::create([
+            'kunjungan_id' => $visit->id,
+            'petugas_id' => $nurse->id,
+            'keluhan' => 'Nyeri gigi 46',
+            'lama_keluhan' => '2 hari',
+            'sumber_informasi' => 'pasien',
+            'status_alergi' => 'tidak_ada',
+            'status_riwayat_penyakit' => 'tidak_ada',
+            'td_sistole' => 120,
+            'td_diastole' => 80,
+            'nadi' => 78,
+            'suhu' => 36.6,
+            'respirasi' => 18,
+            'started_at' => now()->subMinutes(15),
+            'submitted_at' => now()->subMinutes(10),
+        ]);
+        $visit->update(['status' => 'pemeriksaan']);
+
+        Pemeriksaan::create([
+            'kunjungan_id' => $visit->id,
+            'dokter_id' => $doctor->id,
+            'status' => 'draft',
+            'anamnesis' => 'Nyeri gigi 46',
+            'oral_hygiene_index' => 1.25,
+            'started_at' => now()->subMinutes(5),
+        ]);
+
+        $this->actingAs($doctorUser)->post(route('pelayanan.pemeriksaan.store', $visit), [
+            'section' => 'pemeriksaan',
+            'pemeriksaan_fisik' => 'Karies gigi 46',
+            'oral_hygiene_index' => 4.2,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('pemeriksaan', [
+            'kunjungan_id' => $visit->id,
+            'oral_hygiene_index' => 1.25,
+        ]);
+
+        $workflow = ClinicalWorkflowSettings::defaults();
+        $workflow['gigi_ohis'] = true;
+        $workflow['gigi_dental_history'] = 'nonaktif';
+        $workflow['gigi_anthropometry_mode'] = 'lengkap';
+
+        $this->actingAs($admin)->put(route('setting.clinical-workflow.update'), [
+            'pelaksana_ttv' => 'perawat',
+            'clinical_workflow' => $workflow,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $savedWorkflow = KlinikSetting::clinicalWorkflow();
+        $this->assertTrue($savedWorkflow['gigi_ohis']);
+        $this->assertSame('nonaktif', $savedWorkflow['gigi_dental_history']);
+        $this->assertSame('lengkap', $savedWorkflow['gigi_anthropometry_mode']);
+
+        $this->actingAs($doctorUser)->post(route('pelayanan.pemeriksaan.store', $visit), [
+            'section' => 'pemeriksaan',
+            'pemeriksaan_fisik' => 'Karies gigi 46',
+            'oral_hygiene_index' => 2.5,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('pemeriksaan', [
+            'kunjungan_id' => $visit->id,
+            'oral_hygiene_index' => 2.5,
+        ]);
     }
 }

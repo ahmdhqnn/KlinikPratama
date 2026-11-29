@@ -8,6 +8,7 @@ use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
 use App\Models\Poliklinik;
+use App\Models\ProcedureSignatureSession;
 use App\Models\Screening;
 use App\Models\TindakanKunjungan;
 use App\Models\User;
@@ -193,5 +194,61 @@ class NurseQueueBadgeTest extends TestCase
                 ->where('visits.data.0.actionUrl', route('pelayanan.kunjungan.show', $visit))
                 ->where('nurseQueues.treatments', 0));
         }
+    }
+
+    public function test_nurse_shared_confirmations_include_signed_consent_witness_and_assigned_treatments(): void
+    {
+        $this->travelTo('2026-11-28 10:00:00');
+        $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
+        $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true, 'signing_pin_hash' => bcrypt('123456')]);
+        $clinic = Poliklinik::create(['kode' => 'PU-NOTIF', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        Nakes::create(['kode' => 'NRS-NOTIF', 'nama' => 'Ns. Uji', 'kategori' => 'medis', 'jabatan' => 'perawat', 'user_id' => $nurse->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $doctor = Nakes::create(['kode' => 'DOC-NOTIF', 'nama' => 'dr. Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $doctorUser->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'RM-NOTIF', 'nama' => 'Pasien Konfirmasi']);
+
+        $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-NOTIF-1', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => today(), 'status' => 'pemeriksaan']);
+        Pemeriksaan::create(['kunjungan_id' => $visit->id, 'dokter_id' => $doctor->id, 'status' => 'draft', 'started_at' => now()]);
+        $procedure = TindakanKunjungan::create(['kunjungan_id' => $visit->id, 'nama_tindakan_manual' => 'Nebulisasi Bronkodilator', 'execution_role' => 'perawat', 'execution_status' => 'pending']);
+
+        $session = new ProcedureSignatureSession;
+        $session->forceFill([
+            'procedure_id' => $procedure->id,
+            'doctor_id' => $doctorUser->id,
+            'token_hash' => hash('sha256', 'token-notif'),
+            'credentials' => ['pair_code_hash' => bcrypt('123456')],
+            'expires_at' => now()->addMinutes(5),
+            'signed_at' => now(),
+            'snapshot' => [
+                'patient' => 'Pasien Konfirmasi',
+                'medical_record_number' => 'RM-NOTIF',
+                'plan' => ['name' => 'Nebulisasi Bronkodilator', 'quantity' => 1, 'tooth' => null, 'code' => null],
+                'decision' => 'accepted',
+                'signer_name' => 'Pasien Konfirmasi',
+                'explanation' => [],
+                'reason' => null,
+            ],
+        ])->save();
+
+        $this->actingAs($doctorUser)->get(route('pelayanan.pemeriksaan.show', $visit))
+            ->assertInertia(fn (Assert $page) => $page->where('auth.user.hasSigningPin', true));
+
+        $this->actingAs($nurse)->get(route('pelayanan.screening.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('nurseQueues.witnesses', 1)
+                ->has('nurseQueues.confirmations', 1)
+                ->where('nurseQueues.confirmations.0.key', 'witness:'.$session->id)
+                ->where('nurseQueues.confirmations.0.actionLabel', 'Konfirmasi saksi'));
+
+        $session->forceFill(['cancelled_at' => now()])->save();
+        $visit->pemeriksaan()->update(['signed_at' => now(), 'status' => 'selesai']);
+        $visit->update(['status' => 'tindakan']);
+
+        $this->actingAs($nurse)->get(route('pelayanan.screening.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('nurseQueues.witnesses', 0)
+                ->where('nurseQueues.treatments', 1)
+                ->has('nurseQueues.confirmations', 1)
+                ->where('nurseQueues.confirmations.0.key', 'treatment:'.$visit->id)
+                ->where('nurseQueues.confirmations.0.actionLabel', 'Buka tindakan'));
     }
 }
