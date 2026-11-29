@@ -1,4 +1,4 @@
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { Empty } from '@/components/ui/empty';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { StatusBadge } from '@/components/dashboard/status-badge';
@@ -78,7 +78,8 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                 <Card className="flex min-w-0 flex-col overflow-hidden 2xl:row-span-3 2xl:grid 2xl:grid-rows-subgrid 2xl:gap-y-0">
                     <CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardList className="size-5" /></span><div><CardTitle>Kunjungan hari ini</CardTitle><CardDescription className="mt-1">Kunjungan terbaru hari ini di semua poli.</CardDescription></div></div></CardHeader>
                     <div className="flex min-w-0 flex-1 flex-col">
-                    <CardContent className="flex-1 overflow-x-auto p-0">
+                    <CardContent className="flex-1 p-0">
+                        <TableScroll>
                         <Table className="min-w-[980px]"><TableHeader><TableRow><TableHead>No. kunjungan</TableHead><TableHead>Tanggal</TableHead><TableHead>Pasien</TableHead><TableHead>Poliklinik</TableHead><TableHead>Dokter</TableHead><TableHead>Status</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
                             <TableBody>{visits.data.length ? visits.data.map((visit) => <TableRow key={visit.id}>
                                 <TableCell className="font-sans tabular-nums text-xs">{visit.number}</TableCell>
@@ -89,6 +90,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                                 <TableCell><div className="flex justify-center gap-2"><ActionButton asChild action="detail" label={`Detail ${visit.number}`}><Link href={visit.detailUrl} /></ActionButton><ActionButton asChild action="print" label={`Cetak tiket ${visit.number}`} disabled={!visit.ticketUrl} disabledReason={visit.pendingReservation ? "Konfirmasikan reservasi sebelum mencetak tiket." : "Tiket tidak tersedia untuk kunjungan ini."}><Link href={visit.ticketUrl ?? ''} /></ActionButton></div></TableCell>
                             </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Belum ada kunjungan hari ini" /></TableCell></TableRow>}</TableBody>
                         </Table>
+                        </TableScroll>
                     </CardContent>
                     <Pagination pagination={visits} />
                     </div>
