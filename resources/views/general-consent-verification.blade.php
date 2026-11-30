@@ -53,20 +53,7 @@
         @endif
     </nav>
     <article class="clinical-sheet print-preview-paper sheet">
-    <header class="clinical-document-head">
-        <img class="clinical-logo" src="{{ asset('logo_kemenpar.webp') }}" alt="Kementerian Pariwisata RI">
-        <div class="clinical-head-copy">
-            <strong>{{ $clinic['name'] ?: 'Klinik Pratama Kementerian Pariwisata' }}</strong>
-            @if (! empty($clinic['license']))
-                <p class="clinical-license">Izin Operasional Klinik Nomor: {{ $clinic['license'] }}</p>
-            @endif
-            <p>{{ $clinic['address'] }}</p>
-            @if (! empty($clinic['phone']))
-                <p>Telp. {{ $clinic['phone'] }}</p>
-            @endif
-        </div>
-        <img class="clinical-logo" src="{{ asset('logo_wonderful.png') }}" alt="Wonderful Indonesia">
-    </header>
+    @include('partials.clinical-document-header')
     <h1>Bukti Verifikasi Persetujuan Umum</h1>
     @if ($valid)
             <strong class="status">{{ $current ? 'Catatan terverifikasi' : 'Catatan historis terverifikasi' }}</strong>

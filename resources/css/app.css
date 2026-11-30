@@ -101,6 +101,19 @@
     --color-accent-foreground: var(--clinic-neutral-50);
     --color-inverse: hsl(0 0% 3.9%);
     --color-on-inverse: hsl(0 0% 98%);
+    --animate-login-drift: login-drift 18s ease-in-out infinite;
+    --animate-login-float: login-float 9s ease-in-out infinite;
+
+    @keyframes login-drift {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        33% { transform: translate3d(8%, -6%, 0) scale(1.08); }
+        66% { transform: translate3d(-6%, 5%, 0) scale(0.95); }
+    }
+
+    @keyframes login-float {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, -2.5%, 0); }
+    }
 }
 
 @theme inline {
@@ -452,10 +465,15 @@ input[data-password-toggle]::-ms-reveal {
 .print-only { display: none; }
 
 /* Shared document identity; letter bodies and clinical forms keep separate layouts. */
-.clinical-document-head { display:grid; grid-template-columns:25mm minmax(0,1fr) 25mm; align-items:center; gap:4mm; border-bottom:2px solid currentColor; padding-block:3mm; text-align:center; break-inside:avoid; }
-.clinical-document-head strong { display:block; font-size:15pt; line-height:1.15; text-transform:uppercase; }
-.clinical-document-head p { font-size:10pt; line-height:1.2; overflow-wrap:anywhere; }
-.clinical-document-head .clinical-logo { width:25mm; height:20mm; object-fit:contain; background:white; }
+.clinical-document-head { display:grid; grid-template-columns:25mm minmax(0,1fr) 25mm; align-items:center; gap:4mm; border-bottom:1pt solid currentColor; font-family:Arial, sans-serif; padding-block:3mm; text-align:center; break-inside:avoid; }
+.clinical-document-head strong { display:block; font-size:10pt; line-height:1.15; text-transform:uppercase; }
+.clinical-document-head strong:first-child { font-size:14pt; }
+.clinical-document-head p { font-size:9pt; line-height:1.2; overflow-wrap:anywhere; }
+.clinical-document-head .clinical-logo { width:25mm; height:25mm; object-fit:contain; background:white; }
+.queue-ticket .clinical-document-head { grid-template-columns:10mm minmax(0,1fr) 10mm; gap:1mm; }
+.queue-ticket .clinical-logo { width:10mm; height:10mm; }
+.queue-ticket .clinical-document-head strong { font-size:9pt; }
+.queue-ticket .clinical-document-head p { font-size:7pt; }
 @media screen and (max-width:640px) {
     .clinical-document-head { grid-template-columns:15mm minmax(0,1fr) 15mm; gap:2mm; }
     .clinical-document-head .clinical-logo { width:15mm; height:16mm; }

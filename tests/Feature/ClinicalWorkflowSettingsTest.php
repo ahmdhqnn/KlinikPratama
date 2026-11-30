@@ -130,6 +130,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
                 'gigi_additional_assessment' => 'nonaktif',
                 'dokter_soap_tab' => true,
                 'dokter_repeat_vitals' => false,
+                'dokter_acuan_perawat_terbuka' => true,
             ],
         ];
 
@@ -147,6 +148,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('dokter', $saved['gigi_mucosa_observation']);
         $this->assertTrue($saved['dokter_soap_tab']);
         $this->assertFalse($saved['dokter_repeat_vitals']);
+        $this->assertTrue($saved['dokter_acuan_perawat_terbuka']);
 
         // Admin can also disable ROS and dental mucosa observation for both nurse and doctor
         $disablePayload = $payload;

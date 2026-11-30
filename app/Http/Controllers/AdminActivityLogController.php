@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\AuditLogQuery;
 use App\ClinicalAuditRecorder;
+use App\ClinicDocumentProfile;
 use App\Exports\OperationalReportExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -209,7 +210,7 @@ class AdminActivityLogController extends Controller
         $events = app(AuditLogQuery::class)->query($filters)->limit(1001)->get();
         abort_if($events->count() > 1000, 422, 'Persempit periode atau filter hingga maksimal 1.000 kegiatan untuk dicetak. Ekspor Excel tersedia untuk rentang lebih luas.');
 
-        return response()->view('audit-print', ['events' => $events, 'labels' => self::ACTION_LABELS, 'printedAt' => now()->format('d/m/Y H:i')]);
+        return response()->view('audit-print', ['clinic' => app(ClinicDocumentProfile::class)->data(), 'events' => $events, 'labels' => self::ACTION_LABELS, 'printedAt' => now()->format('d/m/Y H:i')]);
     }
 
     private function exportFilters(Request $request): array

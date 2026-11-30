@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicDocumentProfile;
 use App\DocumentVerificationQr;
 use App\Models\InformedConsent;
 use App\Models\Kunjungan;
@@ -149,6 +150,7 @@ class ProcedureSignatureController extends Controller
                 $signatureImage = 'data:image/png;base64,'.base64_encode(ob_get_clean());
                 $pdf = new Dompdf(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'isJavascriptEnabled' => false]);
                 $pdf->loadHtml(view('procedure-signature-pdf', [
+                    'clinic' => app(ClinicDocumentProfile::class)->forPdf(),
                     'snapshot' => $data, 'signedAt' => $row->signed_at, 'issuedAt' => now(),
                     'witness' => $request->user()->name, 'signatureImage' => $signatureImage,
                 ])->render(), 'UTF-8');

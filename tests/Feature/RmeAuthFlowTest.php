@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\KlinikSetting;
 use App\Models\Nakes;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,40 @@ class RmeAuthFlowTest extends TestCase
     {
         $this->get('/login')->assertInertia(fn (Assert $page) => $page
             ->component('auth/login')
+        );
+    }
+
+    public function test_login_and_help_screens_share_official_clinic_contact(): void
+    {
+        KlinikSetting::create([
+            'nama_klinik' => 'Klinik Pratama Kemenpar',
+            'telepon' => '(021) 3838142',
+            'email' => 'klinik@kemenpar.go.id',
+            'alamat' => 'Jl. Medan Merdeka Barat No. 17',
+            'website' => 'kemenpar.go.id',
+        ]);
+
+        foreach (['/login' => 'auth/login', '/bantuan-akses' => 'auth/bantuan-akses'] as $url => $component) {
+            $this->get($url)->assertInertia(fn (Assert $page) => $page
+                ->component($component)
+                ->where('supportContact', [
+                    'name' => 'Klinik Pratama Kemenpar',
+                    'phone' => '(021) 3838142',
+                    'email' => 'klinik@kemenpar.go.id',
+                    'address' => 'Jl. Medan Merdeka Barat No. 17',
+                    'website' => 'https://kemenpar.go.id',
+                ])
+            );
+        }
+    }
+
+    public function test_login_contact_omits_channels_that_are_not_configured(): void
+    {
+        $this->get('/login')->assertInertia(fn (Assert $page) => $page
+            ->where('supportContact.name', 'Klinik Pratama')
+            ->where('supportContact.phone', null)
+            ->where('supportContact.email', null)
+            ->where('supportContact.website', null)
         );
     }
 

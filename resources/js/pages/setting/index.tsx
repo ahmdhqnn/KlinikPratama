@@ -551,6 +551,21 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
+                                        badge="Default: Tertutup"
+                                        description="Pilih tampilan awal acuan perawat pada tab Pemeriksaan fisik kedua poli. Dokter dapat membuka atau menutupnya saat memeriksa pasien."
+                                        error={wfErrors['clinical_workflow.dokter_acuan_perawat_terbuka']}
+                                        htmlFor="wf-dokter-acuan-perawat"
+                                        title="Acuan pengkajian perawat"
+                                    >
+                                        <Select id="wf-dokter-acuan-perawat"
+                                            value={workflowForm.data.clinical_workflow.dokter_acuan_perawat_terbuka ? '1' : '0'}
+                                            onChange={event => updateWorkflowKey('dokter_acuan_perawat_terbuka', event.target.value === '1')}>
+                                            <option value="0">Buka saat diperlukan</option>
+                                            <option value="1">Langsung tampil bila ada temuan</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
                                         badge="Default: Aktif"
                                         description="Menampilkan panel lipat pengukuran ulang tekanan darah, nadi, dan suhu pada tab Pemeriksaan fisik dokter."
                                         error={wfErrors['clinical_workflow.dokter_repeat_vitals']}

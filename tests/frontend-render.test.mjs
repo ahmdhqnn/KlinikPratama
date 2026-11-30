@@ -468,6 +468,10 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /role="checkbox"/);
         assert.match(html, /aria-checked="true"[^>]*id="status_alergi-ada"/);
         assert.match(html, /id="riwayat_alergi"[^>]*>Penisilin/);
+        assert.match(html, /<div class="min-w-0 col-span-full"><div[^>]*>[\s\S]*?for="alergi_jenis"/);
+        assert.match(html, /id="alergi_jenis"/);
+        assert.match(html, /id="status_kehamilan-hamil"/);
+        assert.match(html, /id="status_menyusui-ya"/);
         assert.match(html, /min-w-0 col-span-full/, 'allergy details should span the full width in the compact tab');
         assert.match(html, /<section[^>]*aria-labelledby="compact-vitals-title"[\s\S]*?<h4[^>]*>Tanda vital<\/h4><p[^>]*>Catat hasil pengukuran pada kunjungan ini.<\/p>[\s\S]*?Sebagian atau seluruh tanda vital belum dapat diukur[\s\S]*?<\/section>/);
         if (clinicType === 'umum') {
@@ -1842,7 +1846,8 @@ test('doctor handover shows only entered nursing answers and measured values', a
     assert.match(handover, /Tutup/);
     assert.doesNotMatch(handover, /max-h-|overflow-y-auto/);
     assert.match(handover.match(/<details[^>]*>/)?.[0] ?? '', / open(?:=|>)/);
-    assert.match(handover, /md:col-span-2[^>]*>[\s\S]*Pengkajian tambahan/);
+    assert.match(handover, /grid min-w-0 grid-cols-1 gap-4/);
+    assert.match(handover, /Pengkajian tambahan/);
     assert.match(html, /aria-label="Tutup informasi pemeriksaan"/);
 });
 
@@ -2282,7 +2287,7 @@ test('general diagnosis exposes physical summary button on suggestions card and 
     assert.match(html, /aria-selected="true"[^>]*data-value="diagnosa"/);
     assert.doesNotMatch(diagnosis, /id="general-examination-summary"/);
     assert.match(diagnosis, /Usulan kode berdasarkan temuan[\s\S]*Ringkasan pemeriksaan fisik/);
-    assert.match(diagnosis, /role="combobox"[^>]*id="general-diagnosis-source"|id="general-diagnosis-source"[^>]*role="combobox"/);
+    assert.match(diagnosis, /aria-label="Temuan asal usulan diagnosis"/);
 
     const summary = renderToString(createElement(GeneralExaminationSummary, {
         anamnesis: props.visit.examination.anamnesis,
@@ -2835,7 +2840,7 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
     }));
     assert.match(html, /Usulan kode berdasarkan temuan/);
     assert.match(html, /Ringkasan pemeriksaan fisik/);
-    assert.match(html, /<button[^>]*role="combobox"[^>]*id="general-diagnosis-source"/);
+    assert.match(html, /aria-label="Temuan asal usulan diagnosis"/);
     assert.doesNotMatch(html, /<select[^>]*id="general-diagnosis-source"/);
 });
 
@@ -4212,7 +4217,8 @@ test('all application typography uses the shared Jakarta family, including stand
     }
     const files = sourceFiles(new URL('../resources/', import.meta.url));
     for (const file of files) {
-        const source = readFileSync(file, 'utf8');
+        // The ministry letterhead has its own regulated typeface.
+        const source = readFileSync(file, 'utf8').replace(/\.clinical-document-head\s*\{[^}]*\}/g, '');
         assert.doesNotMatch(source, /Instrument Sans|Times New Roman|\bArial\b|ui-monospace|SFMono-Regular/, file.pathname);
         if (/\.tsx?$/.test(file.pathname)) assert.doesNotMatch(source, /\bfont-(?:mono|serif|black)\b/, file.pathname);
         for (const [, family] of source.matchAll(/font-family\s*:\s*([^;}\n]+)/g)) {
@@ -4308,6 +4314,10 @@ test('dental handover exposes toggleable nurse reference button and shows auto-d
     assert.match(html, /aria-label="Catatan penting dari perawat"/);
     assert.match(html, /Tutup catatan penting dari perawat/);
     assert.match(html, /Konfirmasi pembengkakan gusi/);
+    props.workflowSettings = { dokter_acuan_perawat_terbuka: true };
+    const opened = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(opened, /Sembunyikan acuan perawat/);
+    assert.match(opened, /aria-label="Acuan pemeriksaan dari perawat"/);
     props.visit.screening = { ...props.visit.screening, dentalNotes: '', summary: {} };
     const empty = await renderPage('pelayanan/pemeriksaan/show', props);
     assert.doesNotMatch(empty, /aria-label="Catatan penting dari perawat"/);
@@ -4791,9 +4801,7 @@ test('clinical workflow settings streamline nurse screening and remove redundant
     const doctorHtml = await renderPage('pelayanan/pemeriksaan/show', docProps);
     const anamnesisPanel = examinationPanel(doctorHtml, 'anamnesis');
     assert.doesNotMatch(anamnesisPanel, /id="doctor-complaint-location"/, 'doctor anamnesis must not render redundant editable 9-field complaint form');
-    assert.match(anamnesisPanel, /Acuan rincian keluhan &amp; skala nyeri dari perawat/);
-    assert.match(anamnesisPanel, /Epigastrium/);
-    assert.match(anamnesisPanel, /5 \/ 10/);
+    assert.doesNotMatch(anamnesisPanel, /Acuan rincian keluhan &amp; skala nyeri dari perawat/);
     assert.match(anamnesisPanel, /Pengkajian sistem tubuh \(ROS\)/);
     assert.match(anamnesisPanel, /Diisi dokter/);
     assert.doesNotMatch(doctorHtml, /SOAP langsung/);

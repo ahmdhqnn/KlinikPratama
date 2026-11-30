@@ -15,6 +15,7 @@ export interface ClinicalWorkflowConfig {
     gigi_ohis: boolean;
     dokter_soap_tab: boolean;
     dokter_repeat_vitals: boolean;
+    dokter_acuan_perawat_terbuka: boolean;
 }
 
 /** Recommended clinic defaults (matches App\ClinicalWorkflowSettings::defaults()). */
@@ -31,6 +32,7 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_ohis: false,
     dokter_soap_tab: false,
     dokter_repeat_vitals: true,
+    dokter_acuan_perawat_terbuka: false,
 };
 
 /** Legacy fallback when a component is rendered in isolation without workflowSettings prop. */
@@ -47,6 +49,7 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_ohis: false,
     dokter_soap_tab: true,
     dokter_repeat_vitals: true,
+    dokter_acuan_perawat_terbuka: false,
 };
 
 function normalizeNurseHelper(value: unknown, fallback: NurseOptionalAssignment): NurseOptionalAssignment {
@@ -75,6 +78,7 @@ export function resolveClinicalWorkflow(
         gigi_anthropometry_mode: (config.gigi_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.gigi_anthropometry_mode,
         gigi_ohis: typeof config.gigi_ohis === 'boolean' ? config.gigi_ohis : fallback.gigi_ohis,
         dokter_soap_tab: typeof config.dokter_soap_tab === 'boolean' ? config.dokter_soap_tab : fallback.dokter_soap_tab,
+        dokter_acuan_perawat_terbuka: typeof config.dokter_acuan_perawat_terbuka === 'boolean' ? config.dokter_acuan_perawat_terbuka : fallback.dokter_acuan_perawat_terbuka,
         dokter_repeat_vitals: typeof config.dokter_repeat_vitals === 'boolean' ? config.dokter_repeat_vitals : fallback.dokter_repeat_vitals,
     };
 }

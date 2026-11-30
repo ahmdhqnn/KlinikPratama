@@ -1,3 +1,4 @@
+import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
 import { printWithFonts } from '@/lib/print-typography';
 import { Head } from '@inertiajs/react';
 import { ArrowLeft, Printer } from 'lucide-react';
@@ -5,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { returnToPreviousScreen } from '@/lib/navigation';
 
 interface Ticket { isReservation: boolean; queueNumber: number; visitNumber: string; date: string; patient: string; medicalRecordNumber: string; clinic: string; doctor: string }
-interface Clinic { name: string; address: string | null; phone: string | null; email: string | null; logoUrl: string | null }
 
-export default function QueueTicket({ ticket, clinic, backUrl }: { ticket: Ticket; clinic: Clinic; backUrl: string }) {
+
+export default function QueueTicket({ ticket, clinic, backUrl }: { ticket: Ticket; clinic: ClinicProfile; backUrl: string }) {
     return <>
         <Head title={`Tiket Kunjungan ${ticket.visitNumber}`} />
         <div className="mx-auto w-full max-w-xl space-y-4 print:max-w-none">
@@ -16,12 +17,7 @@ export default function QueueTicket({ ticket, clinic, backUrl }: { ticket: Ticke
                 <Button onClick={() => void printWithFonts()} type="button"><Printer className="size-4" />Cetak tiket</Button>
             </div>
             <article className="queue-ticket print-preview-paper bg-surface p-6 text-neutral-950 sm:p-8 print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black print:shadow-none">
-                <header className="border-b-2 border-neutral-900 pb-4 text-center">
-                    {clinic.logoUrl && <img alt="Logo klinik" className="mx-auto mb-3 max-h-14 max-w-20 object-contain" src={clinic.logoUrl} />}
-                    <h1 className="text-lg font-bold uppercase tracking-wide">{clinic.name}</h1>
-                    {clinic.address && <p className="mt-1 whitespace-pre-line text-xs text-neutral-600">{clinic.address}</p>}
-                    {(clinic.phone || clinic.email) && <p className="mt-1 break-words text-xs text-neutral-600">{[clinic.phone, clinic.email].filter(Boolean).join(' · ')}</p>}
-                </header>
+                <ClinicalDocumentHeader clinic={clinic} />
                 <section className="py-5 text-center">
                     <h2 className="text-sm font-semibold uppercase tracking-wide">{ticket.isReservation ? 'Bukti reservasi kunjungan' : 'Tiket antrean kunjungan'}</h2>
                     <p className="mt-4 text-xs text-neutral-500">Nomor antrean · {ticket.clinic}</p>

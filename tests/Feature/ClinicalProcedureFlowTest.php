@@ -456,7 +456,7 @@ class ClinicalProcedureFlowTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'DOK-'.$suffix, 'nama' => 'Dokter '.$suffix, 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true]);
-        $clinic = Poliklinik::create(['kode' => 'POLI-'.$suffix, 'nama' => 'Poli '.$clinicType, 'jenis' => $clinicType, 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'POLI-'.$clinicType], ['nama' => 'Poli '.$clinicType, 'jenis' => $clinicType, 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-'.$suffix, 'nama' => 'Pasien '.$suffix]);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-'.$suffix, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => today(), 'status' => 'pemeriksaan']);
         Screening::create(['kunjungan_id' => $visit->id, 'submitted_at' => now()]);

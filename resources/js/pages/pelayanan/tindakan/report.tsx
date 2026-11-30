@@ -1,3 +1,4 @@
+import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
 import { handleBackNavigation } from '@/lib/navigation';
 import { printWithFonts } from '@/lib/print-typography';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
@@ -46,11 +47,12 @@ interface Props {
     procedures: PaginationData & { data: ProcedureRow[] };
     exportUrl: string | null;
     printUrl: string | null;
+    clinic?: ClinicProfile;
     printMode: boolean;
     personal?: boolean;
 }
 
-export default function NursingProcedureReport({ title, clinicName, baseUrl = '/perawat/laporan-tindakan', filters: initialFilters, stats, procedures, exportUrl, printMode, personal = false }: Props) {
+export default function NursingProcedureReport({ title, clinicName, clinic, baseUrl = '/perawat/laporan-tindakan', filters: initialFilters, stats, procedures, exportUrl, printMode, personal = false }: Props) {
     const [filters, setFilters] = useState({ dari: initialFilters.dari ?? '', sampai: initialFilters.sampai ?? '', search: initialFilters.search ?? '', status: initialFilters.status ?? '' });
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -70,6 +72,7 @@ export default function NursingProcedureReport({ title, clinicName, baseUrl = '/
                 <p className="mt-1 text-sm text-neutral-500">{personal ? 'Tindakan yang pelaksanaannya dicatat oleh akun Anda, berdasarkan tanggal kunjungan.' : 'Ringkasan tindakan perawat yang disiapkan dokter, berdasarkan tanggal kunjungan.'}</p>
             </div>}
 
+            {printMode && <ClinicalDocumentHeader clinic={clinic} />}
             <section aria-label="Ringkasan laporan tindakan" className={personal ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-4"}>
                 <StatCard label="Total tindakan" value={stats.total} description="Sesuai periode dan filter" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 <StatCard label="Kunjungan" value={stats.visits} description="Memiliki tindakan perawat" icon={<CalendarDays className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />

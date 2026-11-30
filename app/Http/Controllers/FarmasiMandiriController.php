@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\AdminPharmacyAssistance;
 use App\ClinicalAuditRecorder;
+use App\ClinicDocumentProfile;
 use App\Exports\FarmasiMandiriExport;
 use App\FarmasiClinicResolver;
 use App\Models\Farmasi;
@@ -177,7 +178,7 @@ class FarmasiMandiriController extends Controller
             'patient' => $farmasiMandiri->pasien->nama, 'medicalRecordNumber' => $farmasiMandiri->pasien->no_rm,
             'medicine' => $farmasiMandiri->obat->nama, 'quantity' => $farmasiMandiri->jumlah, 'unit' => $farmasiMandiri->obat->satuan_kecil,
             'instruction' => $farmasiMandiri->aturan_pakai, 'basis' => $farmasiMandiri->dasar_pemberian, 'notes' => $farmasiMandiri->catatan, 'pharmacist' => $farmasiMandiri->petugas->name,
-        ], 'appName' => config('app.name'), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
+        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
             ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
             : route('farmasi.pemberian-obat.index')]);
     }

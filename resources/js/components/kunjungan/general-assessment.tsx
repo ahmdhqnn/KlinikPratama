@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -219,16 +219,12 @@ export function GeneralNursingAssessment({ value, onChange, complaint, errors = 
                         {options.map(([optionLabel], index) => {
                             const checked = selected.includes(index);
                             const next = checked ? selected.filter(item => item !== index) : [...selected, index].sort((a, b) => a - b);
-                            const startsNewRow = dental && index === dentalHandoverOptions.length - 1;
-                            return <Fragment key={optionLabel}>
-                                {startsNewRow && <div className="basis-full" aria-hidden="true" />}
-                                <label className="flex items-start gap-2 text-sm leading-5">
-                                    <Checkbox checked={checked} className="mt-0.5 shrink-0"
-                                        disabled={!checked && compose(next, other, manual).length > 2000}
-                                        onCheckedChange={() => set(key, compose(next, other, manual))} />
-                                    <span>{optionLabel}</span>
-                                </label>
-                            </Fragment>;
+                            return <label key={optionLabel} className="flex items-start gap-2 text-sm leading-5">
+                                <Checkbox checked={checked} className="mt-0.5 shrink-0"
+                                    disabled={!checked && compose(next, other, manual).length > 2000}
+                                    onCheckedChange={() => set(key, compose(next, other, manual))} />
+                                <span>{optionLabel}</span>
+                            </label>;
                         })}
                         <label className="flex items-start gap-2 text-sm leading-5">
                             <Checkbox checked={showOther} className="mt-0.5 shrink-0" onCheckedChange={checked => {

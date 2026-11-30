@@ -13,6 +13,38 @@ class PoliklinikInertiaTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_registration_preserves_the_linked_clinic_when_seed_codes_differ(): void
+    {
+        $migration = require database_path('migrations/2026_11_29_090000_prevent_duplicate_active_clinic_names.php');
+        $migration->down();
+        $unused = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum']);
+        $used = Poliklinik::create(['kode' => 'POLI-UMM', 'nama' => 'Poli Umum', 'jenis' => 'umum']);
+        RuangPoli::create(['kode' => 'R1', 'nama' => 'Ruang 1', 'poliklinik_id' => $used->id]);
+        $migration->up();
+
+        $this->assertFalse($unused->refresh()->is_active);
+        $this->assertSame([$used->id], Poliklinik::registrable()->pluck('id')->all());
+        $this->assertTrue(Poliklinik::forSeeding('umum', 'Poli Umum', 'PU')->is($used));
+    }
+
+    public function test_migration_keeps_both_assigned_clinics_active_for_review(): void
+    {
+        $migration = require database_path('migrations/2026_11_29_090000_prevent_duplicate_active_clinic_names.php');
+        $migration->down();
+        foreach (['PG', 'POLI-GGI'] as $code) {
+            $clinic = Poliklinik::create(['kode' => $code, 'nama' => 'Poli Gigi', 'jenis' => 'gigi']);
+            RuangPoli::create(['kode' => 'R-'.$code, 'nama' => 'Ruang', 'poliklinik_id' => $clinic->id]);
+        }
+
+        try {
+            $migration->up();
+            $this->fail('Duplikasi dengan relasi perlu ditinjau.');
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString('POLI-GGI', $error->getMessage());
+            $this->assertSame(2, Poliklinik::registrable()->count());
+        }
+    }
+
     public function test_admin_can_manage_rooms_of_an_existing_clinic(): void
     {
         $admin = User::create([

@@ -32,6 +32,7 @@ class ClinicalWorkflowSettings
             'gigi_ohis' => false,
             'dokter_soap_tab' => false,
             'dokter_repeat_vitals' => true,
+            'dokter_acuan_perawat_terbuka' => false,
         ];
     }
 
@@ -83,7 +84,7 @@ class ClinicalWorkflowSettings
             }
         }
 
-        foreach (['gigi_ohis', 'dokter_soap_tab', 'dokter_repeat_vitals'] as $boolKey) {
+        foreach (['gigi_ohis', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka'] as $boolKey) {
             if (array_key_exists($boolKey, $stored) && is_bool($stored[$boolKey])) {
                 $resolved[$boolKey] = $stored[$boolKey];
             }
@@ -115,6 +116,7 @@ class ClinicalWorkflowSettings
             'clinical_workflow' => ['required', 'array'],
             'clinical_workflow.gigi_ohis' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_soap_tab' => ['required', 'boolean'],
+            'clinical_workflow.dokter_acuan_perawat_terbuka' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_repeat_vitals' => ['required', 'boolean'],
         ];
 

@@ -93,14 +93,10 @@ class KemenparPreReleaseSeeder extends Seeder
             ['nama' => 'Depo Farmasi Poli Gigi Kemenpar', 'deskripsi' => 'Depo obat khusus pelayanan Poli Gigi Gedung Sapta Pesona', 'is_active' => true]
         );
 
-        $poliUmum = Poliklinik::query()->updateOrCreate(
-            ['kode' => 'PU'],
-            ['nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depoUmum->id, 'is_active' => true]
-        );
-        $poliGigi = Poliklinik::query()->updateOrCreate(
-            ['kode' => 'PG'],
-            ['nama' => 'Poli Gigi', 'jenis' => 'gigi', 'depo_obat_id' => $depoGigi->id, 'is_active' => true]
-        );
+        $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        $poliUmum->update(['depo_obat_id' => $depoUmum->id]);
+        $poliGigi->update(['depo_obat_id' => $depoGigi->id]);
         Poliklinik::query()->updateOrCreate(
             ['kode' => 'KIA'],
             ['nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => false]

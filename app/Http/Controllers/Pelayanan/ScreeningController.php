@@ -303,6 +303,7 @@ class ScreeningController extends Controller
         $presentRows = static fn (array $rows): array => array_filter($rows, static fn (mixed $value): bool => filled($value));
         $joinValues = static fn (?string ...$values): ?string => ($joined = implode(' — ', array_filter($values, static fn (?string $value): bool => filled($value)))) !== '' ? $joined : null;
 
+        $handover = $screening->handoverSummary();
         $generalRows = $kunjungan->poliklinik?->jenis === 'umum' ? GeneralAssessment::nursingSummary($screening->general_assessment, includeUnassessed: false) : GeneralAssessment::handoverSummary($screening->general_assessment);
         $generalPrintRows = [];
         foreach ($presentRows($generalRows) as $label => $value) {
@@ -345,8 +346,8 @@ class ScreeningController extends Controller
                         'Status riwayat penyakit' => filled($screening->status_riwayat_penyakit) ? $choice($screening->status_riwayat_penyakit) : null,
                         'Riwayat penyakit' => $screening->status_riwayat_penyakit === 'belum_diketahui' ? null : $joinValues(
                             $screening->reportedMedicalHistory(),
-                            $screening->handoverSummary()['Nama penyakit'],
-                            $screening->handoverSummary()['Keterangan riwayat penyakit'],
+                            $handover['Nama penyakit'],
+                            $handover['Keterangan riwayat penyakit'],
                         ),
                         'Status penggunaan obat' => match ($screening->status_riwayat_obat) {
                             'ada' => 'Ada obat yang digunakan',
@@ -355,10 +356,12 @@ class ScreeningController extends Controller
                             default => null,
                         },
                         'Obat yang digunakan' => $screening->riwayat_obat,
-                        'Kategori obat yang dilaporkan' => $screening->handoverSummary()['Kategori obat yang dilaporkan'] ?? null,
+                        'Kategori obat yang dilaporkan' => $handover['Kategori obat yang dilaporkan'] ?? null,
                         'Riwayat penyakit keluarga' => $screening->riwayat_penyakit_keluarga,
                         'Status alergi' => filled($screening->status_alergi) ? $choice($screening->status_alergi) : null,
                         'Riwayat alergi' => $screening->riwayat_alergi,
+                        'Status kehamilan' => $handover['Status kehamilan'],
+                        'Status menyusui' => $handover['Status menyusui'],
                         'Jenis / reaksi alergi' => $joinValues($screening->alergi_jenis, $screening->alergi_reaksi),
                         'Tingkat keparahan alergi' => $screening->alergi_keparahan,
                         'Catatan verifikasi alergi' => $screening->alergi_verifikasi,
@@ -397,8 +400,8 @@ class ScreeningController extends Controller
                     'dental' => $kunjungan->poliklinik?->jenis === 'gigi' ? $presentRows([
                         'Kondisi kesehatan yang perlu diketahui dokter gigi' => $screening->risiko_medis_gigi ? implode(', ', array_map(fn (string $value): string => $value === 'lainnya' && filled($screening->risiko_medis_gigi_lainnya) ? $screening->risiko_medis_gigi_lainnya : $choice($value), $screening->risiko_medis_gigi)) : null,
                         ...$screening->dentalObservationSummary(),
-                        ...array_filter($screening->handoverSummary(), fn ($value, $key): bool => str_starts_with($key, 'Observasi mukosa') || in_array($key, ['Kelainan mukosa yang ditemukan', 'Kebiasaan gigi dan mulut yang dilaporkan'], true), ARRAY_FILTER_USE_BOTH),
-                        ...array_intersect_key($screening->handoverSummary(), array_flip(['Keterangan tanda bahaya lainnya', 'Keterangan kondisi sistemik lainnya', 'Keterangan pemicu lainnya', 'Keterangan infeksi lainnya', 'Keterangan obat lainnya', 'Karakter dan penjalaran nyeri', 'Hal yang mengurangi nyeri', 'Dampak nyeri pada aktivitas atau tidur', 'Observasi awal mulut dan rahang', 'Perawatan mulut dan kebiasaan sehari-hari'])),
+                        ...array_filter($handover, fn ($value, $key): bool => str_starts_with($key, 'Observasi mukosa') || in_array($key, ['Kelainan mukosa yang ditemukan', 'Kebiasaan gigi dan mulut yang dilaporkan'], true), ARRAY_FILTER_USE_BOTH),
+                        ...array_intersect_key($handover, array_flip(['Keterangan tanda bahaya lainnya', 'Keterangan kondisi sistemik lainnya', 'Keterangan pemicu lainnya', 'Keterangan infeksi lainnya', 'Keterangan obat lainnya', 'Karakter dan penjalaran nyeri', 'Hal yang mengurangi nyeri', 'Dampak nyeri pada aktivitas atau tidur', 'Observasi awal mulut dan rahang', 'Perawatan mulut dan kebiasaan sehari-hari'])),
                         'Riwayat perawatan gigi' => $screening->riwayat_perawatan_gigi,
                         'Kebiasaan terkait gigi dan mulut' => $screening->kebiasaan_gigi,
                         'Lokasi keluhan / nyeri' => $screening->lokasi_nyeri_gigi,

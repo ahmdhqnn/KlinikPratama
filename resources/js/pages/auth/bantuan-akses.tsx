@@ -1,10 +1,15 @@
+import { SupportChecklist, SupportContactList, supportMailHref, type SupportContact } from '@/components/auth/support-contact';
 import { ClinicBrand } from '@/components/clinic-brand';
 import { Head, Link } from '@inertiajs/react';
-import { House, KeyRound, LogIn } from 'lucide-react';
+import { House, KeyRound, LogIn, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
-export default function AccessHelp() {
+const fallbackContact: SupportContact = { name: 'Klinik Pratama', phone: null, email: null, address: null, website: null };
+
+export default function AccessHelp({ supportContact = fallbackContact }: { supportContact?: SupportContact }) {
+    const mailHref = supportMailHref(supportContact, 'lainnya');
+
     return (
         <>
             <Head title="Bantuan Klinik Pratama" />
@@ -22,6 +27,11 @@ export default function AccessHelp() {
                                 <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Bantuan Klinik Pratama</h1>
                                 <p className="text-sm leading-6 text-neutral-700">Hubungi administrator melalui kanal resmi klinik jika Anda kesulitan masuk, membuka halaman, atau menggunakan layanan.</p>
                             </div>
+                            <section aria-labelledby="kontak-administrator" className="space-y-3">
+                                <h2 id="kontak-administrator" className="text-sm font-semibold text-neutral-950">Kontak administrator</h2>
+                                <SupportContactList contact={supportContact} />
+                                <SupportChecklist />
+                            </section>
                             <section className="space-y-2 text-sm leading-6 text-neutral-700">
                                 <h2 className="font-semibold text-neutral-950">Gangguan halaman atau layanan</h2>
                                 <p>Sampaikan nama halaman, kode error, dan waktu kejadian. Hindari menyertakan data pasien atau kata sandi.</p>
@@ -35,7 +45,8 @@ export default function AccessHelp() {
                                 </ol>
                             </section>
                             <nav aria-label="Pilihan untuk melanjutkan" className="flex flex-col gap-2 border-t border-neutral-200 pt-5 sm:flex-row sm:flex-wrap">
-                                <Button asChild><Link href="/"><House aria-hidden="true" className="size-4" />Beranda</Link></Button>
+                                {mailHref && <Button asChild><a href={mailHref}><Mail aria-hidden="true" className="size-4" />Kirim email bantuan</a></Button>}
+                                <Button asChild variant={mailHref ? 'secondary' : 'default'}><Link href="/"><House aria-hidden="true" className="size-4" />Beranda</Link></Button>
                                 <Button asChild variant="secondary"><Link href="/login"><LogIn aria-hidden="true" className="size-4" />Halaman masuk</Link></Button>
                             </nav>
                         </CardContent>

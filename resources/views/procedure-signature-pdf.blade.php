@@ -5,7 +5,13 @@
 <style>
     @page { margin: 16mm; }
     body { font: 10pt/1.3 "DejaVu Sans", sans-serif; color: #171717; }
-    .letterhead { text-align: center; border-bottom: 1.5pt solid #171717; padding-bottom: 6pt; }
+    .clinical-document-head { display: table; width: 100%; table-layout: fixed; border-bottom: 1pt solid; padding-bottom: 6pt; text-align: center; font-family: Helvetica, sans-serif; }
+    .clinical-head-copy, .clinical-mark { display: table-cell; vertical-align: middle; }
+    .clinical-mark { width: 25mm; }
+    .clinical-logo { width: 25mm; height: auto; }
+    .clinical-head-copy strong { display: block; text-transform: uppercase; font-size: 10pt; line-height: 1.15; }
+    .clinical-head-copy strong:first-child { font-size: 14pt; }
+    .clinical-head-copy p { font-size: 9pt; line-height: 1.15; margin: 1pt 0; }
     h1 { font-size: 14pt; text-align: center; margin: 10pt 0; }
     p { margin: 2pt 0 4pt; overflow-wrap: break-word; }
     .narrative { white-space: pre-wrap; }
@@ -14,7 +20,7 @@
 </style>
 </head>
 <body>
-<div class="letterhead"><strong>KLINIK PRATAMA<br>KEMENTERIAN PARIWISATA REPUBLIK INDONESIA</strong></div>
+@include('partials.clinical-document-header')
 <h1>Bukti keputusan tindakan pasien</h1>
 <p>Pasien {{ $snapshot['patient'] }} · No. RM {{ $snapshot['medical_record_number'] }}<br>
 Tindakan {{ $snapshot['plan']['name'] }}{{ $snapshot['plan']['tooth'] ? ' · Gigi '.$snapshot['plan']['tooth'] : '' }} · Jumlah {{ $snapshot['plan']['quantity'] }}{{ !empty($snapshot['plan']['code']) ? ' · Kode '.$snapshot['plan']['code'] : '' }}<br>

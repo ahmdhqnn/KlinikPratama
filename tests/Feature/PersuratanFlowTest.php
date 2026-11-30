@@ -460,8 +460,8 @@ class PersuratanFlowTest extends TestCase
     {
         $user ??= User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor ??= $this->createDoctor($user, 'DOK-LETTER');
-        $origin = Poliklinik::create(['kode' => 'UMUM-L-'.$doctor->id, 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
-        $target = Poliklinik::create(['kode' => 'GIGI-L-'.$doctor->id, 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $origin = Poliklinik::firstOrCreate(['kode' => 'UMUM-L'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $target = Poliklinik::firstOrCreate(['kode' => 'GIGI-L'], ['nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-LETTER-'.$doctor->id, 'nama' => 'Pasien Surat', 'jenis_kelamin' => 'P']);
         $visit = Kunjungan::create([
             'no_kunjungan' => 'KNJ-LETTER-'.$doctor->id,
