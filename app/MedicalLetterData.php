@@ -65,6 +65,17 @@ class MedicalLetterData
         return $filtered;
     }
 
+    /**
+     * PostgreSQL returns `numeric` quantities as "2.00"; documents must read
+     * the same regardless of driver, so trim trailing zeros ("2", "0.5").
+     */
+    private function quantity(mixed $value): string
+    {
+        $formatted = rtrim(rtrim(number_format((float) $value, 2, ',', ''), '0'), ',');
+
+        return $formatted === '' ? '0' : $formatted;
+    }
+
     /** @return list<int> */
     private function teeth(): array
     {
@@ -99,8 +110,8 @@ class MedicalLetterData
                 ->map(fn (array $item): string => ($item['name'] ?? '').(! empty($item['code']) ? ' ('.$item['code'].')' : ''))->values()->all()
             : ($exam?->diagnosa->sortBy(fn (Diagnosa $diagnosis): int => $diagnosis->jenis === 'utama' ? 0 : 1)->map(fn (Diagnosa $diagnosis): string => $diagnosis->nama_diagnosa.($diagnosis->kode_icd10 ? ' ('.$diagnosis->kode_icd10.')' : ''))->values()->all() ?? []);
         $therapies = $effective !== null
-            ? collect($effective['payload']['prescriptions'] ?? [])->map(fn (array $item): string => trim(($item['name'] ?? '').' - '.($item['quantity'] ?? '').' '.($item['unit'] ?? '').'; '.($item['instructions'] ?? '')))->all()
-            : ($visit->resep?->resepObat->map(fn (ResepObat $item): string => trim(($item->nama_obat ?? $item->obat?->nama).' - '.$item->jumlah.' '.$item->satuan.'; '.$item->aturan_pakai))->all() ?? []);
+            ? collect($effective['payload']['prescriptions'] ?? [])->map(fn (array $item): string => trim(($item['name'] ?? '').' - '.$this->quantity($item['quantity'] ?? null).' '.($item['unit'] ?? '').'; '.($item['instructions'] ?? '')))->all()
+            : ($visit->resep?->resepObat->map(fn (ResepObat $item): string => trim(($item->nama_obat ?? $item->obat?->nama).' - '.$this->quantity($item->jumlah).' '.$item->satuan.'; '.$item->aturan_pakai))->all() ?? []);
         $procedures = [];
         if ($effective !== null) {
             $executions = $visit->tindakanKunjungan->keyBy('id');

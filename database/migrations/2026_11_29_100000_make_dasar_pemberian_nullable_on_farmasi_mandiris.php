@@ -12,6 +12,12 @@ return new class extends Migration
         Schema::table('farmasi_mandiris', function (Blueprint $table): void {
             $table->text('dasar_pemberian')->nullable()->change();
         });
+
+        // `change()` membuat Laravel membangun ulang tabel di SQLite, dan
+        // pembangunan ulang itu membuang trigger retensi yang sudah terpasang.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER IF NOT EXISTS protect_farmasi_mandiris_delete BEFORE DELETE ON farmasi_mandiris BEGIN SELECT RAISE(ABORT, 'Catatan klinis dilindungi'); END");
+        }
     }
 
     public function down(): void
@@ -21,5 +27,9 @@ return new class extends Migration
         Schema::table('farmasi_mandiris', function (Blueprint $table): void {
             $table->text('dasar_pemberian')->nullable(false)->change();
         });
+
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER IF NOT EXISTS protect_farmasi_mandiris_delete BEFORE DELETE ON farmasi_mandiris BEGIN SELECT RAISE(ABORT, 'Catatan klinis dilindungi'); END");
+        }
     }
 };
