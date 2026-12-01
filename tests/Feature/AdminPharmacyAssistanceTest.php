@@ -108,7 +108,7 @@ class AdminPharmacyAssistanceTest extends TestCase
         $patient = Pasien::create(['no_rm' => 'RM-DIRECT', 'nama' => 'Pasien Sintetis']);
         $medicine = Obat::create(['kode' => 'DIRECT', 'nama' => 'Obat langsung', 'satuan_kecil' => 'tablet', 'jenis' => 'obat', 'stok' => 10, 'is_active' => true, 'boleh_diberikan_langsung' => true]);
         ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 10]);
-        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Sesuai instruksi', 'dasar_pemberian' => 'Permintaan pasien sesuai kriteria', 'request_key' => (string) Str::uuid()];
+        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Sesuai instruksi', 'request_key' => (string) Str::uuid()];
         $operator = $this->activeAdmin();
         $this->actingAs($operator)->post(route('farmasi.pemberian-obat.store'), $payload)->assertForbidden();
         $this->actingAs($admin);

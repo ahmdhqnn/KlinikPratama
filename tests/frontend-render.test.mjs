@@ -947,15 +947,15 @@ test('completed dispensing displays the historical quantity independently of cur
     assert.doesNotMatch(labelAction, /\sdisabled(?:=|\s|>)/);
 });
 
-test('pharmacy direct dispensing captures patient, medicine, reason, and safe-use instructions', async () => {
+test('pharmacy direct dispensing captures medicine, safe-use instructions, and counseling', async () => {
     const html = await renderPage('farmasi/pemberian-obat/form', {
         search: '',
         patients: [{ id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: 'Alergi penisilin' }],
         medicines: [{ id: 1, name: 'Parasetamol', unit: 'tablet', stock: 10 }],
     });
     assert.match(html, /Catat pemberian obat langsung/);
-    assert.match(html, /Alasan pemberian langsung/);
-    assert.match(html, /Catatan tambahan/);
+    assert.match(html, /Catatan konseling dan pemahaman penerima/);
+    assert.doesNotMatch(html, /Alasan pemberian langsung|Catatan tambahan|Hasil telaah dan kondisi yang relevan|Nama penerima|Hubungan dengan pasien/);
     assert.match(html, /Catat dan serahkan obat/);
     assert.match(html, /Pilih dari daftar/);
     assert.match(html, /Cari pasien/);

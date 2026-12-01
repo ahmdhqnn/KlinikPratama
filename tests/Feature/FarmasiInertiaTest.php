@@ -10,6 +10,7 @@ use App\Models\Obat;
 use App\Models\ObatBatch;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
+use App\Models\PharmacyDirectReview;
 use App\Models\Poliklinik;
 use App\Models\Resep;
 use App\Models\ResepObat;
@@ -52,17 +53,23 @@ class FarmasiInertiaTest extends TestCase
             'obat_id' => $medicine->id,
             'jumlah' => 2,
             'aturan_pakai' => '1 tablet bila perlu, maksimal sesuai petunjuk kemasan.',
-            'dasar_pemberian' => 'Permintaan pasien untuk keluhan ringan.',
-            'catatan' => 'Petunjuk penyimpanan sudah dijelaskan.',
+            'recipient_name' => 'Nama penerima dari browser',
+            'recipient_relationship' => 'Hubungan yang tidak diverifikasi',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('farmasi_mandiris', [
             'pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'petugas_id' => $pharmacist->id, 'jumlah' => 2,
-            'catatan' => 'Petunjuk penyimpanan sudah dijelaskan.',
+            'dasar_pemberian' => null, 'catatan' => null,
         ]);
         $directRecord = FarmasiMandiri::query()->firstOrFail();
+        $directReview = PharmacyDirectReview::query()->where('farmasi_mandiri_id', $directRecord->id)->firstOrFail();
+        $this->assertSame('Pasien Langsung', $directReview->data['review']['recipient_name']);
+        $this->assertSame('Pasien sendiri', $directReview->data['review']['recipient_relationship']);
         $this->get(route('farmasi.pemberian-obat.cetak', $directRecord))->assertInertia(fn (Assert $page) => $page
-            ->where('record.notes', 'Petunjuk penyimpanan sudah dijelaskan.'));
+            ->where('record.recipientName', 'Pasien Langsung')
+            ->where('record.recipientRelationship', 'Pasien sendiri')
+            ->where('record.counselingNotes', 'Petunjuk penggunaan, penyimpanan dan tindak lanjut dipahami pasien sintetis.')
+            ->missing('record.basis')->missing('record.notes'));
         $this->assertDatabaseHas('obat', ['id' => $medicine->id, 'stok' => 6]);
         $this->assertDatabaseHas('stok_mutasi', ['referensi_type' => 'FarmasiMandiri', 'jenis' => 'keluar', 'kunjungan_id' => null, 'jumlah' => 2]);
 
@@ -100,7 +107,7 @@ class FarmasiInertiaTest extends TestCase
 
         $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), [...$this->syntheticDirectPharmacyReview(),
             'pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2,
-            'aturan_pakai' => 'Sesuai petunjuk.', 'dasar_pemberian' => 'Pemberian untuk pengujian.',
+            'aturan_pakai' => 'Sesuai petunjuk.',
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('obat_batch', ['id' => $earliest->id, 'stok' => 0]);

@@ -69,8 +69,9 @@ abstract class TestCase extends BaseTestCase
 
     protected function syntheticDirectPharmacyReview(): array
     {
-        return $this->syntheticPharmacyHandover() + ['administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
-            'review_notes' => 'Identitas, dasar pemberian, alergi, dosis dan kondisi relevan diperiksa apoteker sintetis.'];
+        return ['administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
+            'recipient_verified' => true, 'counseling_completed' => true,
+            'counseling_notes' => 'Petunjuk penggunaan, penyimpanan dan tindak lanjut dipahami pasien sintetis.'];
     }
 
     protected function recordSyntheticGeneralConsent(Kunjungan $visit, User $registrar): void
