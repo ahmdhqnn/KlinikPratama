@@ -1,9 +1,9 @@
 FROM php:8.4-fpm-alpine
 
-RUN apk add --no-cache libpng libjpeg-turbo freetype libzip icu-libs \
-    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS libpng-dev libjpeg-turbo-dev freetype-dev libzip-dev icu-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" gd zip intl \
+RUN apk add --no-cache libpng libjpeg-turbo libwebp freetype libzip icu-libs postgresql-client \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev libzip-dev icu-dev postgresql-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" gd zip intl pdo_pgsql pgsql \
     && apk del .build-deps
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-klinik.ini

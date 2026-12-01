@@ -17,24 +17,7 @@ return [
     |
     */
 
-    'default' => (static function (): string {
-        $connection = (string) env('DB_CONNECTION', 'sqlite');
-        $database = (string) env('DB_DATABASE', '');
-
-        if (
-            env('APP_ENV') !== 'testing'
-            && $connection === 'sqlite'
-            && $database !== ''
-            && $database !== ':memory:'
-            && ! str_ends_with(strtolower($database), '.sqlite')
-            && ! is_file($database)
-            && filled(env('DB_USERNAME'))
-        ) {
-            return (string) env('DB_PORT') === '5433' || (string) env('DB_PORT') === '5432' ? 'pgsql' : 'mysql';
-        }
-
-        return $connection;
-    })(),
+    'default' => env('DB_CONNECTION', 'pgsql'),
 
     /*
     |--------------------------------------------------------------------------

@@ -41,11 +41,13 @@ if (! file_exists($publicStorage)) {
     (new Process([PHP_BINARY, 'artisan', 'storage:link', '--quiet'], $root))->run();
 }
 
-// Ensure PostgreSQL Docker container is running and responsive when configured for local port 5433.
-if (($_ENV['DB_CONNECTION'] ?? getenv('DB_CONNECTION')) === 'pgsql' && (string) ($_ENV['DB_PORT'] ?? getenv('DB_PORT')) === '5433') {
-    $host = (string) ($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: '127.0.0.1');
+// Bring up the compose PostgreSQL service when the configured host/port is not
+// accepting connections yet.
+if (($_ENV['DB_CONNECTION'] ?? getenv('DB_CONNECTION')) === 'pgsql') {
+    $host = (string) (($_ENV['DB_HOST'] ?? getenv('DB_HOST')) ?: '127.0.0.1');
+    $port = (string) (($_ENV['DB_PORT'] ?? getenv('DB_PORT')) ?: '5432');
     $pgReady = false;
-    $socket = @stream_socket_client("tcp://{$host}:5433", $errno, $errstr, 1.5);
+    $socket = @stream_socket_client("tcp://{$host}:{$port}", $errno, $errstr, 1.5);
     if (is_resource($socket)) {
         stream_set_timeout($socket, 2);
         @fwrite($socket, pack('NN', 8, 80877103));
@@ -55,9 +57,8 @@ if (($_ENV['DB_CONNECTION'] ?? getenv('DB_CONNECTION')) === 'pgsql' && (string) 
     }
 
     if (! $pgReady) {
-        fwrite(STDOUT, "[dev] Menghidupkan container PostgreSQL klinikpratama-postgres-1...\n");
-        (new Process(['docker', 'start', 'klinikpratama-postgres-1'], $root))->run();
-        usleep(1_500_000);
+        fwrite(STDOUT, "[dev] Menghidupkan service PostgreSQL compose...\n");
+        (new Process(['docker', 'compose', 'up', '-d', '--wait', 'postgres'], $root))->run();
     }
 }
 

@@ -13,10 +13,10 @@ Dokumen ini merangkum implementasi dan cara pemeliharaan proyek. Kode, konfigura
 | Antarmuka | React 19, TypeScript 5, Inertia 3 |
 | Tampilan | Tailwind CSS 4, komponen Radix UI, Lucide |
 | Build | Vite 8.3.5 pada lockfile hasil audit |
-| Database lokal dan test | SQLite; test backend memakai database `:memory:` |
+| Database | PostgreSQL 16 (container `postgres`); test backend tetap `:memory:` |
 | Impor/ekspor | Laravel Excel 4 |
 
-Versi yang dapat direproduksi tersimpan dalam `composer.lock` dan `package-lock.json`. Gunakan versi PHP, Node.js, dan ekstensi yang memenuhi persyaratan paket terkunci. SQLite memerlukan ekstensi PDO SQLite.
+Versi yang dapat direproduksi tersimpan dalam `composer.lock` dan `package-lock.json`. Gunakan versi PHP, Node.js, dan ekstensi yang memenuhi persyaratan paket terkunci. Aplikasi memerlukan ekstensi PDO PostgreSQL (`pdo_pgsql`).
 
 ## Cakupan aplikasi
 
@@ -69,6 +69,8 @@ tests/                 Feature test backend dan test render frontend
 
 Jalankan dari direktori proyek menggunakan PowerShell. Langkah pembuatan `.env` dan application key hanya untuk instalasi baru; pertahankan konfigurasi dan key instalasi yang sudah berisi data.
 
+PostgreSQL adalah satu-satunya engine yang didukung. Skema dibuat oleh `artisan migrate`; host dan kredensial diatur lewat `.env`.
+
 ```powershell
 composer install
 npm ci --ignore-scripts
@@ -76,13 +78,12 @@ if (-not (Test-Path .env)) {
     Copy-Item .env.example .env
     php artisan key:generate --no-interaction
 }
-if (-not (Test-Path database/database.sqlite)) { New-Item database/database.sqlite -ItemType File | Out-Null }
 php artisan migrate --no-interaction
 php artisan storage:link --no-interaction
 npm run build
 ```
 
-Atur koneksi database, URL aplikasi, zona waktu, dan kebutuhan layanan di `.env`. Contoh konfigurasi memakai SQLite dan `Asia/Jakarta`. Alternatifnya, jalankan `composer run setup` untuk memasang dependensi, menyiapkan konfigurasi SQLite, menjalankan migrasi, dan membangun aset. Perintah ini mempertahankan `.env` yang sudah ada; tinjau koneksinya sebelum menjalankan migrasi. Jalankan `composer run dev` untuk server aplikasi, queue listener, dan Vite.
+Atur koneksi database, URL aplikasi, zona waktu, dan kebutuhan layanan di `.env`. Database pengembangan dan produksi memakai PostgreSQL; jalankan `docker compose up -d postgres` sebelum migrasi (port host `5432`, sesuai `DB_PORT`). Alternatifnya, jalankan `composer run setup` untuk memasang dependensi, menyiapkan konfigurasi, menjalankan migrasi, dan membangun aset. Perintah ini mempertahankan `.env` yang sudah ada; tinjau koneksinya sebelum menjalankan migrasi. Jalankan `composer run dev` untuk server aplikasi, queue listener, dan Vite.
 
 Setelah memperbarui dependensi frontend, jalankan ulang proses `composer run dev` yang sudah aktif agar memuat paket baru.
 
@@ -90,18 +91,18 @@ Setelah memperbarui dependensi frontend, jalankan ulang proses `composer run dev
 
 ## Deploy produksi (Docker + Caddy)
 
-Produksi berjalan sebagai tiga container: `app` (PHP-FPM 8.4 Alpine dengan GD/ZIP/Intl), `scheduler` (`schedule:work`), dan `caddy` (TLS otomatis Let's Encrypt, gzip/zstd). `app` dan `scheduler` memakai source yang sama lewat bind mount; data klinis tetap di `database/database.sqlite`.
+Produksi berjalan sebagai empat container: `postgres` (PostgreSQL 16), `app` (PHP-FPM 8.4 Alpine dengan GD `--with-webp`/ZIP/Intl), `scheduler` (`schedule:work`), dan `caddy` (TLS otomatis Let's Encrypt, gzip/zstd). `app` dan `scheduler` memakai source yang sama lewat bind mount; data klinis disimpan di volume `pgdata` dan port database hanya dipublikasikan ke loopback `127.0.0.1:5432`.
 
 `public/build` di-ignore Git, jadi aset harus dibangun di host sebelum container dijalankan — tanpa langkah ini halaman terkirim tanpa CSS/JS:
 
 ```bash
-cp .env.example .env          # lalu isi APP_KEY, APP_URL=https://<domain>, DB_CONNECTION=sqlite, APP_ENV=production, APP_DEBUG=false
+cp .env.example .env          # lalu isi APP_KEY, APP_URL=https://<domain>, APP_ENV=production, APP_DEBUG=false, DB_PASSWORD
 npm ci --ignore-scripts && npm run build
 docker compose build
 docker compose up -d
 ```
 
-`docker/entrypoint.sh` menjalankan `optimize:clear`, `migrate --force`, `storage:link`, lalu `optimize` sebelum PHP-FPM menerima trafik. Domain diatur di `Caddyfile`; ganti kedua kemunculan `rmeklinikpratama.web.id` bila memakai domain lain. Caddy menyimpan sertifikat di volume `caddy_data`, jadi jangan jalankan `docker compose down -v`.
+`docker/entrypoint.sh` menjalankan `optimize:clear`, `clinic:verify-database`, `migrate --force`, `storage:link`, lalu `optimize` sebelum PHP-FPM menerima trafik. Preflight menolak start bila skema sudah ada tanpa buku migrasi (gejala cutover setengah jadi), sehingga container tidak sekadar crash-loop. Domain diatur di `Caddyfile`; ganti kedua kemunculan `rmeklinikpratama.web.id` bila memakai domain lain. Caddy menyimpan sertifikat di volume `caddy_data`, jadi jangan jalankan `docker compose down -v`.
 
 `bootstrap/app.php` menaruh Caddy di daftar `trustProxies` (`172.16.0.0/12`) agar `X-Forwarded-Proto` dibaca dan `$request->isSecure()` bernilai benar untuk tanda tangan tindakan, cookie `secure`, dan HSTS. `public/hot` harus tidak ada saat produksi, jika tidak Vite mengarahkan aset ke server dev.
 
@@ -126,6 +127,9 @@ Kelompok tabel utama mencakup identitas/kepesertaan, kunjungan/pengkajian/pemeri
 - Snapshot dokumen dan nomor surat dipertahankan sesuai waktu penerbitan. Jangan menghitung ulang dokumen historis dari data pasien yang sudah berubah.
 - Pembatasan poli/peran dan pemisahan operator dengan penandatangan klinis harus dijaga pada endpoint maupun UI.
 - Empat indeks lookup ditambahkan untuk `diagnosa.pemeriksaan_id`, `tindakan_kunjungan.kunjungan_id`, `resep_obat.resep_id`, dan `farmasi_item.farmasi_id`. Migration melewati indeks yang sudah ada dan rollback hanya menghapus indeks bernama milik migration tersebut.
+- Salinan data dari snapshot SQLite lama dilakukan sekali oleh `docker/migrate-sqlite-to-pgsql.php` (menolak tabel tujuan yang sudah terisi, memverifikasi jumlah dan kehadiran nilai per kolom sebelum commit, lalu mereset sequence `id`). Perintah ini bukan bagian alur harian.
+- `clinic:verify-database` dijalankan entrypoint sebelum migrasi dan menolak start bila skema ada tanpa buku migrasi; jangan menyelesaikan kondisi itu dengan `migrate:fresh` pada data klinis.
+- Satu poli aktif per jenis (`umum`/`gigi`) ditegakkan oleh indeks unik `poliklinik_active_name_unique`. Pada data hasil migrasi ditemukan dua poli aktif bernama sama; referensi dari poli manual lama (`POLI-UMM`/`POLI-GGI`) dipindahkan ke poli kanonis hasil seeder (`PU`/`PG`) oleh `docker/reconcile-duplicate-poliklinik.php` karena poli kanonis memiliki akun petugas aktif dan depo stok (depo poli lama tanpa stok). Baris lama disimpan nonaktif, bukan dihapus.
 
 Audit relasi database tanpa menulis atau menghapus data:
 
@@ -153,7 +157,9 @@ composer audit
 npm audit
 ```
 
-Test backend menggunakan SQLite in-memory dan compiled view di `storage/framework/testing/views`, terpisah dari server lokal. Test frontend memakai Node.js test runner, Vite, dan React server rendering; test tersebut tidak menjalankan interaksi browser. TypeScript menolak deklarasi lokal dan parameter yang tidak digunakan.
+Test backend memakai SQLite in-memory (bukan PostgreSQL produksi) dan compiled view di `storage/framework/testing/views`, terpisah dari server lokal. Jalankan test tanpa config ter-cache: `artisan optimize` mengabaikan variabel `testing` dari `phpunit.xml`, sehingga `tests/TestCase.php` menolak eksekusi agar database klinis tidak tersentuh. Test frontend memakai Node.js test runner, Vite, dan React server rendering; test tersebut tidak menjalankan interaksi browser. TypeScript menolak deklarasi lokal dan parameter yang tidak digunakan.
+
+`PostgresLiveCrudAndUploadTest` menjalankan skenario CRUD penuh pada PostgreSQL sungguhan bila `DB_TEST_DATABASE` (default `klinik_pratama_test`, wajib berakhiran `_test`) dapat diakses; test itu menjatuhkan schema `public` pada database uji tersebut saja.
 
 Saat melakukan perubahan, mulai dari test paling sempit yang mencakup perilaku terkait, lalu jalankan pemeriksaan menyeluruh sesuai cakupan. Pertahankan test yang dapat menangkap cacat berbeda; jangan menghapus regresi hanya karena modul sedang tidak aktif.
 

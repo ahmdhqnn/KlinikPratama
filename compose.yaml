@@ -9,16 +9,63 @@ x-app: &app
   # tidak mewarisi DB produksi lewat $_SERVER.
   volumes:
     - ./:/var/www/html
+    - /etc/klinik-pratama:/etc/klinik-pratama:ro
+    - /var/backups/klinik-pratama:/var/backups/klinik-pratama:ro
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-klinik_pratama}
+      POSTGRES_USER: ${DB_USERNAME:-klinik_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD harus diisi di .env}
+      # Nama cluster dipisah dari image agar volume pgdata bisa dipakai ulang.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # Hanya loopback: akses dari host lewat SSH tunnel, bukan internet.
+    ports:
+      - "127.0.0.1:5432:5432"
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=100
+      - -c
+      - wal_compression=on
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - random_page_cost=1.1
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   app:
     <<: *app
+    depends_on:
+      postgres:
+        condition: service_healthy
     command: sh /var/www/html/docker/entrypoint.sh
 
   scheduler:
     <<: *app
     depends_on:
-      - app
+      app:
+        condition: service_started
+      postgres:
+        condition: service_healthy
     command: sh -c "sleep 10 && exec php artisan schedule:work"
 
   caddy:
@@ -37,5 +84,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  pgdata:
   caddy_data:
   caddy_config:
