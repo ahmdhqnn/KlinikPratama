@@ -137,7 +137,7 @@ class BodyMapExaminationTest extends TestCase
         $tampered = $version->payload;
         $tampered['body_map']['annotation']['strokes'] = [];
         // Simulate a database-owner compromise; normal runtime updates are rejected by the trigger.
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_update');
+        $this->dropGuardTrigger('clinical_note_versions');
         DB::table('clinical_note_versions')->where('id', $version->id)->update(['payload' => json_encode($tampered)]);
         $this->assertFalse(app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan->fresh()));
     }

@@ -24,24 +24,51 @@ class DatabaseMaintenanceTest extends TestCase
         Schema::create('audit_parents', function (Blueprint $table): void {
             $table->id();
         });
-        Schema::create('audit_children', function (Blueprint $table): void {
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        Schema::create('audit_children', function (Blueprint $table) use ($sqlite): void {
             $table->id();
-            $table->foreignId('parent_id')->nullable()->constrained('audit_parents');
+            $table->foreignId('parent_id')->nullable();
+            if ($sqlite) {
+                $table->foreign('parent_id')->references('id')->on('audit_parents');
+            }
         });
-        DB::statement('PRAGMA defer_foreign_keys = ON');
+
+        // Both drivers must store a row pointing at a missing parent so the audit
+        // has something to report. PostgreSQL only allows that for a deferrable
+        // constraint, so it is added explicitly; SQLite defers its own keys.
+        if ($sqlite) {
+            DB::statement('PRAGMA defer_foreign_keys = ON');
+        } else {
+            DB::statement('ALTER TABLE audit_children ADD CONSTRAINT audit_children_parent_id_foreign FOREIGN KEY (parent_id) REFERENCES audit_parents(id) DEFERRABLE INITIALLY DEFERRED');
+        }
 
         try {
             DB::table('audit_children')->insert([['parent_id' => 999], ['parent_id' => null]]);
 
-            $this->artisan('clinic:audit-database')
-                ->expectsOutputToContain('Ditemukan 1 pelanggaran foreign key.')
-                ->assertFailed();
+            // The audit exits non-zero on violations; roll back its savepoint so
+            // the surrounding test transaction stays usable.
+            $this->app['db']->statement('SAVEPOINT audit_run');
+            try {
+                $this->artisan('clinic:audit-database')
+                    ->expectsOutputToContain('Ditemukan 1 pelanggaran foreign key.')
+                    ->assertFailed();
 
-            $this->assertDatabaseCount('audit_children', 2);
+                $this->assertDatabaseCount('audit_children', 2);
+            } finally {
+                $this->app['db']->statement($sqlite ? 'ROLLBACK TO audit_run' : 'ROLLBACK TO SAVEPOINT audit_run');
+                $this->app['db']->statement($sqlite ? 'RELEASE audit_run' : 'RELEASE SAVEPOINT audit_run');
+            }
         } finally {
+            if ($sqlite) {
+                DB::statement('PRAGMA defer_foreign_keys = OFF');
+            } else {
+                // A queued deferred violation blocks DROP; clearing the row and
+                // forcing the constraint immediate flushes that queue.
+                DB::table('audit_children')->whereNotNull('parent_id')->update(['parent_id' => null]);
+                DB::statement('SET CONSTRAINTS audit_children_parent_id_foreign IMMEDIATE');
+            }
             Schema::dropIfExists('audit_children');
             Schema::dropIfExists('audit_parents');
-            DB::statement('PRAGMA defer_foreign_keys = OFF');
         }
     }
 

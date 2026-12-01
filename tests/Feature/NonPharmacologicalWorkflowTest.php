@@ -240,7 +240,7 @@ class NonPharmacologicalWorkflowTest extends TestCase
         $payload = $version->payload;
         $payload['edukasi'] = 'Perubahan tidak sah';
         // Simulate a database-owner compromise; normal runtime updates are rejected by the trigger.
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_update');
+        $this->dropGuardTrigger('clinical_note_versions');
         DB::table('clinical_note_versions')->where('id', $version->id)->update(['payload' => json_encode($payload)]);
         $this->get(route('pelayanan.tindakan.show', $visit))->assertUnprocessable();
         $this->post(route('pelayanan.tindakan.start', $visit))->assertUnprocessable();

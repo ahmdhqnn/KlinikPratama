@@ -15,7 +15,6 @@ use App\Models\Poliklinik;
 use App\Models\Screening;
 use App\Models\Tindakan;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -39,12 +38,10 @@ class OdontogramFlowTest extends TestCase
         $this->delete(route('pelayanan.pemeriksaan.odontogram.destroy', $visit), ['tooth_fdi' => '46', 'surface' => 'O', 'reason' => 'Koreksi setelah peninjauan ulang'])->assertSessionHasNoErrors();
         $this->assertSame(0, $visit->odontogramFindings()->count());
         $this->assertSame(2, OdontogramFinding::withoutGlobalScope('active_clinical_entries')->count());
-        try {
-            DB::table('odontogram_findings')->where('id', $original->id)->update(['notes' => 'Mengganti bukti lama']);
-            $this->fail('Bukti pembatalan harus immutable.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString('Entri klinis yang dibatalkan dilindungi', $exception->getMessage());
-        }
+        $this->assertDatabaseRejects(
+            fn () => DB::table('odontogram_findings')->where('id', $original->id)->update(['notes' => 'Mengganti bukti lama']),
+            'Entri klinis yang dibatalkan dilindungi',
+        );
     }
 
     public function test_dental_findings_and_tooth_location_are_versioned_after_finalization(): void

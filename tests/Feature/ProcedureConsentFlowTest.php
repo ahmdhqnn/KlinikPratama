@@ -15,7 +15,6 @@ use App\Models\Screening;
 use App\Models\TindakanKunjungan;
 use App\Models\User;
 use App\ProcedureConsentService;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -282,13 +281,10 @@ class ProcedureConsentFlowTest extends TestCase
         $this->assertCount(1, Storage::disk('local')->allFiles('consents/procedures'));
         $this->post(route('procedure-consent.store', [$visit, $procedure]), [...$payload, 'reason' => 'Keputusan lain menggunakan UUID yang sama.'])->assertStatus(409);
         foreach (['update', 'delete'] as $operation) {
-            try {
+            $this->assertDatabaseRejects(function () use ($operation, $consent): void {
                 $query = DB::table('informed_consent')->where('id', $consent->id);
                 $operation === 'update' ? $query->update(['decision' => 'refused']) : $query->delete();
-                $this->fail('Bukti informed consent tidak boleh dimutasi.');
-            } catch (QueryException $exception) {
-                $this->assertStringContainsString('Catatan klinis dilindungi', $exception->getMessage());
-            }
+            }, 'Catatan klinis dilindungi');
         }
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'procedure_consent.recorded', 'actor_id' => $doctor->id]);
     }

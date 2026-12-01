@@ -123,7 +123,7 @@ class ClinicalNoteVersionFlowTest extends TestCase
         );
 
         // Simulasi penyerang dengan hak DDL; akun runtime tidak boleh mempunyai hak ini di produksi.
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_update');
+        $this->dropGuardTrigger('clinical_note_versions');
         DB::table('clinical_note_versions')->where('id', $addendum->id)->update(['reason' => 'Alasan disunting tanpa addendum']);
         $this->assertFalse((new ClinicalNoteRecorder)->verify($examination));
         $this->post(route('pelayanan.pemeriksaan.addendum', $visit), [
@@ -140,7 +140,7 @@ class ClinicalNoteVersionFlowTest extends TestCase
 
         DB::table('clinical_note_versions')->where('id', $addendum->id)->update(['reason' => 'Pasien mengoreksi lama demam']);
         $this->assertTrue((new ClinicalNoteRecorder)->verify($examination));
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_delete');
+        $this->dropGuardTrigger('clinical_note_versions', 'delete');
         DB::table('clinical_note_versions')->where('id', $addendum->id)->delete();
         $this->assertFalse((new ClinicalNoteRecorder)->verify($examination));
     }

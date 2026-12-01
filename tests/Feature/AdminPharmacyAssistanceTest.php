@@ -95,7 +95,7 @@ class AdminPharmacyAssistanceTest extends TestCase
         $visit->tindakanKunjungan()->update(['execution_status' => 'completed']);
         $version = ClinicalNoteVersion::sole();
         // Simulasi penyerang dengan hak DDL; akun runtime tidak boleh mempunyai hak ini di produksi.
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_update');
+        $this->dropGuardTrigger('clinical_note_versions');
         DB::table('clinical_note_versions')->where('id', $version->id)->update(['payload' => json_encode([...$version->payload, 'anamnesis' => 'Isi versi diubah tanpa hash baru'])]);
         $this->post(route('pelayanan.farmasi.store', $visit), $payload)->assertUnprocessable();
         $this->assertDatabaseCount('farmasi', 0);

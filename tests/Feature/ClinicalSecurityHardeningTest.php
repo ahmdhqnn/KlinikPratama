@@ -6,7 +6,6 @@ use App\Models\Kunjungan;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -123,18 +122,15 @@ class ClinicalSecurityHardeningTest extends TestCase
     {
         $visit = $this->visit();
         $id = DB::table('clinical_audit_events')->insertGetId(['actor_id' => null, 'action' => 'security.test', 'occurred_at' => now()]);
+        // PostgreSQL aborts the enclosing transaction on the first rejected
+        // statement, so each mutation runs in a savepoint to observe its own error.
         foreach ([
             fn () => DB::table('clinical_audit_events')->where('id', $id)->update(['action' => 'rewritten']),
             fn () => DB::table('clinical_audit_events')->where('id', $id)->delete(),
             fn () => DB::table('kunjungan')->where('id', $visit->id)->delete(),
             fn () => DB::table('pasien')->where('id', $visit->pasien_id)->delete(),
         ] as $mutation) {
-            try {
-                $mutation();
-                $this->fail('Mutasi bukti klinis seharusnya ditolak database.');
-            } catch (QueryException $exception) {
-                $this->assertStringContainsString('Catatan klinis dilindungi', $exception->getMessage());
-            }
+            $this->assertDatabaseRejects($mutation, 'Catatan klinis dilindungi');
         }
         $this->assertModelExists($visit);
         $this->assertDatabaseHas('clinical_audit_events', ['id' => $id, 'action' => 'security.test']);

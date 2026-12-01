@@ -12,6 +12,7 @@ use App\PharmacyClinicalReviewService;
 use App\PharmacyStaffAccess;
 use App\ProcedureCodingReview;
 use App\ProcedureConsentService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -19,6 +20,67 @@ use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function refreshApplication(): void
+    {
+        parent::refreshApplication();
+
+        // A cached config (`artisan optimize`) makes phpunit's forced env vars
+        // inert, so the suite would run against the clinical database and
+        // RefreshDatabase would truncate it. Refuse to run instead.
+        $connection = (string) config('database.default');
+        $database = (string) config("database.connections.{$connection}.database");
+        if ($database !== ':memory:' && ! str_ends_with($database, '_test')) {
+            throw new RuntimeException("Test database must be ':memory:' or end with '_test'; refusing to run against '{$connection}:{$database}'.");
+        }
+    }
+
+    /**
+     * Simulate a database-owner compromise by removing a guard trigger. The
+     * syntax is driver specific, and tests only ever run this to prove the
+     * application detects tampering; runtime accounts never hold DDL rights.
+     */
+    protected function dropGuardTrigger(string $table, string $operation = 'update'): void
+    {
+        $name = 'protect_'.$table.'_'.$operation;
+
+        match ($this->app['db']->connection()->getDriverName()) {
+            'pgsql' => $this->app['db']->unprepared("DROP TRIGGER {$name} ON {$table}"),
+            default => $this->app['db']->unprepared("DROP TRIGGER {$name}"),
+        };
+    }
+
+    /**
+     * Assert the database refuses a mutation, tolerating PostgreSQL's rule that
+     * an error aborts the enclosing transaction. Each attempt runs under its own
+     * savepoint, which is rolled back on failure so the surrounding test
+     * transaction stays usable.
+     */
+    protected function assertDatabaseRejects(callable $mutation, string $message): void
+    {
+        $connection = $this->app['db']->connection();
+        $level = $connection->transactionLevel();
+        $driver = $connection->getDriverName();
+        $savepoint = 'rejects_'.($level + 1);
+
+        // `transaction()` would RELEASE the savepoint on success, which
+        // PostgreSQL refuses once the transaction is aborted.
+        $connection->statement($driver === 'sqlite' ? "SAVEPOINT {$savepoint}" : "SAVEPOINT {$savepoint}");
+
+        try {
+            $mutation();
+        } catch (QueryException $exception) {
+            $connection->statement($driver === 'sqlite' ? "ROLLBACK TO {$savepoint}" : "ROLLBACK TO SAVEPOINT {$savepoint}");
+            $connection->statement($driver === 'sqlite' ? "RELEASE {$savepoint}" : "RELEASE SAVEPOINT {$savepoint}");
+            $this->assertStringContainsString($message, $exception->getMessage());
+
+            return;
+        }
+
+        $connection->statement($driver === 'sqlite' ? "ROLLBACK TO {$savepoint}" : "ROLLBACK TO SAVEPOINT {$savepoint}");
+        $connection->statement($driver === 'sqlite' ? "RELEASE {$savepoint}" : "RELEASE SAVEPOINT {$savepoint}");
+        $this->fail('Mutasi bukti klinis seharusnya ditolak database.');
+    }
+
     protected function activeAdmin(): User
     {
         return User::query()->where('role', 'admin')->where('is_active', true)->first()

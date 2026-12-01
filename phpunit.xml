@@ -5,8 +5,18 @@
          colors="true"
 >
     <testsuites>
+        <!-- Default suite: no external services, runs anywhere. -->
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
+        </testsuite>
+        <!--
+            Opt-in integration test against a real PostgreSQL database. It drops
+            and rebuilds the public schema outside a transaction, so it must
+            never share a run with the transactional Feature suite.
+            composer run test:postgres
+        -->
+        <testsuite name="Postgres">
+            <directory>tests/Postgres</directory>
         </testsuite>
     </testsuites>
     <source>

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Postgres;
 
 use App\GeneralConsentService;
 use App\Models\ClinicalTerminology;
@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use PDO;
+use PDOException;
 use Tests\TestCase;
 
 class PostgresLiveCrudAndUploadTest extends TestCase
@@ -31,23 +33,31 @@ class PostgresLiveCrudAndUploadTest extends TestCase
     {
         parent::setUp();
 
-        $pgReady = false;
-        $socket = @stream_socket_client('tcp://127.0.0.1:5433', $errno, $errstr, 1.5);
-        if (is_resource($socket)) {
-            stream_set_timeout($socket, 2);
-            @fwrite($socket, pack('NN', 8, 80877103));
-            $reply = @fread($socket, 1);
-            fclose($socket);
-            $pgReady = in_array($reply, ['N', 'S'], true);
+        $database = (string) env('DB_TEST_DATABASE', 'klinik_pratama_test');
+        $host = (string) env('DB_HOST', '127.0.0.1');
+        $port = (string) env('DB_PORT', '5432');
+        $username = (string) env('DB_USERNAME', 'klinik_app');
+        $password = (string) env('DB_PASSWORD', '');
+
+        // The suite drops the public schema, so only run it against a database
+        // whose name marks it disposable (`*_test`), never the clinical one.
+        $pgReady = str_ends_with($database, '_test');
+        if ($pgReady) {
+            try {
+                new PDO(sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=disable', $host, $port, $database),
+                    $username, $password, [PDO::ATTR_TIMEOUT => 2]);
+            } catch (PDOException) {
+                $pgReady = false;
+            }
         }
 
         if ($pgReady) {
             Config::set('database.default', 'pgsql');
-            Config::set('database.connections.pgsql.host', '127.0.0.1');
-            Config::set('database.connections.pgsql.port', '5433');
-            Config::set('database.connections.pgsql.database', 'klinik_pratama_test');
-            Config::set('database.connections.pgsql.username', 'klinik_app');
-            Config::set('database.connections.pgsql.password', 'secretrmeapp');
+            Config::set('database.connections.pgsql.host', $host);
+            Config::set('database.connections.pgsql.port', $port);
+            Config::set('database.connections.pgsql.database', $database);
+            Config::set('database.connections.pgsql.username', $username);
+            Config::set('database.connections.pgsql.password', $password);
             Config::set('database.connections.pgsql.sslmode', 'disable');
             DB::purge('pgsql');
             DB::setDefaultConnection('pgsql');
