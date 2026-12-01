@@ -904,17 +904,20 @@ test('pharmacy detail shows saved processing status instead of treating it as wa
         appName: 'Klinik Uji', today: '2026-10-20',
         visit: {
             id: 1, number: 'K-001', status: 'farmasi', prescriptionNumber: 'R-001', doctor: 'Dokter Uji',
-            patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: null, screeningAllergies: null, examinationAllergies: null },
+            patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-001', allergies: null, screeningAllergies: null, examinationAllergies: null },
             pharmacy: { status: 'diproses', notes: null, items: [] }, prescriptionItems: [], allocations: [],
         },
     });
     assert.match(html, />Penyiapan obat berlangsung</);
+    assert.match(html, /id="pharmacy-recipient"[^>]*value="Pasien Uji"/);
+    assert.match(html, /id="pharmacy-recipient-relationship"[^>]*value="Pasien sendiri"/);
+    assert.match(html, /Simpan rencana &amp; telaah resep/);
     assert.doesNotMatch(html, />Menunggu penyiapan obat<|>Penyerahan obat selesai</);
 });
 
 test('pharmacy item actions enable external prescription only when usable stock is zero', async () => {
     const item = { id: 1, medicineId: 4, name: 'Obat Uji', type: 'jadi', requestedQuantity: 2, dispensedQuantity: 0, unit: 'tablet', instructions: '1 x 1', external: false, externalByPharmacy: false, externalActionUrl: '/pelayanan/farmasi/1/resep-luar/1', externalPrintUrl: '/farmasi/resep-luar/1/cetak', reserved: false, stock: 0, stockUnit: 'tablet' };
-    const visit = { id: 1, number: 'KNJ-1', status: 'farmasi', examinationSigned: true, prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji', patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null }, pharmacy: null, prescriptionItems: [item], allocations: [] };
+    const visit = { id: 1, number: 'KNJ-1', status: 'farmasi', examinationSigned: true, prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji', patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null }, pharmacy: null, prescriptionItems: [item], allocations: [] };
     const empty = await renderPage('pelayanan/farmasi/show', { visit, today: '2026-10-31', appName: 'Klinik Uji' });
     assert.match(empty, /<th[^>]*>Aksi<\/th>/);
     assert.match(empty.match(/<button[^>]*aria-label="Catat resep luar"[^>]*>/)?.[0] ?? '', /aria-label="Catat resep luar"/);
@@ -928,7 +931,7 @@ test('completed dispensing displays the historical quantity independently of cur
         appName: 'Klinik Uji', today: '2026-10-31',
         visit: {
             id: 1, number: 'KNJ-1', status: 'selesai', prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji',
-            patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null },
+            patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null },
             pharmacy: { status: 'selesai', notes: 'Sisa resep dikonfirmasi', items: [] },
             prescriptionItems: [{ id: 1, medicineId: 4, name: 'Obat Uji', type: 'jadi', requestedQuantity: 3, dispensedQuantity: 2, unit: 'tablet', instructions: 'Aturan pakai tercatat', external: false, stock: 0, stockUnit: 'tablet' }],
             allocations: [],

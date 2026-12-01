@@ -361,6 +361,10 @@ class FarmasiController extends Controller
                 'patient' => [
                     'id' => $kunjungan->pasien->id,
                     'name' => $kunjungan->pasien->nama,
+                    'defaultRecipient' => [
+                        'name' => filled($kunjungan->pasien->nama_wali) ? $kunjungan->pasien->nama_wali : $kunjungan->pasien->nama,
+                        'relationship' => filled($kunjungan->pasien->nama_wali) ? 'Wali pasien' : 'Pasien sendiri',
+                    ],
                     'medicalRecordNumber' => $kunjungan->pasien->no_rm,
                     'birthDate' => $kunjungan->pasien->tanggal_lahir?->format('d/m/Y'),
                     'gender' => $kunjungan->pasien->jenis_kelamin,

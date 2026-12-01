@@ -165,6 +165,32 @@ class ProcedureConsentFlowTest extends TestCase
         $this->assertDatabaseCount('informed_consent', 0);
     }
 
+    public function test_qr_shows_representative_relationship_and_authority_before_signature(): void
+    {
+        [$doctor, , $visit, $procedure] = $this->context();
+        $data = [
+            ...$this->decision($procedure),
+            'start_signature' => true,
+            'identity_verified' => true,
+            'signer_relationship' => 'guardian',
+            'signer_name' => 'Wakil Pasien Sintetis',
+            'representative_verification' => 'Kewenangan wali telah diperiksa oleh dokter.',
+        ];
+        unset($data['evidence'], $data['witness_name']);
+
+        $this->actingAs($doctor)->post(route('procedure-consent.store', [$visit, $procedure]), $data)->assertSessionHasNoErrors();
+        $session = ProcedureSignatureSession::sole();
+        $token = $session->credentials['token'];
+        $patientUrl = route('procedure-signature.patient', $token);
+
+        $this->get($patientUrl)->assertOk()->assertDontSee('Wakil Pasien Sintetis');
+        $this->post(route('procedure-signature.pair', $token), ['pair_code' => $session->credentials['code']])->assertRedirect($patientUrl);
+        $this->get($patientUrl)->assertOk()
+            ->assertSee('Hubungan dengan pasien: Wali / pengampu')
+            ->assertSee('Dasar kewenangan wakil: Kewenangan wali telah diperiksa oleh dokter.')
+            ->assertSee('Wakil Pasien Sintetis');
+    }
+
     public function test_only_published_sop_can_enable_oral_consent_and_accepted_text_is_preserved(): void
     {
         [$doctor, , $visit, $procedure] = $this->context();

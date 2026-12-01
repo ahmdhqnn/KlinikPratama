@@ -240,6 +240,7 @@ export default function ProcedureConsent({
         )) &&
         (!patientDecision ||
             ((startQr && form.data.signer_relationship === "patient" || form.data.signer_name.trim().length >= 2)
+                && (form.data.signer_relationship === "patient" || form.data.representative_verification.trim().length >= 10)
                 && (startQr || oralDecision || form.data.evidence))),
     );
 

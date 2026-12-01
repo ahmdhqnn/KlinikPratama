@@ -36,6 +36,10 @@
             <p class="text-base font-semibold text-neutral-950">{{ $snapshot['plan']['name'] }} {{ $snapshot['plan']['tooth'] ? '· Gigi '.$snapshot['plan']['tooth'] : '' }}</p>
             <p class="mt-1 text-sm text-neutral-600">Jumlah {{ $snapshot['plan']['quantity'] }}{{ $snapshot['plan']['code'] ? ' · Kode '.$snapshot['plan']['code'] : '' }}</p>
             <p class="mt-1 text-sm text-neutral-600">Pasien {{ $snapshot['patient'] }} · Penanda tangan {{ $snapshot['signer_name'] }}</p>
+            <p class="mt-1 text-sm text-neutral-600">Hubungan dengan pasien: {{ \App\ProcedureConsentService::RELATIONSHIP_LABELS[$snapshot['signer_relationship']] ?? $snapshot['signer_relationship'] }}</p>
+            @if (! empty($snapshot['representative_verification']))
+                <p class="mt-1 break-words whitespace-pre-wrap text-sm text-neutral-600">Dasar kewenangan wakil: {{ $snapshot['representative_verification'] }}</p>
+            @endif
         </div>
         <dl class="grid gap-4 sm:grid-cols-2">
             @foreach (['indication' => 'Diagnosis dan indikasi', 'method' => 'Cara dan tahapan', 'benefits' => 'Tujuan dan manfaat', 'risks' => 'Risiko dan komplikasi', 'alternatives' => 'Alternatif dan risikonya', 'without_procedure' => 'Konsekuensi bila tidak dilakukan', 'prognosis' => 'Prognosis'] as $key => $label)

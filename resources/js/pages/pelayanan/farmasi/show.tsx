@@ -55,7 +55,7 @@ interface Visit {
     status: string;
     examinationSigned: boolean;
     prescriptionNumber: string | null;
-    patient: { maternal?: { hasRisk?: boolean; summaryText?: string | null } | null; weight?: number | null; weightRecordedAt?: string | null; weightSource?: string | null; id: number; name: string; medicalRecordNumber: string; birthDate?: string | null; gender?: string | null; age?: number | null; allergies: string | null; screeningAllergies: string | null; examinationAllergies: string | null };
+    patient: { defaultRecipient: { name: string; relationship: string }; maternal?: { hasRisk?: boolean; summaryText?: string | null } | null; weight?: number | null; weightRecordedAt?: string | null; weightSource?: string | null; id: number; name: string; medicalRecordNumber: string; birthDate?: string | null; gender?: string | null; age?: number | null; allergies: string | null; screeningAllergies: string | null; examinationAllergies: string | null };
     doctor: string | null;
     doctorSip?: string | null;
     pharmacy: { status: string; notes: string | null; items: { prescriptionItemId: number | null; medicineId: number | null; dispensedQuantity: number; instructions: string | null; notes: string | null }[] } | null;
@@ -121,7 +121,9 @@ export default function PharmacyDispensing({
     } | null>(null);
     const [allocationsExpanded, setAllocationsExpanded] = useState(false);
     const form = useForm<FormData>({
-        recipient_name: '', recipient_relationship: '', recipient_verified: false, counseling_completed: false, counseling_notes: '',
+        recipient_name: visit.patient.defaultRecipient.name,
+        recipient_relationship: visit.patient.defaultRecipient.relationship,
+        recipient_verified: false, counseling_completed: false, counseling_notes: '',
         assistance_reason: '',
         items: visit.prescriptionItems.map((item) => ({
             resep_obat_id: item.id,
@@ -140,6 +142,17 @@ export default function PharmacyDispensing({
         event.preventDefault();
         if (alreadyComplete) return;
         form.post(`/pelayanan/farmasi/${visit.id}`, { preserveScroll: true, onSuccess: () => form.setDefaults() });
+    }
+
+    function savePlanAndReview() {
+        if (alreadyComplete || form.processing) return;
+        form.post(`/pelayanan/farmasi/${visit.id}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.setDefaults();
+                router.visit(`/pelayanan/farmasi/${visit.id}/review`);
+            },
+        });
     }
 
     function finishDispensing(event: MouseEvent<HTMLButtonElement>) {
@@ -291,7 +304,7 @@ export default function PharmacyDispensing({
                     {!alreadyComplete && <CardContent className="space-y-4 border-t border-neutral-100 pt-5 sm:pt-6">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <p className="text-sm text-neutral-500">Simpan rencana penyerahan sebelum telaah resep. Perubahan resep atau rencana penyerahan memerlukan telaah ulang.</p>
-                            <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/farmasi/${visit.id}/review`}>Telaah resep klinis oleh apoteker</Link></Button>
+                            <Button disabled={form.processing} onClick={savePlanAndReview} size="sm" type="button" variant="secondary">Simpan rencana &amp; telaah resep</Button>
                         </div>
                         {form.errors.pharmacy_review && <p role="alert" className="text-sm text-red-600">{form.errors.pharmacy_review}</p>}
                         <div className="grid gap-4 sm:grid-cols-2"><Field label="Nama penerima obat / resep luar" htmlFor="pharmacy-recipient" error={form.errors.recipient_name}><Input id="pharmacy-recipient" value={form.data.recipient_name} onChange={(event) => form.setData('recipient_name', event.target.value)} maxLength={200} /></Field><Field label="Hubungan dengan pasien" htmlFor="pharmacy-recipient-relationship" error={form.errors.recipient_relationship}><Input id="pharmacy-recipient-relationship" value={form.data.recipient_relationship} onChange={(event) => form.setData('recipient_relationship', event.target.value)} maxLength={200} /></Field></div>

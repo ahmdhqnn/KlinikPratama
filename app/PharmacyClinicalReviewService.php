@@ -53,7 +53,7 @@ class PharmacyClinicalReviewService
         $credential = $reviewer ? app(PharmacyStaffAccess::class)->current($reviewer) : null;
         if (! $review || $review->decision !== 'approved' || ! hash_equals($review->source_hash, $this->hash($visit))
             || $credential?->qualification !== 'apoteker' || $credential->id !== $review->credential_id) {
-            throw ValidationException::withMessages(['pharmacy_review' => 'Review apoteker belum tersedia, ditahan atau tidak sesuai data terbaru. Simpan rencana penyerahan dan lakukan review kembali.']);
+            throw ValidationException::withMessages(['pharmacy_review' => 'Penyerahan memerlukan review apoteker yang disetujui untuk resep dan rencana terbaru. Simpan perubahan, lalu lakukan telaah ulang.']);
         }
         $data = $request->validate([
             'recipient_name' => ['required', 'string', 'max:200'], 'recipient_relationship' => ['required', 'string', 'max:200'],
