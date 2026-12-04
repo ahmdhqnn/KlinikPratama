@@ -161,6 +161,8 @@ Deployment Compose terdiri dari PostgreSQL, aplikasi PHP-FPM, scheduler, dan Cad
 
 Migrasi dijalankan oleh entrypoint container. Pastikan backup dan prosedur pemulihan sudah siap sebelum deployment yang mengubah skema atau data.
 
+`.env` dibaca oleh proses PHP-FPM yang berjalan sebagai `www-data` (uid 82), bukan pemilik berkas di host. Berkas dengan mode `640` milik `root:root` tidak terbaca, sehingga `optimize` menyimpan config tanpa `APP_KEY` dan setiap request gagal dengan `MissingAppKeyException` (HTTP 500). Setelah menyunting `.env`, jalankan `chgrp 82 .env && chmod 640 .env`. Entrypoint menolak start bila `www-data` tidak dapat membaca `.env`, dan membangun cache sebagai `www-data` agar restart berikutnya tidak menemui berkas cache milik `root`.
+
 ## Struktur Folder
 
 ```text
