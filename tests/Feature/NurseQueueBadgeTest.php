@@ -56,14 +56,13 @@ class NurseQueueBadgeTest extends TestCase
 
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $this->actingAs($admin)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
-            ->where('adminQueues.assessment', 3)->where('adminQueues.treatments', 2)
+            ->where('adminQueues.assessment', 4)->where('adminQueues.treatments', 2)
             ->where('adminQueues.examinations', 0)->where('adminQueues.handovers', 0)
             ->where('nurseQueues', null));
-
         $this->actingAs($user)->get(route('perawat.dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('adminQueues', null)
-            ->where('nurseQueues.assessment', 2)->where('nurseQueues.treatments', 1)
-            ->where('stats.menunggu_ttv', 2)->where('stats.menunggu_tindakan', 1)
+            ->where('nurseQueues.assessment', 3)->where('nurseQueues.treatments', 1)
+            ->where('stats.menunggu_ttv', 3)->where('stats.menunggu_tindakan', 1)
             ->where('stats.triase_darurat', 1)
             ->where('visits.total', 4)->has('visits.data', 3)->where('visits.lastPage', 2)
             ->where('visits.data.1.actionType', 'detail')
@@ -73,28 +72,28 @@ class NurseQueueBadgeTest extends TestCase
             ->where('visits.data.0.actionUrl', route('pelayanan.tindakan.show', $treatmentVisit).'#pelaksanaan-tindakan')
             ->where('clinicName', $clinic->nama)->has('schedules', 1)->where('schedules.0.clinic', $clinic->nama)->where('schedules.0.doctor', 'Dokter Poli'));
         $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('nurseQueues.assessment', 2)->where('nurseQueues.treatments', 1)
+            ->where('nurseQueues.assessment', 3)->where('nurseQueues.treatments', 1)
             ->where('todayVisits.total', 2)->where('visits.total', 5));
         $this->get(route('pelayanan.tindakan.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('nurseQueues.assessment', 2)->where('nurseQueues.treatments', 1)
+            ->where('nurseQueues.assessment', 3)->where('nurseQueues.treatments', 1)
             ->where('todayVisits.total', 1)->where('todayVisits.data.0.number', 'OWN-TREATMENT'));
 
         $waiting->update(['status' => 'pemeriksaan']);
         $treatment->update(['execution_status' => 'completed']);
         $treatmentVisit->update(['status' => 'selesai']);
         $this->actingAs($admin)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
-            ->where('adminQueues.assessment', 2)->where('adminQueues.treatments', 1));
+            ->where('adminQueues.assessment', 3)->where('adminQueues.treatments', 1));
         $this->actingAs($user);
         $this->get(route('perawat.dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('nurseQueues.assessment', 1)->where('nurseQueues.treatments', 0)
-            ->where('stats.menunggu_ttv', 1)->where('stats.menunggu_tindakan', 0)
+            ->where('nurseQueues.assessment', 2)->where('nurseQueues.treatments', 0)
+            ->where('stats.menunggu_ttv', 2)->where('stats.menunggu_tindakan', 0)
             ->where('stats.triase_darurat', 0)
             ->where('visits.total', 4)
             ->where('visits.data.0.status', 'selesai')
             ->where('visits.data.0.actionType', 'detail')
             ->where('visits.data.0.actionUrl', route('pelayanan.kunjungan.show', $treatmentVisit)));
         $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('todayVisits.total', 1)->where('visits.total', 5));
+            ->where('nurseQueues.assessment', 2)->where('todayVisits.total', 1)->where('visits.total', 5));
         $this->get(route('pelayanan.tindakan.index'))->assertInertia(fn (Assert $page) => $page
             ->where('todayVisits.total', 0)->where('stats.todayCompleted', 1)
             ->where('visits.data.0.completedCount', 1));
@@ -121,11 +120,62 @@ class NurseQueueBadgeTest extends TestCase
         $visit('FINISHED', 'selesai', today()->toDateString());
 
         $this->actingAs($admin)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
-            ->where('adminQueues.examinations', 1)->where('adminQueues.handovers', 1));
+            ->where('adminQueues.examinations', 2)->where('adminQueues.handovers', 1));
         Pemeriksaan::create(['kunjungan_id' => $waiting->id, 'dokter_id' => $doctor->id]);
         $pharmacy->update(['status' => 'selesai']);
         $this->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
-            ->where('adminQueues.examinations', 0)->where('adminQueues.handovers', 0));
+            ->where('adminQueues.examinations', 1)->where('adminQueues.handovers', 0));
+    }
+
+    public function test_nurse_and_admin_assessment_badges_include_overdue_visits_but_exclude_future_reservations(): void
+    {
+        $this->travelTo('2026-10-26 09:00:00');
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'ASSESSMENT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        Nakes::create(['kode' => 'ASSESSMENT-NURSE', 'nama' => 'Perawat Uji', 'kategori' => 'medis', 'jabatan' => 'perawat', 'user_id' => $nurse->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'RM-ASSESSMENT', 'nama' => 'Pasien Uji']);
+
+        foreach ([
+            ['OVERDUE-1', today()->subDay()],
+            ['OVERDUE-2', today()],
+            ['FUTURE', today()->addDay()],
+        ] as [$number, $date]) {
+            Kunjungan::create([
+                'no_kunjungan' => $number, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id,
+                'tanggal' => $date, 'status' => 'menunggu',
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
+            ->where('adminQueues.assessment', 2));
+        $this->actingAs($nurse)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
+            ->where('nurseQueues.assessment', 2));
+    }
+
+    public function test_doctor_badge_includes_assigned_overdue_examinations_but_excludes_future_visits(): void
+    {
+        $this->travelTo('2026-10-26 09:00:00');
+        $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
+        $doctor = Nakes::create(['kode' => 'EXAM-DOCTOR', 'nama' => 'Dokter Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $doctorUser->id, 'is_active' => true]);
+        $otherDoctor = Nakes::create(['kode' => 'OTHER-DOCTOR', 'nama' => 'Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'EXAM-CLINIC', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'RM-EXAM-QUEUE', 'nama' => 'Pasien Uji']);
+
+        foreach ([
+            ['OVERDUE-EXAM', $doctor->id, today()->subDay()],
+            ['TODAY-EXAM', $doctor->id, today()],
+            ['FUTURE-EXAM', $doctor->id, today()->addDay()],
+            ['OTHER-DOCTOR-EXAM', $otherDoctor->id, today()->subDay()],
+        ] as [$number, $doctorId, $date]) {
+            Kunjungan::create([
+                'no_kunjungan' => $number, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id,
+                'dokter_id' => $doctorId, 'tanggal' => $date, 'status' => 'pemeriksaan',
+            ]);
+        }
+
+        $this->actingAs($doctorUser)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
+            ->where('doctorQueues.examinations', 2));
     }
 
     public function test_unassigned_nurse_can_open_profile_without_leaking_another_clinics_badges(): void
@@ -217,7 +267,7 @@ class NurseQueueBadgeTest extends TestCase
             'token_hash' => hash('sha256', 'token-notif'),
             'credentials' => ['pair_code_hash' => bcrypt('123456')],
             'expires_at' => now()->addMinutes(5),
-            'signed_at' => now(),
+            'signed_at' => now()->subDay(),
             'snapshot' => [
                 'patient' => 'Pasien Konfirmasi',
                 'medical_record_number' => 'RM-NOTIF',
@@ -238,6 +288,9 @@ class NurseQueueBadgeTest extends TestCase
                 ->has('nurseQueues.confirmations', 1)
                 ->where('nurseQueues.confirmations.0.key', 'witness:'.$session->id)
                 ->where('nurseQueues.confirmations.0.actionLabel', 'Konfirmasi saksi'));
+        $this->get(route('perawat.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->has('signatureWitnessQueue', 1)
+            ->where('nurseQueues.witnesses', 1));
 
         $session->forceFill(['cancelled_at' => now()])->save();
         $visit->pemeriksaan()->update(['signed_at' => now(), 'status' => 'selesai']);

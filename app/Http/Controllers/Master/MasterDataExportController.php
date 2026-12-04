@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\Exports\ImportTemplateWorkbook;
 use App\Exports\OperationalReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\ClinicalTerminology;
@@ -20,7 +21,7 @@ class MasterDataExportController extends Controller
 {
     public function terminologyTemplate(): BinaryFileResponse
     {
-        $workbook = new OperationalReportExport(ClinicalTerminology::query()->whereRaw('1 = 0'), ['code', 'title', 'type'], fn (): array => []);
+        $workbook = ImportTemplateWorkbook::terminology();
 
         return Excel::download($workbook, 'template-referensi-medis.xlsx');
     }

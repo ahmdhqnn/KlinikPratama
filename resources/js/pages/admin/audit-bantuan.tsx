@@ -1,5 +1,5 @@
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Activity, ClipboardCheck, Download, Printer, UsersRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { type PaginationData } from '@/components/dashboard/pagination';
@@ -61,7 +61,7 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
                 <StatCard description="Operator berbeda pada halaman ini" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Operator unik" value={new Set(events.data.map((item) => item.actor)).size} />
             </SummaryStatGrid>
 
-            <FilterPanel actions={activityLog && <div className="flex flex-wrap gap-2">{exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}{printUrl && <Button asChild size="sm" variant="secondary"><a href={printUrl}><Printer className="size-4" />Cetak / PDF</a></Button>}</div>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={applyFilters}>
+            <FilterPanel actions={activityLog && <div className="flex flex-wrap gap-2">{exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}{printUrl && <Button asChild size="sm" variant="secondary"><Link href={printUrl}><Printer className="size-4" />Cetak / PDF</Link></Button>}</div>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={applyFilters}>
                 <Field htmlFor="audit-period" label="Periode kegiatan"><DateRangePicker id="audit-period" from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></Field>
                 <Field htmlFor="audit-action" label="Jenis kegiatan"><Select id="audit-action" onChange={(event) => setAction(event.target.value)} value={action}><option value="">Semua kegiatan</option>{actions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</Select></Field>
                 <Field htmlFor="audit-search" label={activityLog ? 'Operator / No. kunjungan' : 'No. kunjungan'}><Input id="audit-search" onChange={(event) => setSearch(event.target.value)} placeholder="Cari nomor kunjungan" value={search} /></Field>

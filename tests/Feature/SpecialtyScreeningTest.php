@@ -334,7 +334,7 @@ class SpecialtyScreeningTest extends TestCase
         $this->assignNurse($nurse, $clinic);
         $patient = Pasien::create(['no_rm' => 'RM-GIGI-VIS', 'nama' => 'Pasien Visual Gigi']);
         $visit = $this->makeVisit('KNJ-GIGI-VIS', $patient, $clinic);
-        $payload = [...$this->validScreeningPayload(), 'extraoral_symmetry' => 'asymmetric', 'extraoral_swelling' => 'present', 'dental_red_flags' => ['swallowing'], 'extraoral_notes' => 'Bengkak kanan meluas, sulit menelan. Dokter dihubungi segera.', 'dental_medication_categories' => ['antiplatelet', 'antihypertensive'], 'riwayat_obat' => 'Obat rutin menurut pasien', 'riwayat_perawatan_gigi' => 'Pernah cabut gigi', 'kebiasaan_gigi' => 'Mengunyah satu sisi'];
+        $payload = [...$this->validScreeningPayload(), 'extraoral_symmetry' => 'asymmetric', 'extraoral_swelling' => 'present', 'dental_red_flags' => ['swallowing'], 'extraoral_notes' => 'Ringkasan otomatis. Asimetri wajah (+). Edema ekstraoral (+). Tanda bahaya gigi / mulut: Sulit menelan.', 'dental_medication_categories' => ['antiplatelet', 'antihypertensive'], 'riwayat_obat' => 'Obat rutin menurut pasien', 'riwayat_perawatan_gigi' => 'Pernah cabut gigi', 'kebiasaan_gigi' => 'Mengunyah satu sisi'];
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $screening = $visit->fresh()->screening;
         $this->assertSame('asymmetric', $screening->extraoral_symmetry);
@@ -352,7 +352,7 @@ class SpecialtyScreeningTest extends TestCase
             'extraoral_notes' => 'Ringkasan otomatis. Asimetri wajah (+).',
             'mukosa_mulut' => ['gusi' => 'abnormal'],
             'kelainan_mukosa' => 'Ringkasan pilihan — Gusi: Abnormal.',
-        ])->assertSessionHasErrors(['extraoral_notes', 'mukosa_mulut.catatan.gusi']);
+        ])->assertSessionHasErrors(['mukosa_mulut.catatan.gusi']);
         $revision = $screening->revisionToken();
         $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'dental_medication_categories' => ['none', 'antiplatelet']])
             ->assertSessionHasErrors('dental_medication_categories');

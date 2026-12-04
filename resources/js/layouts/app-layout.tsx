@@ -214,6 +214,7 @@ function getPageTitle(component: string): string {
     const titles: Record<string, string> = {
         'admin/audit-bantuan': 'Audit bantuan layanan',
         'admin/log-aktivitas': 'Log aktivitas',
+        'admin/log-aktivitas-print': 'Cetak log aktivitas',
         'admin/laporan': 'Pusat laporan',
         'auth/login': 'Masuk',
         'auth/assistance': 'Bantuan akses',
@@ -253,6 +254,7 @@ function getPageTitle(component: string): string {
         'pelayanan/kunjungan/form': 'Data kunjungan',
         'pelayanan/kunjungan/show': 'Detail kunjungan',
         'pelayanan/kunjungan/general-consent': 'Persetujuan umum',
+        'pelayanan/kunjungan/general-consent-verification': 'Bukti verifikasi persetujuan umum',
         'pelayanan/kunjungan/antrian': 'Monitoring kunjungan & antrean',
         'pelayanan/pemeriksaan/index': 'Pemeriksaan dokter',
         'pelayanan/pemeriksaan/show': 'Pemeriksaan klinis',
@@ -301,6 +303,14 @@ function getPageTitle(component: string): string {
 
 const breadcrumbLabels: Record<string, string> = {
     admin: 'Administrasi',
+    cetak: 'Cetak dokumen',
+    farmasi: 'Farmasi',
+    kunjungan: 'Kunjungan',
+    persuratan: 'Persuratan',
+    verifikasi: 'Verifikasi',
+    'persetujuan-umum': 'Persetujuan umum',
+    'log-aktivitas': 'Log aktivitas',
+    'audit-bantuan': 'Audit bantuan',
     screening: 'Pengkajian awal',
     pemeriksaan: 'Pemeriksaan dokter',
     'tindakan-perawat': 'Tindakan perawat',
@@ -520,7 +530,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
-        const queueProps: Record<string, string> = { admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues' };
+        const queueProps: Record<string, string> = { admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
         const queueProp = queueProps[user?.role ?? ''];
         if (!queueProp) {
             return;

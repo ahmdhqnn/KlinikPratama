@@ -100,6 +100,7 @@ class AdminActivityLogController extends Controller
         'pharmacy.direct_dispensed' => 'Obat langsung diserahkan',
         'prescription.print' => 'Resep dicetak',
         'medical_letter.issue' => 'Surat medis diterbitkan',
+        'internal_referral.issue' => 'Rujukan internal diterbitkan',
         'medical_letter.print' => 'Surat medis dicetak',
         'internal_referral.print' => 'Rujukan internal dicetak',
         'internal_referral.register' => 'Rujukan internal didaftarkan',
@@ -203,14 +204,28 @@ class AdminActivityLogController extends Controller
         ), 'log-aktivitas-'.today()->toDateString().'.xlsx');
     }
 
-    public function print(Request $request, ClinicalAuditRecorder $audit): \Illuminate\Http\Response
+    public function print(Request $request, ClinicalAuditRecorder $audit): Response
     {
         $filters = $this->exportFilters($request);
         $audit->record($request, 'audit.print');
         $events = app(AuditLogQuery::class)->query($filters)->limit(1001)->get();
         abort_if($events->count() > 1000, 422, 'Persempit periode atau filter hingga maksimal 1.000 kegiatan untuk dicetak. Ekspor Excel tersedia untuk rentang lebih luas.');
 
-        return response()->view('audit-print', ['clinic' => app(ClinicDocumentProfile::class)->data(), 'events' => $events, 'labels' => self::ACTION_LABELS, 'printedAt' => now()->format('d/m/Y H:i')]);
+        return Inertia::render('admin/log-aktivitas-print', [
+            'clinic' => app(ClinicDocumentProfile::class)->data(),
+            'printedAt' => now()->format('d/m/Y H:i'),
+            'backUrl' => route('admin.log-aktivitas', $filters),
+            'events' => $events->map(fn (object $event): array => [
+                'id' => (int) $event->id,
+                'occurredAt' => (string) $event->occurred_at,
+                'activity' => self::ACTION_LABELS[$event->action] ?? $event->action,
+                'actorName' => $event->actor_name ?? 'Akun tidak tersedia',
+                'actorRole' => $event->actor_role ?? 'Peran historis belum tercatat',
+                'outcome' => $event->outcome === 'denied' || $event->action === 'admin_assistance.attempt_rejected' ? 'Ditolak / gagal' : 'Tercatat',
+                'ipAddress' => $event->ip_address ?? '—',
+                'visitNumber' => $event->visit_number ?? '—',
+            ])->values(),
+        ]);
     }
 
     private function exportFilters(Request $request): array

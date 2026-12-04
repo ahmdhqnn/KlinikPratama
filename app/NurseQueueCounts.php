@@ -24,7 +24,7 @@ class NurseQueueCounts
     {
         return [
             'assessment' => (clone $visits)
-                ->whereDate('tanggal', today())
+                ->whereDate('tanggal', '<=', today()->toDateString())
                 ->whereIn('status', ['menunggu', 'screening'])->where('kontrol_pending', false)
                 ->whereDoesntHave('screening', fn ($query) => $query->whereNotNull('submitted_at'))
                 ->count(),

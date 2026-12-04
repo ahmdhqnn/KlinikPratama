@@ -37,8 +37,12 @@ class GeneralConsentFlowTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('consents'));
 
         $url = route('general-consent.verify', $consent->signature_token);
-        $this->get($url)->assertOk()->assertSee('Catatan terverifikasi')->assertSee('logo_kemenpar.webp')
-            ->assertSee('clinical-document-head')->assertSee('logo_wonderful.png');
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('pelayanan/kunjungan/general-consent-verification')
+            ->where('valid', true)
+            ->where('visit.number', $visit->no_kunjungan)
+            ->where('consent.signerName', $visit->pasien->nama)
+            ->has('clinic.name'));
         $this->actingAs($nurse)->get($url)->assertOk();
         $this->actingAs(User::factory()->create(['role' => 'farmasi', 'is_active' => true]))->get($url)->assertForbidden();
 

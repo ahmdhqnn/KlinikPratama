@@ -295,7 +295,7 @@ class FarmasiMandiriController extends Controller
                 'prescriptionNumber' => $kunjungan->resep?->no_resep,
                 'completedAt' => $kunjungan->farmasi->dispensed_at?->format('d/m/Y H:i'),
                 'pharmacist' => $kunjungan->farmasi->dispensingPharmacist?->name,
-                'notes' => $kunjungan->farmasi->catatan,
+                'notes' => $kunjungan->farmasi->counseling_notes ?? $kunjungan->farmasi->catatan,
                 'externalPrintUrl' => route('farmasi.resep-luar.cetak', $kunjungan).'?asal=pasien',
                 'items' => $kunjungan->resep?->resepObat->map(function (ResepObat $item) use ($kunjungan): array {
                     $dispensed = $kunjungan->farmasi->items->firstWhere('resep_obat_id', $item->id);

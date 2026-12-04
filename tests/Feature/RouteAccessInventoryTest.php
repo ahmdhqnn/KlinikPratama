@@ -37,7 +37,7 @@ class RouteAccessInventoryTest extends TestCase
 
         foreach ($routes as $route) {
             $name = $route->getName();
-            if (! $name || in_array($name, ['procedure-signature.patient', 'procedure-signature.pair', 'procedure-signature.sign'], true)
+            if (! $name || in_array($name, ['procedure-signature.patient', 'procedure-signature.pair', 'procedure-signature.sign', 'procedure-signature.complete'], true)
                 || ! collect($sensitivePrefixes)->contains(fn (string $prefix): bool => Str::startsWith($name, $prefix))) {
                 continue;
             }

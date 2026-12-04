@@ -244,51 +244,51 @@
     }
 }
 
-/* Keep hue tokens stable: dark backgrounds and readable text use separate roles. */
+/* Keep hue tokens stable: dark backgrounds and readable text use separate roles, while print paper stays light. */
 @media screen {
-    .dark :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950) {
+    .dark :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-amber-400) 28%, white);
     }
-    .dark :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) {
+    .dark :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-blue-400) 28%, white);
     }
-    .dark :is(.text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-violet-950) {
+    .dark :is(.text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-violet-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-violet-400) 28%, white);
     }
-    .dark :is(.text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950) {
+    .dark :is(.text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-orange-400) 28%, white);
     }
-    .dark :is(.text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-pink-950) {
+    .dark :is(.text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-pink-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-pink-400) 28%, white);
     }
-    .dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950) {
+    .dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-emerald-400) 28%, white);
     }
-    .dark :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-950) {
+    .dark :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-red-400) 28%, white);
     }
-    .dark :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-green-950) {
+    .dark :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-green-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-green-400) 28%, white);
     }
-    .dark :is(.text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-yellow-950) {
+    .dark :is(.text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-yellow-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-yellow-400) 28%, white);
     }
-    .dark :is(.text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-purple-950) {
+    .dark :is(.text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-purple-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-purple-400) 28%, white);
     }
-    .dark :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950) {
+    .dark :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-indigo-400) 28%, white);
     }
-    .dark :is(.text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950) {
+    .dark :is(.text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-rose-400) 28%, white);
     }
-    .dark :is(.text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900, .text-cyan-950) {
+    .dark :is(.text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900, .text-cyan-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-cyan-400) 28%, white);
     }
-    .dark :is(.text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-teal-950) {
+    .dark :is(.text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-teal-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-teal-400) 28%, white);
     }
-    .dark :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950) {
+    .dark :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950):not(:where(.print-preview-paper, .print-preview-paper *)) {
         color: color-mix(in srgb, var(--color-sky-400) 28%, white);
     }
 }
@@ -412,11 +412,44 @@ input[data-password-toggle]::-ms-reveal {
     .dark .alert-info { color: var(--color-blue-300); }
 }
 
-/* Document previews */
+/* Document previews always render on crisp white paper regardless of screen theme. */
 .print-preview-paper {
-    border: 1px solid var(--color-neutral-200);
+    color-scheme: light;
+    --clinic-canvas: hsl(0 0% 96.1%);
+    --clinic-surface: #ffffff;
+    --clinic-neutral-50: hsl(0 0% 98%);
+    --clinic-neutral-100: hsl(0 0% 96.1%);
+    --clinic-neutral-200: hsl(0 0% 89.8%);
+    --clinic-neutral-300: hsl(0 0% 83.1%);
+    --clinic-neutral-400: hsl(0 0% 63.9%);
+    --clinic-neutral-500: hsl(0 0% 40%);
+    --clinic-neutral-600: hsl(0 0% 32.2%);
+    --clinic-neutral-700: hsl(0 0% 25.1%);
+    --clinic-neutral-800: hsl(0 0% 14.9%);
+    --clinic-neutral-900: hsl(0 0% 9%);
+    --clinic-neutral-950: hsl(0 0% 3.9%);
+    background-color: #ffffff;
+    color: hsl(0 0% 3.9%);
+    border: 1px solid hsl(0 0% 89.8%);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-sm);
+}
+
+@media screen {
+    .dark .print-preview-paper {
+        --color-amber-50: #fffbeb;
+        --color-amber-100: #fef3c7;
+        --color-amber-200: #fde68a;
+        --color-blue-50: #eff6ff;
+        --color-blue-100: #dbeafe;
+        --color-blue-200: #bfdbfe;
+        --color-emerald-50: #ecfdf5;
+        --color-emerald-100: #d1fae5;
+        --color-emerald-200: #a7f3d0;
+        --color-red-50: #fef2f2;
+        --color-red-100: #fee2e2;
+        --color-red-200: #fecaca;
+    }
 }
 
 @media print {
@@ -465,19 +498,19 @@ input[data-password-toggle]::-ms-reveal {
 .print-only { display: none; }
 
 /* Shared document identity; letter bodies and clinical forms keep separate layouts. */
-.clinical-document-head { display:grid; grid-template-columns:25mm minmax(0,1fr) 25mm; align-items:center; gap:4mm; border-bottom:1pt solid currentColor; font-family:Arial, sans-serif; padding-block:3mm; text-align:center; break-inside:avoid; }
-.clinical-document-head strong { display:block; font-size:10pt; line-height:1.15; text-transform:uppercase; }
-.clinical-document-head strong:first-child { font-size:14pt; }
-.clinical-document-head p { font-size:9pt; line-height:1.2; overflow-wrap:anywhere; }
-.clinical-document-head .clinical-logo { width:25mm; height:25mm; object-fit:contain; background:white; }
-.queue-ticket .clinical-document-head { grid-template-columns:10mm minmax(0,1fr) 10mm; gap:1mm; }
-.queue-ticket .clinical-logo { width:10mm; height:10mm; }
-.queue-ticket .clinical-document-head strong { font-size:9pt; }
+.clinical-document-head { display:grid; grid-template-columns:24mm minmax(0,1fr) 24mm; align-items:center; gap:4mm; border-bottom:2pt double currentColor; font-family:Arial, sans-serif; padding-top:1mm; padding-bottom:3.5mm; text-align:center; break-inside:avoid; color:#111111; }
+.clinical-document-head strong { display:block; font-size:11.5pt; line-height:1.2; text-transform:uppercase; letter-spacing:0.01em; }
+.clinical-document-head strong:first-child { font-size:12.5pt; }
+.clinical-document-head p { font-size:9pt; line-height:1.3; color:#262626; overflow-wrap:anywhere; }
+.clinical-document-head .clinical-logo { width:22mm; height:22mm; object-fit:contain; background:white; margin-inline:auto; }
+.queue-ticket .clinical-document-head { grid-template-columns:11mm minmax(0,1fr) 11mm; gap:1.5mm; padding-block:2mm; border-bottom-width:1.5pt; }
+.queue-ticket .clinical-logo { width:11mm; height:11mm; }
+.queue-ticket .clinical-document-head strong, .queue-ticket .clinical-document-head strong:first-child { font-size:8.5pt; }
 .queue-ticket .clinical-document-head p { font-size:7pt; }
 @media screen and (max-width:640px) {
     .clinical-document-head { grid-template-columns:15mm minmax(0,1fr) 15mm; gap:2mm; }
-    .clinical-document-head .clinical-logo { width:15mm; height:16mm; }
-    .clinical-document-head strong { font-size:11pt; }
+    .clinical-document-head .clinical-logo { width:15mm; height:15mm; }
+    .clinical-document-head strong, .clinical-document-head strong:first-child { font-size:10pt; }
 }
 @media print {
     @page clinical-record { size:A4 portrait; margin:14mm 13mm; @bottom-right { content:"Halaman " counter(page) " / " counter(pages); font-family:var(--font-sans); font-size:8pt; } }

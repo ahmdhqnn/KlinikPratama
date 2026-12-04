@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, FileText, Plus } from 'lucide-react';
-import { handleBackNavigation } from '@/lib/navigation';
+
 import { signingCredentialFieldConfig } from '@/lib/signing-credential';
 import type { SharedProps } from '@/types';
 import { FormEvent } from 'react';
@@ -17,16 +17,17 @@ interface Props {
     visit: { id: number; number: string; date: string; patient: string; medicalRecordNumber: string; clinic: string; doctor: string };
     templates: { id: number; nama: string; jenis: string }[];
     today: string;
+    backUrl?: string; fromProfile?: boolean;
     replaceableLetters?: { id: number; jenis: string; nomor_surat: string | null }[];
 }
 
-export default function IssueLetter({ visit, templates, today, replaceableLetters = [] }: Props) {
+export default function IssueLetter({ visit, templates, today, replaceableLetters = [], backUrl = '/persuratan', fromProfile = false }: Props) {
     const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const form = useForm({ jenis: 'sakit', tanggal: today, surat_template_id: '', konten: '', details: { ...emptyLetterDetails }, replacement_id: '', replacement_reason: '', signature_password: '' });
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        form.post(`/persuratan/terbitkan/${visit.id}`, { preserveScroll: true, onFinish: () => form.setData('signature_password', '') });
+        form.post(`/persuratan/terbitkan/${visit.id}${fromProfile ? '?asal=profil' : ''}`, { preserveScroll: true, onFinish: () => form.setData('signature_password', '') });
     }
 
     return <>
@@ -34,7 +35,7 @@ export default function IssueLetter({ visit, templates, today, replaceableLetter
         <div className="space-y-6">
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0 flex-1"><p className="text-sm font-medium text-neutral-700">Persuratan dokter</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Terbitkan dokumen</h2><p className="mt-1 max-w-3xl text-sm text-neutral-500">Pilih jenis surat dan lengkapi keterangan klinis untuk kunjungan ini.</p></div>
-                <div className="flex flex-wrap items-center gap-2"><Button asChild size="sm" variant="secondary"><Link href="/persuratan" onClick={(event) => handleBackNavigation(event, '/persuratan')}><ArrowLeft className="size-4" />Kembali</Link></Button><Button asChild size="sm" variant="secondary"><Link href={`/pelepasan-informasi/${visit.id}`}>Register pelepasan</Link></Button></div>
+                <div className="flex flex-wrap items-center gap-2"><Button asChild size="sm" variant="secondary"><Link href={backUrl}><ArrowLeft className="size-4" />Kembali</Link></Button><Button asChild size="sm" variant="secondary"><Link href={`/pelepasan-informasi/${visit.id}`}>Register pelepasan</Link></Button></div>
             </header>
 
             <Card>
@@ -76,7 +77,7 @@ export default function IssueLetter({ visit, templates, today, replaceableLetter
                             <Field label={credential.label} htmlFor="replacement-password" error={form.errors.signature_password} required><Input id="replacement-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                         </div>}
                         <Field error={form.errors.konten} htmlFor="letter-content" label="Keterangan tambahan"><Textarea id="letter-content" maxLength={10000} onChange={(event) => form.setData('konten', event.target.value)} placeholder="Keterangan tambahan sesuai kondisi pasien. Kosongkan untuk mengikuti format klinik atau isi template." rows={6} value={form.data.konten} /></Field>
-                        <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end"><Button asChild variant="secondary"><Link href="/persuratan" onClick={(event) => handleBackNavigation(event, '/persuratan')}>Batal</Link></Button><Button disabled={form.processing} type="submit"><Plus className="size-4" />{form.processing ? 'Menerbitkan…' : 'Terbitkan surat'}</Button></div>
+                        <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end"><Button asChild variant="secondary"><Link href={backUrl}>Batal</Link></Button><Button disabled={form.processing} type="submit"><Plus className="size-4" />{form.processing ? 'Menerbitkan…' : 'Terbitkan surat'}</Button></div>
                     </form>
                 </CardContent>
             </Card>

@@ -54,6 +54,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/verification-document/{token}', [MedicalDocumentVerificationController::class, 'show'])
     ->where('token', '[a-f0-9]{64}')->middleware('throttle:30,1')
     ->withoutMiddleware(EnforceClinicalSession::class)->name('medical-document.verify');
+Route::get('tanda-tangan/tindakan/selesai', [ProcedureSignatureController::class, 'complete'])
+    ->withoutMiddleware(EnforceClinicalSession::class)->name('procedure-signature.complete');
 Route::prefix('tanda-tangan/tindakan/{token}')->where(['token' => '[a-f0-9]{64}'])
     ->name('procedure-signature.')->withoutMiddleware(EnforceClinicalSession::class)->group(function (): void {
         Route::get('/', [ProcedureSignatureController::class, 'patient'])->middleware('throttle:30,1')->name('patient');

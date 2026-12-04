@@ -8,6 +8,7 @@ use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -141,6 +142,13 @@ class ClinicalSecurityHardeningTest extends TestCase
         $this->artisan('clinic:security-check', ['--json' => true])->assertSuccessful();
     }
 
+    public function test_security_check_fails_if_the_handover_migration_has_not_been_applied(): void
+    {
+        Schema::table('farmasi', fn ($table) => $table->dropColumn('counseling_notes'));
+
+        $this->artisan('clinic:security-check', ['--json' => true])->assertFailed();
+    }
+
     public function test_admin_audit_exports_preserve_filters_and_never_export_raw_clinical_metadata(): void
     {
         $admin = User::factory()->create(['name' => '=SUM(1,1)', 'role' => 'admin', 'is_active' => true]);
@@ -152,7 +160,11 @@ class ClinicalSecurityHardeningTest extends TestCase
         $this->assertSame('s', $sheet->getCell('D2')->getDataType());
         $this->assertStringNotContainsString('PRIVATE-SYNTHETIC-CONTENT', json_encode($sheet->toArray()));
         $print = $this->get(route('admin.log-aktivitas.print', ['aksi' => 'synthetic.export']))->assertOk();
-        $print->assertDontSee('PRIVATE-SYNTHETIC-CONTENT')->assertSee('Cetak / Simpan PDF');
+        $print->assertDontSee('PRIVATE-SYNTHETIC-CONTENT')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/log-aktivitas-print')
+                ->has('events', 1)
+                ->has('clinic.name'));
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'audit.export', 'actor_id' => $admin->id]);
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'audit.print', 'actor_id' => $admin->id]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);

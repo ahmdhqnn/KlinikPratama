@@ -44,8 +44,10 @@ export function generalDiagnosisSources({
 export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onReview, onSelectFinding, onSearch }: Props) {
     const findings = generalDiagnosisSources({ bodyMap, physicalExam, physicalSystems });
     const [selection, setSelection] = useState<{ id: string; term: string } | null>(null);
-    const selected = findings.find(finding => finding.id === selection?.id);
-    const context = selected && ('context' in selected ? selected.context : `${selected.label}: ${selected.value}`);
+    const allSelected = selection?.id === 'all';
+    const allContext = findings.map(finding => 'context' in finding ? finding.context : `${finding.label}: ${finding.value}`).join('\n');
+    const selected = allSelected ? { id: 'all', label: 'Semua temuan pemeriksaan', value: findings.map(finding => finding.value).join('; '), context: allContext } : findings.find(finding => finding.id === selection?.id);
+    const context = selected ? ('context' in selected && typeof selected.context === 'string' ? selected.context : `${selected.label}: ${selected.value}`) : '';
     const term = selected ? selection?.term ?? '' : '';
 
     return <section aria-labelledby="general-diagnosis-suggestions-title" className="min-w-0 space-y-3 rounded-xl border border-neutral-200 p-4">
@@ -55,6 +57,10 @@ export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSys
         </div>
         {findings.length === 0 ? <p className="text-sm text-neutral-600">Simpan temuan pemeriksaan fisik untuk memulai pencarian dari temuan.</p> : <>
             <p className="text-sm text-neutral-600">Pilih temuan tersimpan, lalu gunakan istilah yang sesuai dengan hasil pemeriksaan. Tinjau konteks dan hasil katalog sebelum memilih kode.</p>
+            <Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={allSelected} onClick={() => {
+                setSelection({ id: 'all', term: '' });
+                onSelectFinding?.(allContext);
+            }}>Pilih semua temuan dan isi keterangan</Button>
             <TableScroll className="overflow-x-auto"><Table aria-label="Temuan asal usulan diagnosis" className="min-w-[32rem]">
                 <TableHeader><TableRow><TableHead>Lokasi / sistem</TableHead><TableHead>Temuan</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
                 <TableBody>{findings.map(finding => <TableRow key={finding.id}>

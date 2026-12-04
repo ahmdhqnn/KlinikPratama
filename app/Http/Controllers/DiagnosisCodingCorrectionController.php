@@ -53,7 +53,7 @@ class DiagnosisCodingCorrectionController extends Controller
             'baseHash' => $version->content_hash, 'requestId' => (string) Str::uuid(),
             'storeUrl' => route('pelayanan.pemeriksaan.diagnosa.correction.store', $kunjungan),
             'searchUrl' => route('pelayanan.icd10.search'),
-            'backUrl' => route('pelayanan.pemeriksaan.show', $kunjungan),
+            'backUrl' => route('pelayanan.pemeriksaan.show', ['kunjungan' => $kunjungan, 'tab' => 'diagnosa']),
         ]);
     }
 

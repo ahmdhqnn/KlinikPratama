@@ -218,7 +218,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $this->payload())->assertSessionHasNoErrors();
         $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.start', $visit))->assertSessionHasNoErrors();
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $this->payload())->assertUnprocessable();
-        $ros = ['respiratory' => ['status' => 'positive', 'notes' => 'Batuk tanpa sesak'], 'constitutional' => ['status' => 'negative', 'notes' => null]];
+        $ros = ['respiratory' => ['status' => 'positive', 'notes' => 'Batuk tanpa sesak'], 'constitutional' => ['status' => 'negative', 'notes' => null], 'cardiovascular' => ['status' => 'not_assessed', 'notes' => null]];
         $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.store', $visit), [
             'anamnesis' => 'Batuk sejak kemarin', 'pemeriksaan_fisik' => 'Keadaan umum baik', 'riwayat_obat' => 'Parasetamol dikonfirmasi',
             'review_of_systems' => $ros, 'riwayat_sosial' => 'Tidak merokok', 'kondisi_akhir' => 'Stabil', 'disposisi' => 'pulang',
@@ -246,6 +246,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
             ->where('visits.0.examination.generalClinicalSummary.Respirasi', 'Negatif setelah dikaji — Batuk membaik')
             ->where('visits.0.examination.generalClinicalSummary.Status akhir', 'pulang')
             ->where('visits.0.screening.summary.Pengkajian sistem - Respirasi', 'Positif / abnormal — Batuk berdahak')
+            ->missing('visits.0.screening.summary.Pengkajian sistem - Genitourinaria')
             ->missing('visits.0.examination.generalClinicalSummary.Konstitusional')
             ->where('visits.0.examination.generalClinicalSummary.Riwayat sosial', 'Tidak merokok')
             ->where('visits.0.examination.versions.0.generalClinicalSummary.Konstitusional', 'Negatif setelah dikaji')

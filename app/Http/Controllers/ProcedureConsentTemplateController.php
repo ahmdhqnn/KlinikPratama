@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\Exports\ImportTemplateWorkbook;
 use App\Exports\ProcedureConsentTemplateWorkbook;
 use App\Imports\ProcedureConsentTemplateImport;
 use App\Models\ClinicalTerminology;
@@ -41,7 +42,7 @@ class ProcedureConsentTemplateController extends Controller
 
     public function template(): BinaryFileResponse
     {
-        return Excel::download(new ProcedureConsentTemplateWorkbook, 'template-sop-persetujuan.xlsx');
+        return Excel::download(ImportTemplateWorkbook::consent(), 'template-sop-persetujuan.xlsx');
     }
 
     public function export(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse

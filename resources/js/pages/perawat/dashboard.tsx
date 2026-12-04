@@ -51,7 +51,7 @@ export default function NurseDashboard({ stats, visits, followUp, schedules, cli
                 </div>
                 <section aria-label="Statistik keperawatan" className="balanced-stats">
                     <StatCard description={`Seluruh kunjungan poli Anda${todayCountDescription(stats.total_kunjungan_hari_ini)}`} href="/pendaftaran/kunjungan-per-poli" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.total_kunjungan} />
-                    <StatCard description="Pengkajian yang masih terbuka hari ini" href="/pelayanan/screening" icon={<HeartPulse className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pengkajian awal" value={stats.menunggu_ttv} />
+                    <StatCard description="Pengkajian yang masih terbuka, termasuk kunjungan sebelumnya" href="/pelayanan/screening" icon={<HeartPulse className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pengkajian awal" value={stats.menunggu_ttv} />
                     <StatCard description={`Menunggu / sedang diperiksa${todayCountDescription(stats.siap_dokter_hari_ini)}`} href="/pendaftaran/kunjungan-per-poli?status=pemeriksaan" icon={<Stethoscope className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan dokter" value={stats.siap_dokter} />
                     <StatCard description="Kunjungan hari ini dengan triase merah yang belum selesai" icon={<AlertTriangle className="size-5" />} iconClassName="bg-red-50 text-red-700" label="Triase merah aktif" value={stats.triase_darurat} />
                 </section>

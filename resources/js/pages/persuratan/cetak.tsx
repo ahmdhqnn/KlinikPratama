@@ -1,4 +1,4 @@
-import { ClinicalDocumentHeader } from '@/components/clinical-document-header';
+import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
 import { QrCodePreview } from '@/components/qr-code-preview';
 import { printWithFonts } from '@/lib/print-typography';
 import { signingCredentialFieldConfig } from '@/lib/signing-credential';
@@ -7,18 +7,18 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { Textarea } from '@/components/ui/textarea';
 import { useState } from 'react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { returnToPreviousScreen } from '@/lib/navigation';
 import { letterTypes, toothRows } from '@/components/medical-letter-fields';
 import type { ReactNode } from 'react';
 
 export interface DocumentData {
     replacementNumber?: string | null;
     kind: 'resep_luar' | 'surat' | 'rujukan_internal';
-    clinic: { name: string; license?: string | null; facilityCode?: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null };
+    clinic: ClinicProfile;
     patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null; weight?: string | number | null; address: string | null; birthDate?: string | null; bloodType?: string | null; phone?: string | null; nip?: string | null; department?: string | null; allergy?: string | null };
     visitNumber: string;
     clinicName: string;
@@ -42,6 +42,15 @@ function titleOf(doc: DocumentData) {
     if (doc.kind === 'resep_luar') return 'Resep Obat';
     if (doc.kind === 'rujukan_internal') return 'Surat Rujukan Internal';
     return letterTypes.find(([type]) => type === doc.type)?.[1] ?? 'Surat Keterangan';
+}
+function eyebrowOf(doc: DocumentData) {
+    if (doc.kind === 'resep_luar') {
+        return doc.backUrl?.includes('farmasi') ? 'Pelayanan farmasi · Resep luar' : 'Persuratan medis · Resep luar';
+    }
+    if (doc.kind === 'rujukan_internal') {
+        return 'Persuratan medis · Rujukan internal';
+    }
+    return 'Persuratan medis · Surat keterangan';
 }
 function dateLabel(value?: string) {
     if (!value) return '-';
@@ -72,11 +81,9 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             .medical-letter { color:#000; background:#fff; font-family:var(--font-sans); font-size:11pt; line-height:1.5; max-width:100%; min-height:250mm; margin-inline:auto; padding:18mm; overflow-wrap:anywhere; }
             .medical-letter * { color:inherit; }
             .letter-head { text-align:center; padding:0; margin-bottom:5mm; break-inside:avoid; }
-            .letter-head > strong { display:block; font-size:18pt; }
-            .letter-head > p { margin:4px 0 0; font-size:11pt; }
             .letter-title { text-align:center; margin-bottom:24px; break-inside:avoid; }
             .letter-title h1 { font-size:14pt; font-weight:bold; text-transform:uppercase; text-decoration:underline; text-underline-offset:3px; margin:0 0 5px; }
-            .medical-letter p { margin-top:0; margin-bottom:12px; }
+            .medical-letter p:not(.clinical-document-head p) { margin-top:0; margin-bottom:12px; }
             .letter-data { width:100%; border-collapse:collapse; margin:12px 0 20px; table-layout:fixed; }
             .letter-data th { width:30%; text-align:left; vertical-align:top; font-weight:normal; padding:3px 6px 3px 0; }
             .letter-data td { padding:3px 0; vertical-align:top; white-space:pre-wrap; }
@@ -112,7 +119,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             .letter-supporting .signature-space,.letter-supporting .letter-signature img { height:50px; }
             .letter-supporting .letter-tooth { padding:5px 0; }
             .letter-small { font-size:10pt; }
-            @media screen and (max-width:640px) { .medical-letter { padding:7mm; font-size:11pt; } .letter-head > strong {font-size:15pt;} .letter-data th {width:35%;} .letter-signature{width:65%;} }
+            @media screen and (max-width:640px) { .medical-letter { padding:7mm; font-size:11pt; } .letter-data th {width:35%;} .letter-signature{width:65%;} }
             @media print { @page { size:A4 portrait; margin:15mm 17mm; @bottom-left { content: "${footerRecord}"; font-family:var(--font-sans); font-size:9pt; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-family:var(--font-sans); font-size:9pt; } } html,body { background:#fff!important; } .medical-letter { width:100%; max-width:none; min-height:0; padding:0; box-shadow:none; font-size:11pt; } .medical-letter.letter-supporting {font-size:11pt;} .letter-toolbar {display:none!important;} .letter-print-main{padding:0!important;margin:0!important;max-width:none!important;} }
         `}</style>
         <div className="letter-head"><ClinicalDocumentHeader clinic={doc.clinic} /></div>
@@ -131,6 +138,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             <Row label="Alamat">{doc.patient.address}</Row>
             {doc.kind === 'resep_luar' && (
                 <>
+                    {(doc.visitNumber || doc.clinicName) && <Row label="Kunjungan / poliklinik">{[doc.visitNumber, doc.clinicName].filter(Boolean).join(' · ')}</Row>}
                     <Row label="Berat badan">{doc.patient.weight ? `${doc.patient.weight} kg` : 'Belum diukur'}</Row>
                     <Row label="Alergi obat">{doc.patient.allergy || 'Tidak ada riwayat alergi tercatat'}</Row>
                 </>
@@ -199,11 +207,41 @@ export default function Cetak({ document }: { document: DocumentData }) {
     const [voidOpen, setVoidOpen] = useState(false);
     const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const voidForm = useForm({ reason: '', signature_password: '' });
-    return <><Head title={`${titleOf(document)} · ${document.patient.name}`} />
-        <div className="letter-print-main mx-auto flex w-full max-w-[210mm] flex-col gap-6 pb-8 print:block print:pb-0">
-            <div className="letter-toolbar flex flex-wrap items-center justify-between gap-3 print:hidden"><Button onClick={() => returnToPreviousScreen(document.backUrl)} type="button" variant="secondary"><ArrowLeft className="size-4" />{document.backLabel}</Button><Button onClick={() => void printWithFonts()}><Printer className="size-4" />Cetak dokumen</Button></div>
-            <LetterSheet document={document} />
-            {document.verification?.status === 'valid' && <div className="flex justify-end pt-1 print:hidden"><Button variant="secondary" onClick={() => setVoidOpen(true)}>Batalkan dokumen</Button></div>}
+    const title = titleOf(document);
+    const subtitle = [
+        document.patient.name,
+        document.patient.medicalRecordNumber && `No. RM ${document.patient.medicalRecordNumber}`,
+        document.number ? `Nomor ${document.number}` : document.visitNumber && `Kunjungan ${document.visitNumber}`,
+        document.clinicName,
+    ].filter(Boolean).join(' · ');
+
+    return <><Head title={`${title} · ${document.patient.name}`} />
+        <div className="space-y-6 pb-8 print:space-y-0 print:pb-0">
+            <div className="letter-toolbar print:hidden">
+                <PageHeaderWithActions
+                    actions={
+                        <>
+                            {document.verification?.status === 'valid' && (
+                                <Button onClick={() => setVoidOpen(true)} size="sm" type="button" variant="secondary">
+                                    Batalkan dokumen
+                                </Button>
+                            )}
+                            <Button onClick={() => void printWithFonts()} size="sm" type="button">
+                                <Printer className="size-4" />
+                                Cetak dokumen
+                            </Button>
+                        </>
+                    }
+                    backHref={document.backUrl}
+                    backLabel={document.backLabel}
+                    eyebrow={eyebrowOf(document)}
+                    subtitle={subtitle}
+                    title={`Cetak ${title}`}
+                />
+            </div>
+            <div className="letter-print-main mx-auto w-full max-w-[210mm] print:max-w-none">
+                <LetterSheet document={document} />
+            </div>
             <Dialog open={voidOpen} onOpenChange={setVoidOpen}><DialogContent><DialogHeader><DialogTitle>Batalkan dokumen</DialogTitle><DialogDescription>Arsip asli dipertahankan. Status pembatalan akan terlihat saat QR diverifikasi.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (document.verification) voidForm.post(document.verification.voidUrl, { preserveScroll: true, onSuccess: () => setVoidOpen(false), onFinish: () => voidForm.reset('signature_password') }); }}><Field htmlFor="document-void-reason" label="Alasan pembatalan" required error={voidForm.errors.reason}><Textarea id="document-void-reason" required minLength={10} maxLength={2000} rows={3} value={voidForm.data.reason} onChange={(event) => voidForm.setData('reason', event.target.value)} /></Field><Field htmlFor="document-void-password" label={credential.label} required error={voidForm.errors.signature_password}><Input id="document-void-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} required value={voidForm.data.signature_password} onChange={(event) => voidForm.setData('signature_password', event.target.value)} /></Field><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setVoidOpen(false)}>Batal</Button><Button type="submit" variant="secondary" disabled={voidForm.processing || voidForm.data.reason.trim().length < 10}>Konfirmasi pembatalan</Button></div></form></DialogContent></Dialog>
         </div></>;
 }

@@ -87,7 +87,8 @@ class ProcedureConsentFlowTest extends TestCase
         $this->get(route('procedure-signature.show', $session))->assertNotFound();
         $this->actingAs($doctor);
         $this->get(route('procedure-signature.show', $session))->assertInertia(
-            fn (Assert $page) => $page->where('status', 'waiting')->where('canWitness', false)->where('code', $session->credentials['code']),
+            fn (Assert $page) => $page->where('status', 'waiting')->where('canWitness', false)->where('code', $session->credentials['code'])
+                ->where('workflowUrl', route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan'])),
         );
         $this->delete(route('pelayanan.pemeriksaan.tindakan.destroy', $procedure), ['reason' => 'Rencana sintetis dibatalkan.'])
             ->assertSessionHasErrors('reason');
@@ -106,17 +107,30 @@ class ProcedureConsentFlowTest extends TestCase
         $strokes = json_encode([[['x' => 50, 'y' => 70], ['x' => 70, 'y' => 45], ['x' => 90, 'y' => 65], ['x' => 120, 'y' => 50]]], JSON_THROW_ON_ERROR);
         $this->post($witness, ['witnessed' => true])->assertForbidden();
         auth()->guard()->logout();
-        $this->get($patient)->assertOk()->assertDontSee('Indikasi sintetis');
+        $this->get($patient)->assertOk()->assertHeader('X-Frame-Options', 'DENY')
+            ->assertDontSee('Indikasi sintetis')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('pelayanan/pemeriksaan/procedure-signature-patient')
+                ->where('snapshot', null)
+                ->where('submitted', false));
         $this->post($sign, ['confirmed' => true, 'signature' => $strokes])->assertForbidden();
         $this->from($patient)->post($pair, ['pair_code' => '000000'])->assertSessionHasErrors('pair_code');
         $this->post($pair, ['pair_code' => $session->credentials['code']])->assertRedirect($patient);
-        $this->get($patient)->assertOk()->assertSee('Indikasi sintetis');
-        $this->post($sign, ['confirmed' => true, 'signature' => $strokes])->assertOk()->assertSee('Tanda tangan diterima');
+        $this->get($patient)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('pelayanan/pemeriksaan/procedure-signature-patient')
+            ->where('submitted', false)
+            ->where('snapshot.explanation.indication', 'Indikasi sintetis'));
+        $this->post($sign, ['confirmed' => true, 'signature' => $strokes])->assertStatus(303)->assertRedirect(route('procedure-signature.complete'));
+        $this->get(route('procedure-signature.complete'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('pelayanan/pemeriksaan/procedure-signature-patient')
+            ->where('submitted', true)->missing('auth')->missing('sessionSecurity'));
+        $this->get(route('procedure-signature.complete'))->assertOk();
         $this->post($sign, ['confirmed' => true, 'signature' => $strokes])->assertStatus(410);
         $this->assertDatabaseCount('informed_consent', 0);
 
         $this->actingAs($nurse)->get(route('procedure-signature.show', $session))->assertInertia(
-            fn (Assert $page) => $page->where('status', 'signed')->where('canWitness', true)->where('code', null),
+            fn (Assert $page) => $page->where('status', 'signed')->where('canWitness', true)->where('code', null)
+                ->where('workflowUrl', route('perawat.dashboard').'#saksi-persetujuan'),
         );
         $this->get($dashboard)->assertInertia(fn (Assert $page) => $page
             ->has('signatureWitnessQueue', 1)->where('signatureWitnessQueue.0.signed', true));
@@ -184,10 +198,12 @@ class ProcedureConsentFlowTest extends TestCase
 
         $this->get($patientUrl)->assertOk()->assertDontSee('Wakil Pasien Sintetis');
         $this->post(route('procedure-signature.pair', $token), ['pair_code' => $session->credentials['code']])->assertRedirect($patientUrl);
-        $this->get($patientUrl)->assertOk()
-            ->assertSee('Hubungan dengan pasien: Wali / pengampu')
-            ->assertSee('Dasar kewenangan wakil: Kewenangan wali telah diperiksa oleh dokter.')
-            ->assertSee('Wakil Pasien Sintetis');
+        $this->get($patientUrl)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('pelayanan/pemeriksaan/procedure-signature-patient')
+            ->where('submitted', false)
+            ->where('snapshot.signer_name', 'Wakil Pasien Sintetis')
+            ->where('snapshot.relationship_label', 'Wali / pengampu')
+            ->where('snapshot.representative_verification', 'Kewenangan wali telah diperiksa oleh dokter.'));
     }
 
     public function test_only_published_sop_can_enable_oral_consent_and_accepted_text_is_preserved(): void

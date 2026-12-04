@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Master;
 
+use App\Exports\ImportTemplateWorkbook;
 use App\Exports\ObatExport;
-use App\Exports\ObatTemplateExport;
 use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Stok\PersediaanController;
@@ -13,6 +13,7 @@ use App\Models\StokMutasi;
 use App\PersediaanRecorder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -229,7 +230,11 @@ class ObatController extends Controller
         ]);
 
         try {
-            DB::transaction(fn () => Excel::import(new ObatImport, $request->file('file')));
+            $import = new ObatImport;
+            DB::transaction(fn () => Excel::import($import, $request->file('file')));
+            if ($import->count === 0) {
+                return back()->with('error', 'Berkas belum berisi data obat/BHP. Isi lembar Data mulai baris 2 pada template.');
+            }
 
             return back()->with('success', 'Data obat dan BHP berhasil diimpor.');
         } catch (ValidationException $e) {
@@ -239,13 +244,15 @@ class ObatController extends Controller
                 : 'Periksa format dan kelengkapan baris impor obat.';
 
             return back()->with('error', 'Gagal mengimpor data: '.$message);
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            report($exception);
+
             return back()->with('error', 'Gagal mengimpor data: periksa keunikan kode obat dan kesesuaian format template.');
         }
     }
 
     public function template(): BinaryFileResponse
     {
-        return Excel::download(new ObatTemplateExport, 'template-import-obat.xlsx');
+        return Excel::download(ImportTemplateWorkbook::medicine(), 'template-import-obat.xlsx');
     }
 }

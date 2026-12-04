@@ -1,4 +1,5 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import { Pagination } from '@/components/dashboard/pagination';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,8 +32,14 @@ export default function PharmacyReview({ visit, maternal = null, safetyFlags = [
     return <><Head title="Telaah resep klinis" /><div className="space-y-6">
         {correctionNotice && <Card><CardHeader><CardTitle>Koreksi dokter memerlukan telaah ulang farmasi</CardTitle><CardDescription>Catatan dokter versi {correctionNotice.version} belum ditinjau berdasarkan sumber terbaru. {correctionNotice.afterDispensing ? 'Obat sudah diserahkan; periksa dampak dan catat komunikasi serta tindak lanjut pasien.' : 'Periksa kembali resep dan kondisi pasien sebelum penyerahan.'}</CardDescription></CardHeader></Card>}
         <PageHeaderWithActions
-            backHref={`/pelayanan/farmasi/${visit.id}`}
-            backLabel="Kembali ke resep dan penyerahan"
+            actions={
+                <Button asChild size="sm" variant="secondary">
+                    <Link href={`/pelayanan/farmasi/${visit.id}`}>
+                        <ArrowLeft className="size-4" />
+                        Kembali ke resep dan penyerahan
+                    </Link>
+                </Button>
+            }
             eyebrow="Pelayanan kefarmasian"
             subtitle={`${visit.patient} · ${visit.number} · Kualifikasi: ${qualification === 'unverified' ? 'Belum diverifikasi' : qualification}`}
             title="Telaah resep klinis"
@@ -64,6 +71,9 @@ export default function PharmacyReview({ visit, maternal = null, safetyFlags = [
                 <Field label="Keputusan telaah" htmlFor="review-decision" error={form.errors.decision}><Select id="review-decision" value={form.data.decision} onChange={(event) => form.setData('decision', event.target.value)}>{alreadyDispensed ? <option value="follow_up">Tindak lanjut pasca-penyerahan</option> : <><option value="approved">Layak dilanjutkan sesuai rencana</option><option value="hold">Tahan untuk tindak lanjut</option></>}</Select></Field>
                 <Field label={credential.usesPin ? 'PIN pengesahan klinis apoteker' : 'Kata sandi apoteker'} htmlFor="review-password" error={form.errors.signature_password} required><Input id="review-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                 <FormActionFooter>
+                    <Button asChild variant="secondary">
+                        <Link href={`/pelayanan/farmasi/${visit.id}`}>Kembali ke penyerahan</Link>
+                    </Button>
                     <Button type="submit" disabled={form.processing}>{form.processing ? 'Menyimpan…' : 'Simpan telaah resep'}</Button>
                 </FormActionFooter>
             </form>}

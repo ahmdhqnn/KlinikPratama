@@ -177,6 +177,11 @@ class FarmasiInertiaTest extends TestCase
             'tanggal' => today()->subDay(), 'status' => 'farmasi', 'jenis_pasien' => 'lama',
         ]);
         Farmasi::create(['kunjungan_id' => $completedVisit->id, 'status' => 'selesai', 'dispensed_at' => today()->subDay()]);
+        $overduePatient = Pasien::create(['no_rm' => 'RM-DASH-FAR-4', 'nama' => 'Pasien Belum Diserahkan']);
+        Kunjungan::create([
+            'no_kunjungan' => 'KNJ-DASH-FAR-4', 'pasien_id' => $overduePatient->id, 'poliklinik_id' => $clinic->id,
+            'tanggal' => today()->subDay(), 'status' => 'farmasi', 'jenis_pasien' => 'lama',
+        ]);
         $lowStockMedicine = Obat::create([
             'kode' => 'OBT-DASH-LOW', 'nama' => 'Obat stok rendah', 'satuan_kecil' => 'tablet', 'stok' => 8,
             'stok_minimum' => 10, 'jenis' => 'obat', 'is_active' => true,
@@ -196,9 +201,10 @@ class FarmasiInertiaTest extends TestCase
             ->where('stats.processingVisits', 1)
             ->where('stats.completedToday', 0)
             ->where('stats.lowStockMedicines', 1)
-            ->where('stats.totalPharmacyVisits', 3)
+            ->where('stats.totalPharmacyVisits', 4)
+            ->where('pharmacyQueues.handovers', 3)
             ->has('recentVisits.data', 2)
-            ->where('followUp.overdue', 0)
+            ->where('followUp.overdue', 1)
             ->where('recentVisits.data.0.number', 'KNJ-DASH-FAR-1')
             ->where('recentVisits.data.0.actionUrl', route('pelayanan.farmasi.show', $waitingVisit))
             ->where('recentVisits.data.0.actionLabel', 'Proses resep')

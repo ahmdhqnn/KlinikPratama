@@ -161,7 +161,7 @@ const descriptions: Record<string, string> = {
     tindakan: 'Rencana tindakan (ICD-9-CM) dan dokumentasi pelaksanaannya sesuai kewenangan tenaga kesehatan.',
     obat: 'Riwayat resep klinik dan penyerahan obat per kunjungan sesuai batas kewenangan peran.',
     persetujuan: 'Catatan persetujuan umum layanan klinik serta persetujuan atau penolakan tindakan medis.',
-    surat: 'Arsip surat keterangan medis resmi yang telah diterbitkan dan ditandatangani dokter penanggung jawab.',
+    surat: 'Terbitkan surat dari kunjungan yang telah difinalisasi oleh dokter penanggung jawab, atau tinjau arsip surat medis.',
     rujukan: 'Rujukan internal antarpoliklinik serta surat rujukan eksternal beserta status tindak lanjutnya.',
     pelepasan: 'Register permintaan, otorisasi, dan bukti penyerahan salinan informasi medis sesuai PMK No. 24 Tahun 2022.',
     dokumen: 'Arsip berkas pasien terverifikasi yang tersimpan terpisah sesuai tingkat sensitivitas dan kewenangan peran.',

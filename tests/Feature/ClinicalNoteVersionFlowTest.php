@@ -75,6 +75,21 @@ class ClinicalNoteVersionFlowTest extends TestCase
         $this->assertNull($final->previous_hash);
         $this->assertSame(64, strlen($final->content_hash));
         $this->assertTrue((new ClinicalNoteRecorder)->verify($examination));
+        $this->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat']))->assertInertia(fn (Assert $page) => $page
+            ->where('patient.visits.0.actions.0.label', 'Terbitkan surat medis')
+            ->where('patient.visits.0.actions.0.url', route('persuratan.surat.create', [$visit, 'asal' => 'profil'])));
+        $this->get(route('persuratan.surat.create', [$visit, 'asal' => 'profil']))->assertInertia(fn (Assert $page) => $page
+            ->where('fromProfile', true)
+            ->where('backUrl', route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat'])));
+
+        $dentalClinic = Poliklinik::create(['kode' => 'GIGI-POST', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $this->post(route('pelayanan.pemeriksaan.rujukan.store', $visit), ['ke_poli_id' => $dentalClinic->id, 'catatan' => 'Konsultasi setelah finalisasi'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('rujukan_internal', ['kunjungan_id' => $visit->id, 'ke_poli_id' => $dentalClinic->id, 'status' => 'menunggu']);
+        $this->assertSame($final->content_hash, $final->fresh()->content_hash);
+        $this->assertTrue((new ClinicalNoteRecorder)->verify($examination->fresh()));
+        $this->post(route('pelayanan.pemeriksaan.rujukan.store', $visit), ['ke_poli_id' => $dentalClinic->id])
+            ->assertSessionHasErrors('ke_poli_id');
 
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password'])->assertUnprocessable();
         $this->post(route('pelayanan.pemeriksaan.store', $visit), [

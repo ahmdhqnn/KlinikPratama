@@ -44,7 +44,7 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        if ($request->routeIs('medical-document.verify')) {
+        if ($request->routeIs('medical-document.verify', 'procedure-signature.patient', 'procedure-signature.pair', 'procedure-signature.sign', 'procedure-signature.complete')) {
             return parent::share($request);
         }
         $user = $request->user();
@@ -97,14 +97,11 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $todayVisits = Kunjungan::query();
-        $todayVisits = $todayVisits->getConnection()->getDriverName() === 'sqlite'
-            ? $todayVisits->whereDate('tanggal', today())
-            : $todayVisits->where('tanggal', today()->toDateString());
+        $dueVisits = Kunjungan::query()->whereDate('tanggal', '<=', today()->toDateString());
 
         return [
             ...app(NurseQueueCounts::class)->forAllClinics(),
-            'examinations' => $todayVisits->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
+            'examinations' => $dueVisits->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
             'handovers' => $this->pendingHandovers(),
         ];
     }
@@ -135,7 +132,6 @@ class HandleInertiaRequests extends Middleware
         $witnessSessions = ProcedureSignatureSession::pending()
             ->where('doctor_id', '!=', $user->id)
             ->whereNotNull('signed_at')
-            ->whereDate('signed_at', today())
             ->whereHas('procedure', fn ($query) => $query->whereNull('voided_at')->whereNull('performed_at')
                 ->where('execution_status', 'pending')
                 ->whereHas('kunjungan', fn ($visits) => $visits
@@ -215,7 +211,7 @@ class HandleInertiaRequests extends Middleware
         }
 
         return ['examinations' => app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
-            ->whereDate('tanggal', today())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count()];
+            ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count()];
     }
 
     /** @return array{handovers: int}|null */

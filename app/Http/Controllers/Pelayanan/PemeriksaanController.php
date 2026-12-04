@@ -1258,9 +1258,15 @@ class PemeriksaanController extends Controller
 
         return DB::transaction(function () use ($request, $kunjungan, $correspondence): RedirectResponse {
             $kunjungan = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
-            $this->authorizeMutableVisit($kunjungan);
-            app(ClinicalAuditRecorder::class)->record($request, 'clinical_draft.storeRujukan', $kunjungan->pasien_id, $kunjungan->id);
-            $this->authorizeMutableVisit($kunjungan);
+            $this->authorizeVisit($kunjungan);
+            if ($kunjungan->pemeriksaan?->signed_at) {
+                app(VisitSchedulingService::class)->ensureServiceDate($kunjungan);
+                abort_if($kunjungan->status === 'batal', 422, 'Kunjungan dibatalkan.');
+                abort_unless(app(ClinicalNoteRecorder::class)->verify($kunjungan->pemeriksaan), 422, 'Keutuhan catatan pemeriksaan perlu diverifikasi sebelum rujukan diterbitkan.');
+            } else {
+                $this->authorizeMutableVisit($kunjungan);
+            }
+            app(ClinicalAuditRecorder::class)->record($request, 'internal_referral.issue', $kunjungan->pasien_id, $kunjungan->id);
             $data = $request->validate([
                 'ke_poli_id' => ['required', 'integer', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
                 'catatan' => ['nullable', 'string', 'max:5000'],

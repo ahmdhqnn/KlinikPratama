@@ -54,7 +54,7 @@ import { RecordedTableNote } from '@/components/kunjungan/recorded-table-note';
 import { signingCredentialFieldConfig } from '@/lib/signing-credential';
 import type { SharedProps } from '@/types';
 import ProcedureConsent, { type ProcedureConsentProps } from './procedure-consent';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ClipboardCheck, ClipboardPlus, FileText, HeartPulse, Pill, Play, Plus, Search, Stethoscope, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -246,7 +246,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
         });
     })() : [];
     const physicalTab: Tab = isDental ? 'odontogram' : 'pemeriksaan';
-    const tabs = commonTabs.filter((tab) => !isAdminAssistance || !['surat', 'rujukan'].includes(tab.id)).map((tab) => tab.id === 'pemeriksaan' && isDental
+    const tabs = commonTabs.filter((tab) => tab.id !== 'surat' && (!isAdminAssistance || tab.id !== 'rujukan')).map((tab) => tab.id === 'pemeriksaan' && isDental
         ? { ...tab, id: 'odontogram' as Tab, label: 'Pemeriksaan & odontogram' }
         : tab);
     const tabLabels = Object.fromEntries(tabs.map((tab) => [tab.id, tab.label]));
@@ -255,6 +255,11 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
 
         return (requestedTab === 'soap' && showSoapTab) || tabs.some(({ id }) => id === requestedTab) ? requestedTab as Tab : 'anamnesis';
     });
+    useEffect(() => {
+        if (initialTab && ((initialTab === 'soap' && showSoapTab) || tabs.some(tab => tab.id === initialTab))) {
+            setActiveTab(initialTab as Tab);
+        }
+    }, [initialTab, showSoapTab]);
     const [icdQuery, setIcdQuery] = useState('');
     const availableDiagnosisSystems = diagnosisCodeSystems.filter(system => system.value === 'icd10_who');
     const defaultDiagnosisSystem = availableDiagnosisSystems[0]?.value ?? 'icd10_who';
@@ -302,6 +307,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
     const [selectedProcedure, setSelectedProcedure] = useState<ProcedureSuggestion | null>(null);
     const [medicineFilter, setMedicineFilter] = useState('');
     const [selectedDentalFindingKeys, setSelectedDentalFindingKeys] = useState<string[]>([]);
+    const [dentalDiagnosisQueue, setDentalDiagnosisQueue] = useState<Array<{ group: DentalDiagnosisGroup; candidate: DentalDiagnosisCandidate }>>([]);
+    const odontogramRevision = JSON.stringify(visit.odontogram);
+    useEffect(() => { setDentalDiagnosisQueue([]); }, [odontogramRevision]);
     const [odontogramPage, setOdontogramPage] = useState(1);
     const odontogramPagination = paginateOdontogram(visit.odontogram, odontogramPage);
     const [diagnosisPage, setDiagnosisPage] = useState(1);
@@ -494,6 +502,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
             return;
         }
         setActiveTab(section);
+        const sectionUrl = new URL(window.location.href);
+        sectionUrl.searchParams.set('tab', section);
+        router.replace({ url: `${sectionUrl.pathname}${sectionUrl.search}`, props: props => ({ ...props, initialTab: section }), preserveState: true, preserveScroll: true });
         window.requestAnimationFrame(() => {
             if (section === 'rencana') {
                 const details = document.getElementById('rencana-details') as HTMLDetailsElement | null;
@@ -559,6 +570,12 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                 const data = { tooth_fdi: '', source_finding_code: '', surfaces: [] as string[], is_manual: diagnosisForm.data.is_manual, kode_icd10: '', code_system: diagnosisForm.data.is_manual ? 'manual' : diagnosisCodeSystem, code_release: '', nama_diagnosa: '', keterangan: '', jenis: 'tambahan' };
                 diagnosisForm.setData(data);
                 diagnosisForm.setDefaults(data);
+                const next = dentalDiagnosisQueue[0];
+                if (next) {
+                    prepareDentalDiagnosis(next.group, next.candidate);
+                    diagnosisForm.setData('jenis', 'tambahan');
+                    setDentalDiagnosisQueue(queue => queue.slice(1));
+                }
             }
             if (form === treatmentForm) {
                 treatmentForm.reset();
@@ -579,7 +596,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
     }
 
     function canSubmitEntry(form: typeof diagnosisForm | typeof treatmentForm | typeof prescriptionForm | typeof externalPrescriptionForm | typeof letterForm | typeof referralForm): boolean {
-        if (!(canEdit || (form === letterForm && canCorrect)) || saving || form.processing || !form.isDirty) return false;
+        if (!(canEdit || ((form === letterForm || form === referralForm) && canCorrect)) || saving || form.processing || !form.isDirty) return false;
         if (form === diagnosisForm) return Boolean(normalizeClinicalAnswer(diagnosisForm.data.nama_diagnosa) && (diagnosisForm.data.is_manual || diagnosisForm.data.kode_icd10.trim()));
         if (form === treatmentForm) return Number.isInteger(Number(treatmentForm.data.jumlah)) && Number(treatmentForm.data.jumlah) > 0 && Boolean(
             treatmentMode === 'icd9cm' ? treatmentForm.data.terminology_id
@@ -869,22 +886,44 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
             return;
         }
         const apply = () => {
-            const records = candidateFindings(group, candidate);
-            const surfaces = candidate.findingCode && !wholeToothFindingCodes.includes(candidate.findingCode) ? [...new Set(records.map(finding => finding.surface))] : ['W'];
-            const catalog = (dentalOptions.diagnosisCatalog ?? []).filter(term => term.codeSystem === 'icd10_who');
-            const terms = candidate.exact ? catalog.filter(term => term.code === candidate.code) : [];
-            const term = terms.find(term => term.codeSystem === diagnosisCodeSystem) ?? terms[0];
-            const system = term?.codeSystem ?? (catalog.some(entry => entry.codeSystem === diagnosisCodeSystem) ? diagnosisCodeSystem : catalog[0]?.codeSystem ?? diagnosisCodeSystem);
-            const note = [...new Set(records.map(finding => finding.detailSummary || finding.notes).filter(Boolean))].join('; ');
-            diagnosisForm.setData({ tooth_fdi: group.toothFdi, source_finding_code: candidate.findingCode ?? (candidate.label.includes('apikal') ? 'periapical' : 'pulpal'), surfaces, is_manual: false, code_system: system, code_release: term?.release ?? '', kode_icd10: term?.code ?? '', nama_diagnosa: term?.name ?? '', jenis: visit.diagnoses.some(diagnosis => diagnosis.type === 'utama') ? 'tambahan' : 'utama', keterangan: `Gigi ${group.toothFdi} (${dentalSurfaceLabel(surfaces)})${note ? ` — ${note}` : ''}` });
-            diagnosisForm.clearErrors();
-            setDiagnosisCodeSystem(system);
-            setIcdResults([]);
-            setIcdQuery(term ? '' : candidate.code);
-            navigateSection('diagnosa');
-            if (!term) toast.info('Pilih kode yang sesuai dengan hasil pemeriksaan. Usulan ini belum menjadi diagnosis.');
+            setDentalDiagnosisQueue([]);
+            prepareDentalDiagnosis(group, candidate);
         };
         if (hasDiagnosisDraft) confirmAction('Ganti isian diagnosis yang belum disimpan dengan temuan gigi ini?', apply, 'Gunakan temuan'); else apply();
+    }
+
+    function importAllDentalDiagnoses(): void {
+        if (!canEdit || saving) return;
+        if (physicalChanged || dentalForm.isDirty) {
+            toast.error('Simpan pemeriksaan dan temuan gigi sebelum mengimpornya ke diagnosis.');
+            return;
+        }
+        const pending = dentalDiagnosisGroups.flatMap(group => group.candidates
+            .filter(candidate => !isDentalDiagnosisRecorded(group, candidate, visit.diagnoses))
+            .map(candidate => ({ group, candidate })));
+        if (!pending.length) { toast.info('Seluruh usulan diagnosis sudah dicatat.'); return; }
+        const apply = () => {
+            setDentalDiagnosisQueue(pending.slice(1));
+            prepareDentalDiagnosis(pending[0].group, pending[0].candidate);
+        };
+        if (hasDiagnosisDraft) confirmAction('Ganti draf dan siapkan seluruh usulan secara bergiliran? Tinjau dan simpan setiap diagnosis; kode belum ditetapkan otomatis.', apply, 'Pilih semua temuan'); else apply();
+    }
+
+    function prepareDentalDiagnosis(group: DentalDiagnosisGroup, candidate: DentalDiagnosisCandidate): void {
+        const records = candidateFindings(group, candidate);
+        const surfaces = candidate.findingCode && !wholeToothFindingCodes.includes(candidate.findingCode) ? [...new Set(records.map(finding => finding.surface))] : ['W'];
+        const catalog = (dentalOptions.diagnosisCatalog ?? []).filter(term => term.codeSystem === 'icd10_who');
+        const terms = candidate.exact ? catalog.filter(term => term.code === candidate.code) : [];
+        const term = terms.find(term => term.codeSystem === diagnosisCodeSystem) ?? terms[0];
+        const system = term?.codeSystem ?? (catalog.some(entry => entry.codeSystem === diagnosisCodeSystem) ? diagnosisCodeSystem : catalog[0]?.codeSystem ?? diagnosisCodeSystem);
+        const note = [...new Set(records.map(finding => finding.detailSummary || finding.notes).filter(Boolean))].join('; ');
+        diagnosisForm.setData({ tooth_fdi: group.toothFdi, source_finding_code: candidate.findingCode ?? (candidate.label.includes('apikal') ? 'periapical' : 'pulpal'), surfaces, is_manual: false, code_system: system, code_release: term?.release ?? '', kode_icd10: term?.code ?? '', nama_diagnosa: term?.name ?? '', jenis: visit.diagnoses.some(diagnosis => diagnosis.type === 'utama') ? 'tambahan' : 'utama', keterangan: `Gigi ${group.toothFdi} (${dentalSurfaceLabel(surfaces)})${note ? ` — ${note}` : ''}` });
+        diagnosisForm.clearErrors();
+        setDiagnosisCodeSystem(system);
+        setIcdResults([]);
+        setIcdQuery(term ? '' : candidate.code);
+        navigateSection('diagnosa');
+        if (!term) toast.info('Pilih kode yang sesuai dengan hasil pemeriksaan. Usulan ini belum menjadi diagnosis.');
     }
 
     function deleteItem(url: string, confirmation: string) {
@@ -1521,7 +1560,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                     weight={visit.screening?.weight}
                 />
                 <Card className="scroll-mt-6 overflow-hidden" id="pemeriksaan-sections">
-                    <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as Tab)}>
+                    <Tabs value={activeTab} onValueChange={(value) => navigateSection(value as Tab)}>
                     <TabsList aria-label="Bagian pemeriksaan">
                         {showSoapTab && <TabsTrigger className="min-h-12 px-3 sm:px-4" value="soap"><FileText aria-hidden="true" className="size-4" />SOAP langsung</TabsTrigger>}
                         {tabs.map(renderTabTrigger)}
@@ -2055,7 +2094,9 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 </Button>
                             }
                             onImport={importDentalDiagnosis}
+                            onImportAll={importAllDentalDiagnoses}
                         />}
+                        {isDental && dentalDiagnosisQueue.length > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm"><p>Tinjau dan simpan draf saat ini. Berikutnya: {dentalDiagnosisQueue.length} usulan diagnosis akan diisi bergiliran.</p><Button type="button" size="sm" variant="secondary" onClick={() => setDentalDiagnosisQueue([])}>Hentikan antrean usulan</Button></div>}
                         {!isDental && <GeneralDiagnosisSuggestions
                             bodyMap={visit.examination?.bodyMap}
                             onReview={() => navigateSection(physicalTab)}
@@ -2489,7 +2530,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             <div><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-rujukan"><ArrowLeft aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Rujukan internal</h3><p className="mt-1 text-sm text-neutral-500">Pilih poli tujuan dan catat kebutuhan konsultasi. Setelah rujukan diterbitkan, admin mendaftarkan kunjungan tujuan dari Persuratan.</p></div>
                             <Button asChild size="sm" variant="secondary"><Link href="/persuratan#rujukan-internal">Lihat daftar rujukan</Link></Button>
                         </div>
-                        <fieldset className="min-w-0" disabled={!canEdit || saving}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, referralForm, `/pelayanan/pemeriksaan/${visit.id}/rujukan`)}><div className="grid items-end gap-4 md:grid-cols-2"><Field error={referralForm.errors.ke_poli_id} htmlFor="ke_poli_id" label="Poliklinik tujuan" required><Select id="ke_poli_id" onChange={(event) => referralForm.setData('ke_poli_id', event.target.value)} required value={referralForm.data.ke_poli_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field><Field error={referralForm.errors.surat_template_id} htmlFor="referral-template" label="Template rujukan"><Select id="referral-template" onChange={(event) => referralForm.setData('surat_template_id', event.target.value)} value={referralForm.data.surat_template_id}><option value="">Format standar klinik</option>{correspondenceTemplates.filter((template) => template.type === 'rujukan_internal').map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</Select></Field></div><Field error={referralForm.errors.konten_surat} htmlFor="referral-content" label="Isi surat rujukan"><Textarea id="referral-content" onChange={(event) => referralForm.setData('konten_surat', event.target.value)} placeholder="Kosongkan untuk menggunakan isi template" rows={4} value={referralForm.data.konten_surat} /></Field><Field error={referralForm.errors.catatan} htmlFor="catatan-rujukan" label="Catatan konsultasi"><Textarea id="catatan-rujukan" placeholder="Keterangan tambahan untuk konsultasi" onChange={(event) => referralForm.setData('catatan', event.target.value)} rows={3} value={referralForm.data.catatan} /></Field><div className="flex justify-end"><Button disabled={!canSubmitEntry(referralForm)} type="submit"><Plus className="size-4" />Kirim rujukan</Button></div></form></fieldset>
+                        <fieldset className="min-w-0" disabled={(!canEdit && !canCorrect) || saving}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, referralForm, `/pelayanan/pemeriksaan/${visit.id}/rujukan`)}><div className="grid items-end gap-4 md:grid-cols-2"><Field error={referralForm.errors.ke_poli_id} htmlFor="ke_poli_id" label="Poliklinik tujuan" required><Select id="ke_poli_id" onChange={(event) => referralForm.setData('ke_poli_id', event.target.value)} required value={referralForm.data.ke_poli_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field><Field error={referralForm.errors.surat_template_id} htmlFor="referral-template" label="Template rujukan"><Select id="referral-template" onChange={(event) => referralForm.setData('surat_template_id', event.target.value)} value={referralForm.data.surat_template_id}><option value="">Format standar klinik</option>{correspondenceTemplates.filter((template) => template.type === 'rujukan_internal').map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</Select></Field></div><Field error={referralForm.errors.konten_surat} htmlFor="referral-content" label="Isi surat rujukan"><Textarea id="referral-content" onChange={(event) => referralForm.setData('konten_surat', event.target.value)} placeholder="Kosongkan untuk menggunakan isi template" rows={4} value={referralForm.data.konten_surat} /></Field><Field error={referralForm.errors.catatan} htmlFor="catatan-rujukan" label="Catatan konsultasi"><Textarea id="catatan-rujukan" placeholder="Keterangan tambahan untuk konsultasi" onChange={(event) => referralForm.setData('catatan', event.target.value)} rows={3} value={referralForm.data.catatan} /></Field><div className="flex justify-end"><Button disabled={!canSubmitEntry(referralForm)} type="submit"><Plus className="size-4" />Kirim rujukan</Button></div></form></fieldset>
                         <section className="space-y-3" aria-labelledby="referral-history-title">
                             <h4 className="text-sm font-semibold text-neutral-900" id="referral-history-title">Riwayat rujukan</h4>
                             <div className="overflow-hidden rounded-xl border border-neutral-200">

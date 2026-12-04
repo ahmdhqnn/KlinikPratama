@@ -10,6 +10,7 @@ use App\GeneralConsentService;
 use App\Models\GeneralConsent;
 use App\Models\Kunjungan;
 use App\PerawatClinicResolver;
+use App\ProcedureConsentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -143,22 +144,46 @@ class GeneralConsentController extends Controller
         return back()->with('success', 'Keputusan persetujuan umum tercatat. Bukti sebelumnya tetap tersimpan.');
     }
 
-    public function verify(Request $request, string $token, GeneralConsentService $service, DocumentVerificationQr $qr, ClinicalAuditRecorder $audit): \Illuminate\Http\Response
+    public function verify(Request $request, string $token, GeneralConsentService $service, DocumentVerificationQr $qr, ClinicalAuditRecorder $audit): \Symfony\Component\HttpFoundation\Response
     {
         $consent = GeneralConsent::where('signature_token', $token)->firstOrFail();
-        $visit = Kunjungan::findOrFail($consent->kunjungan_id);
+        $visit = Kunjungan::with('pasien')->findOrFail($consent->kunjungan_id);
         $this->authorizePatientConsentView($request, $visit);
         $audit->record($request, 'general_consent.view', $visit->pasien_id, $visit->id, ['consent_id' => $consent->id, 'purpose' => 'verification']);
 
         $valid = $service->verifies($consent);
         $current = $service->latest($visit)?->is($consent) && $consent->text_version === GeneralConsentService::VERSION;
 
-        return response()->view('general-consent-verification', [
-            'valid' => $valid, 'current' => $current, 'consent' => $consent, 'visit' => $visit,
+        return Inertia::render('pelayanan/kunjungan/general-consent-verification', [
+            'valid' => $valid,
+            'current' => $current,
             'clinic' => app(ClinicDocumentProfile::class)->data(),
-            'recorder' => DB::table('users')->where('id', $consent->recorded_by)->value('name'),
+            'backUrl' => route('general-consent.show', $visit),
+            'visit' => [
+                'number' => $visit->no_kunjungan,
+                'patientName' => $visit->pasien->nama,
+                'medicalRecordNumber' => $visit->pasien->no_rm,
+            ],
+            'consent' => $valid ? [
+                'decision' => $consent->decision,
+                'decisionLabel' => match ($consent->decision) {
+                    'accepted' => 'Setuju',
+                    'refused' => 'Menolak setelah penjelasan',
+                    'withdrawn' => 'Persetujuan dicabut',
+                },
+                'signerName' => $consent->signer_name,
+                'relationshipLabel' => ProcedureConsentService::RELATIONSHIP_LABELS[$consent->signer_relationship] ?? $consent->signer_relationship,
+                'representativeVerification' => $consent->representative_verification,
+                'recorder' => DB::table('users')->where('id', $consent->recorded_by)->value('name') ?? 'Petugas historis',
+                'recordedAt' => $consent->recorded_at->format('d/m/Y H:i:s T'),
+                'reason' => $consent->reason,
+                'textVersion' => $consent->text_version,
+                'textSnapshot' => $consent->text_snapshot,
+            ] : null,
             'qrDataUrl' => $valid ? $qr->dataUrl(route('general-consent.verify', $token)) : null,
-        ], $valid ? 200 : 409, ['Cache-Control' => 'private, no-store']);
+        ])->toResponse($request)
+            ->setStatusCode($valid ? 200 : 409)
+            ->header('Cache-Control', 'private, no-store');
     }
 
     private function authorizePatientConsentView(Request $request, Kunjungan $originVisit): void

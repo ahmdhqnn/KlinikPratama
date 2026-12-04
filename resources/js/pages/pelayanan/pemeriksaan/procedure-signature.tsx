@@ -1,16 +1,14 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, type FormEvent } from 'react';
 import { QrCodePreview } from '@/components/qr-code-preview';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { FormActionFooter } from '@/components/ui/form-action-footer';
 import { confirmReason } from '@/components/ui/confirm-dialog';
-import { handleBackNavigation } from '@/lib/navigation';
 
 const descriptions = {
     waiting: 'Menunggu pasien atau wakil membubuhkan tanda tangan.',
@@ -34,7 +32,6 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
     backUrl?: string; workflowUrl: string; evidenceUrl: string | null;
 }) {
     const form = useForm({ witnessed: false });
-    const [patientDialogOpen, setPatientDialogOpen] = useState(false);
     const url = `/persetujuan-tindakan/sesi/${id}`;
 
     useEffect(() => {
@@ -46,10 +43,6 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
             });
         }, 4000);
         return () => window.clearInterval(interval);
-    }, [status]);
-
-    useEffect(() => {
-        if (status !== 'waiting') setPatientDialogOpen(false);
     }, [status]);
 
     function confirm(event: FormEvent) {
@@ -68,7 +61,7 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Button asChild size="sm" variant="secondary">
-                        <Link href={workflowUrl} onClick={(event) => handleBackNavigation(event, workflowUrl)}>
+                        <Link href={workflowUrl}>
                             <ArrowLeft className="size-4" />{canWitness ? 'Kembali ke dasbor perawat' : 'Kembali ke pemeriksaan'}
                         </Link>
                     </Button>
@@ -99,7 +92,7 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                         <div className="space-y-2 text-sm">
                             <p>Pasien memindai QR dan memasukkan kode pendamping berikut.</p>
                             <p className="text-2xl font-semibold tracking-widest tabular-nums">{code}</p>
-                            {patientUrl && <Button onClick={() => setPatientDialogOpen(true)} size="sm" type="button" variant="secondary">Tanda tangan di perangkat ini</Button>}
+                            {patientUrl && <><Button asChild size="sm" variant="secondary"><a href={patientUrl} target="_blank" rel="noopener noreferrer">Tanda tangan di perangkat ini</a></Button><p className="text-xs text-neutral-500">Formulir dibuka di tab baru. Setelah selesai, tutup tab tersebut untuk kembali ke sesi ini.</p></>}
                         </div>
                     </div>}
                     {canWitness && status === 'signed' && <form className="space-y-3" onSubmit={confirm}>
@@ -124,16 +117,5 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                 </CardContent>
             </Card>
         </div>
-        {patientUrl && <Dialog open={patientDialogOpen} onOpenChange={setPatientDialogOpen}>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle>Keputusan tindakan pasien</DialogTitle>
-                    <DialogDescription>
-                        Pasien atau wakil dapat langsung mengisi keputusan dan tanda tangan di bawah ini.{code ? <> Kode pendamping: <strong className="font-sans tabular-nums tracking-widest text-neutral-950">{code}</strong></> : null}
-                    </DialogDescription>
-                </DialogHeader>
-                <iframe className="h-[70dvh] w-full rounded-xl border border-neutral-200 bg-white" src={patientUrl} title="Formulir keputusan tindakan pasien" />
-            </DialogContent>
-        </Dialog>}
     </>;
 }

@@ -902,7 +902,7 @@ class PasienController extends Controller
                     'attachments' => $visit->attachmentSummaries(),
                     'attachmentArchive' => $visit->attachmentSummaries(true),
                     'screening' => $visit->screening ? [
-                        'summary' => $visit->screening->handoverSummary(),
+                        'summary' => $visit->screening->handoverSummary(includeUnassessed: false),
                         'submittedAt' => $visit->screening->submitted_at?->format('d/m/Y H:i'),
                         'recordedBy' => $visit->screening->petugas?->nama ?? $visit->screening->recordedBy?->name,
                         'systolic' => $visit->screening->td_sistole,
@@ -1051,7 +1051,7 @@ class PasienController extends Controller
         return array_filter([
             ...ClinicalWorkflowSettings::summarizeDoctorAssessment($note['clinical_assessment'] ?? null),
             ...collect($note['supporting_exams'] ?? [])->mapWithKeys(fn ($value, $key): array => ['Penunjang - '.($supportingLabels[$key] ?? $key) => $value])->all(),
-            ...GeneralAssessment::systemSummary($systems, $labels),
+            ...GeneralAssessment::systemSummary($systems, $labels, includeUnassessed: false),
             'Riwayat sosial' => $note['riwayat_sosial'] ?? null,
             'Kondisi akhir' => $note['kondisi_akhir'] ?? null,
             'Status akhir' => $note['disposisi'] ?? null,

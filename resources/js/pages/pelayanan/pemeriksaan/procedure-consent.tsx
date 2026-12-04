@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
-import { handleBackNavigation } from "@/lib/navigation";
+
 import { signingCredentialFieldConfig } from "@/lib/signing-credential";
 import type { SharedProps } from "@/types";
 import {
@@ -287,7 +287,7 @@ export default function ProcedureConsent({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild size="sm" variant="secondary">
-                            <Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}>
+                            <Link href={backUrl}>
                                 <ArrowLeft className="size-4" />
                                 Kembali ke pelayanan
                             </Link>

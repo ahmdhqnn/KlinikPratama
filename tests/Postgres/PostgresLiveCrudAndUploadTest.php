@@ -51,6 +51,10 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             }
         }
 
+        if (! $pgReady && filter_var(env('DB_TEST_REQUIRE_POSTGRES', false), FILTER_VALIDATE_BOOL)) {
+            $this->fail('PostgreSQL audit was required, but the isolated *_test database is unavailable.');
+        }
+
         if ($pgReady) {
             Config::set('database.default', 'pgsql');
             Config::set('database.connections.pgsql.host', $host);

@@ -3,14 +3,25 @@
 namespace App\Imports;
 
 use App\Models\Obat;
+use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithValidation;
 
-class ObatImport implements ToModel, WithHeadingRow, WithValidation
+class ObatImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithMultipleSheets, WithValidation
 {
+    public int $count = 0;
+
+    public function sheets(): array
+    {
+        return [0 => $this];
+    }
+
     public function model(array $row): ?Obat
     {
+        $this->count++;
+
         return new Obat([
             'kode' => $row['kode'],
             'kode_kfa' => $row['kode_kfa'] ?? null,
@@ -30,11 +41,14 @@ class ObatImport implements ToModel, WithHeadingRow, WithValidation
     public function rules(): array
     {
         return [
-            'kode' => ['required', 'string', 'max:100'],
-            'nama' => ['required', 'string', 'max:255'],
-            'jenis' => ['nullable', 'in:obat,bhp,alkes'],
+            'kode' => ['required', 'string', 'max:30', 'unique:obat,kode'],
+            'kode_kfa' => ['nullable', 'string', 'max:30'],
+            'nama' => ['required', 'string', 'max:200'],
+            'satuan_besar' => ['nullable', 'string', 'max:50'],
+            'satuan_kecil' => ['nullable', 'string', 'max:50'],
+            'jenis' => ['nullable', 'in:obat,bhp'],
             'konversi_satuan' => ['nullable', 'numeric', 'min:1'],
-            'stok_minimum' => ['nullable', 'numeric', 'min:0'],
+            'stok_minimum' => ['nullable', 'integer', 'min:0'],
         ];
     }
 }

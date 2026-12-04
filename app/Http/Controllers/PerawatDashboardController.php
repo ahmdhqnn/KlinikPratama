@@ -57,7 +57,6 @@ class PerawatDashboardController extends Controller
         return Inertia::render('perawat/dashboard', [
             'clinicName' => $nurse->poliklinik->nama,
             'signatureWitnessQueue' => fn () => ProcedureSignatureSession::pending()
-                ->where(fn ($query) => $query->whereNull('signed_at')->orWhereDate('signed_at', $today))
                 ->whereHas('procedure', fn ($query) => $query->whereNull('voided_at')->whereNull('performed_at')
                     ->where('execution_status', 'pending')->whereHas('kunjungan', fn ($visits) => $visits
                     ->where('poliklinik_id', $clinicId)->whereIn('status', ['pemeriksaan', 'tindakan'])))
