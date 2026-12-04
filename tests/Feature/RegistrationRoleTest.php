@@ -262,7 +262,7 @@ class RegistrationRoleTest extends TestCase
             ->where('auth.user.role', 'perawat')
             ->where('stats.total_kunjungan', 3)
             ->where('stats.total_kunjungan_hari_ini', 1)
-            ->where('stats.menunggu_ttv', 1)
+            ->where('stats.menunggu_ttv', 2)
             ->where('stats.menunggu_ttv_hari_ini', 1)
             ->where('stats.siap_dokter', 1)
             ->where('stats.siap_dokter_hari_ini', 0)
