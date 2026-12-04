@@ -23,6 +23,21 @@ class Poliklinik extends Model
         return $query->where('is_active', true)->whereIn('jenis', ['umum', 'gigi']);
     }
 
+    public static function forSeeding(string $type, string $name, string $defaultCode): self
+    {
+        $matches = self::registrable()->where('jenis', $type)
+            ->whereRaw('lower(trim(nama)) = ?', [mb_strtolower(trim($name))])->get();
+
+        if ($matches->count() > 1) {
+            throw new \RuntimeException('Tinjau duplikasi poli aktif sebelum seeding: '.$matches->pluck('kode')->join(', '));
+        }
+
+        return $matches->first() ?? self::firstOrCreate(
+            ['kode' => $defaultCode, 'jenis' => $type, 'is_active' => true],
+            ['nama' => $name],
+        );
+    }
+
     public function depoObat(): BelongsTo
     {
         return $this->belongsTo(DepoObat::class, 'depo_obat_id');

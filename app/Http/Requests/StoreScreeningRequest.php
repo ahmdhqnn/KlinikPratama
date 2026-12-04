@@ -184,7 +184,7 @@ class StoreScreeningRequest extends FormRequest
                     }
                 }
                 $unmeasurable = $this->route('kunjungan')->poliklinik?->jenis === 'gigi' ? $this->boolean('dental_vitals_unmeasurable') : $this->boolean('vitals_unmeasurable');
-                if ($unmeasurable && ! $this->filled('alasan_pengukuran_tidak_lengkap')) {
+                if ($unmeasurable && ! $this->hasNarrativeDetail('alasan_pengukuran_tidak_lengkap')) {
                     $validator->errors()->add('alasan_pengukuran_tidak_lengkap', 'Catat alasan TTV tidak dapat diukur, observasi cepat, dan serah terima ke dokter.');
                 }
                 foreach ($unmeasurable ? ['kesadaran', 'pola_pernapasan'] : ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi'] as $field) {
@@ -227,7 +227,7 @@ class StoreScreeningRequest extends FormRequest
             if (array_intersect(['none', 'unknown'], $flags) && count($flags) > 1) {
                 $validator->errors()->add('dental_red_flags', 'Pilihan tidak ditemukan atau belum dapat dinilai harus dipilih sendiri.');
             }
-            if ($final && ($this->input('extraoral_symmetry') === 'asymmetric' || $this->input('extraoral_swelling') === 'present' || array_diff($flags, ['none']) !== []) && ! $this->hasNarrativeDetail('extraoral_notes')) {
+            if ($final && ($this->input('extraoral_symmetry') === 'asymmetric' || $this->input('extraoral_swelling') === 'present' || array_diff($flags, ['none']) !== []) && ! $this->filled('extraoral_notes')) {
                 $validator->errors()->add('extraoral_notes', 'Jelaskan lokasi, sisi, temuan / kendala, serta tindak lanjut atau komunikasi kepada dokter.');
             }
             foreach (['pemicu_nyeri_gigi', 'risiko_medis_gigi', 'riwayat_infeksi_gigi'] as $field) {

@@ -348,17 +348,30 @@ class PasienController extends Controller
                 ];
             } else {
                 $docQuery->whereNull('archived_at');
-                $documentsTotal = (clone $docQuery)->count();
-                $documents = $docQuery->latest('document_date')->latest('id')->limit(5)->get()
+                $docPaginator = $docQuery->latest('document_date')->latest('id')
+                    ->paginate(4, ['*'], 'doc_page')
+                    ->withQueryString();
+                $documentsTotal = $docPaginator->total();
+                $documents = $docPaginator->getCollection()
                     ->map(fn (PatientDocument $doc): array => $this->serializeDocument($user, $pasien, $doc))->values()->all();
+                $documentsPagination = [
+                    'currentPage' => $docPaginator->currentPage(),
+                    'lastPage' => $docPaginator->lastPage(),
+                    'from' => $docPaginator->firstItem(),
+                    'to' => $docPaginator->lastItem(),
+                    'total' => $docPaginator->total(),
+                    'previousUrl' => $docPaginator->previousPageUrl(),
+                    'nextUrl' => $docPaginator->nextPageUrl(),
+                ];
             }
 
             $documentPermissions = $this->documentPermissionsPayload($request, $user, $pasien, $perawatClinicResolver);
         }
 
         $clinicalNotes = [];
+        $clinicalNotesPagination = null;
         if ($canViewRme && $data['section'] === 'informasi') {
-            $clinicalNotes = $this->authorizedVisits($request, $pasien, $perawatClinicResolver)
+            $notesPaginator = $this->authorizedVisits($request, $pasien, $perawatClinicResolver)
                 ->whereHas('pemeriksaan')
                 ->with([
                     'poliklinik:id,nama',
@@ -366,7 +379,10 @@ class PasienController extends Controller
                     'pemeriksaan.diagnosa',
                     'screening:id,kunjungan_id,keluhan',
                 ])
-                ->latest('tanggal')->latest('id')->limit(4)->get()
+                ->latest('tanggal')->latest('id')
+                ->paginate(4, ['*'], 'note_page')
+                ->withQueryString();
+            $clinicalNotes = $notesPaginator->getCollection()
                 ->map(function ($visit) use ($pasien): array {
                     $primaryDiag = $visit->pemeriksaan?->diagnosa?->firstWhere('jenis', 'utama')
                         ?? $visit->pemeriksaan?->diagnosa?->first();
@@ -384,6 +400,15 @@ class PasienController extends Controller
                         'detailUrl' => route('pelayanan.pasien.rekam-medis', [$pasien, 'kunjungan_id' => $visit->id]),
                     ];
                 })->values()->all();
+            $clinicalNotesPagination = [
+                'currentPage' => $notesPaginator->currentPage(),
+                'lastPage' => $notesPaginator->lastPage(),
+                'from' => $notesPaginator->firstItem(),
+                'to' => $notesPaginator->lastItem(),
+                'total' => $notesPaginator->total(),
+                'previousUrl' => $notesPaginator->previousPageUrl(),
+                'nextUrl' => $notesPaginator->nextPageUrl(),
+            ];
         }
 
         $adminSummary = null;
@@ -432,6 +457,7 @@ class PasienController extends Controller
             'documentFilters' => $documentFilters,
             'documentPermissions' => $documentPermissions,
             'clinicalNotes' => $clinicalNotes,
+            'clinicalNotesPagination' => $clinicalNotesPagination,
             'adminSummary' => $adminSummary,
             'permissions' => [
                 'viewRme' => $canViewRme,
@@ -876,7 +902,7 @@ class PasienController extends Controller
                     'attachments' => $visit->attachmentSummaries(),
                     'attachmentArchive' => $visit->attachmentSummaries(true),
                     'screening' => $visit->screening ? [
-                        'summary' => $visit->screening->handoverSummary(),
+                        'summary' => $visit->screening->handoverSummary(includeUnassessed: false),
                         'submittedAt' => $visit->screening->submitted_at?->format('d/m/Y H:i'),
                         'recordedBy' => $visit->screening->petugas?->nama ?? $visit->screening->recordedBy?->name,
                         'systolic' => $visit->screening->td_sistole,
@@ -1025,7 +1051,7 @@ class PasienController extends Controller
         return array_filter([
             ...ClinicalWorkflowSettings::summarizeDoctorAssessment($note['clinical_assessment'] ?? null),
             ...collect($note['supporting_exams'] ?? [])->mapWithKeys(fn ($value, $key): array => ['Penunjang - '.($supportingLabels[$key] ?? $key) => $value])->all(),
-            ...GeneralAssessment::systemSummary($systems, $labels),
+            ...GeneralAssessment::systemSummary($systems, $labels, includeUnassessed: false),
             'Riwayat sosial' => $note['riwayat_sosial'] ?? null,
             'Kondisi akhir' => $note['kondisi_akhir'] ?? null,
             'Status akhir' => $note['disposisi'] ?? null,

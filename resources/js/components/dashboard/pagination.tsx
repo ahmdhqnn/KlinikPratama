@@ -12,8 +12,16 @@ export interface PaginationData {
     nextUrl: string | null;
 }
 
-export function Pagination({ pagination, onPageChange }: { pagination: PaginationData; onPageChange?: (page: number) => void }) {
-    if (pagination.total === 0) {
+export function Pagination({
+    pagination,
+    onPageChange,
+    onlyWhenNeeded = false,
+}: {
+    pagination: PaginationData;
+    onPageChange?: (page: number) => void;
+    onlyWhenNeeded?: boolean;
+}) {
+    if (pagination.total === 0 || (onlyWhenNeeded && pagination.lastPage <= 1)) {
         return null;
     }
 

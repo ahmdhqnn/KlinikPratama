@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pendaftaran;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicDocumentNumber;
+use App\ClinicDocumentProfile;
 use App\DateRangeFilter;
 use App\EffectiveDiagnosisReport;
 use App\Exports\DiagnosisExport;
@@ -15,7 +16,6 @@ use App\InternalReferralDirectory;
 use App\JadwalPraktikResolver;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
-use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
@@ -35,7 +35,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -1142,16 +1141,8 @@ class RegistrationController extends Controller
             })
             ->count();
 
-        $clinic = KlinikSetting::first();
-
         return Inertia::render('pendaftaran/cetak-antrian', [
-            'clinic' => [
-                'name' => $clinic?->nama_klinik ?: 'Klinik Pratama',
-                'address' => $clinic?->alamat,
-                'phone' => $clinic?->telepon,
-                'email' => $clinic?->email,
-                'logoUrl' => $clinic?->logo ? Storage::disk('public')->url($clinic->logo) : null,
-            ],
+            'clinic' => app(ClinicDocumentProfile::class)->data(),
             'ticket' => [
                 'queueNumber' => $antrian,
                 'visitNumber' => $kunjungan->no_kunjungan,

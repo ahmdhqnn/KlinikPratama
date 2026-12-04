@@ -53,10 +53,26 @@ interface AppUser {
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;
+    hasSigningPin?: boolean;
+    mustSetupSigningPin?: boolean;
+}
+
+interface NurseConfirmationItem {
+    key: string;
+    kind: string;
+    title: string;
+    description: string;
+    actionLabel: string;
+    url: string;
 }
 
 interface SharedPageProps extends PageProps {
-    nurseQueues?: { assessment: number; treatments: number } | null;
+    nurseQueues?: {
+        assessment: number;
+        treatments: number;
+        witnesses?: number;
+        confirmations?: NurseConfirmationItem[];
+    } | null;
     adminQueues?: { assessment: number; treatments: number; examinations: number; handovers: number } | null;
     doctorQueues?: { examinations: number } | null;
     registrationReferralCount?: number | null;
@@ -198,6 +214,7 @@ function getPageTitle(component: string): string {
     const titles: Record<string, string> = {
         'admin/audit-bantuan': 'Audit bantuan layanan',
         'admin/log-aktivitas': 'Log aktivitas',
+        'admin/log-aktivitas-print': 'Cetak log aktivitas',
         'admin/laporan': 'Pusat laporan',
         'auth/login': 'Masuk',
         'auth/assistance': 'Bantuan akses',
@@ -237,6 +254,7 @@ function getPageTitle(component: string): string {
         'pelayanan/kunjungan/form': 'Data kunjungan',
         'pelayanan/kunjungan/show': 'Detail kunjungan',
         'pelayanan/kunjungan/general-consent': 'Persetujuan umum',
+        'pelayanan/kunjungan/general-consent-verification': 'Bukti verifikasi persetujuan umum',
         'pelayanan/kunjungan/antrian': 'Monitoring kunjungan & antrean',
         'pelayanan/pemeriksaan/index': 'Pemeriksaan dokter',
         'pelayanan/pemeriksaan/show': 'Pemeriksaan klinis',
@@ -285,6 +303,14 @@ function getPageTitle(component: string): string {
 
 const breadcrumbLabels: Record<string, string> = {
     admin: 'Administrasi',
+    cetak: 'Cetak dokumen',
+    farmasi: 'Farmasi',
+    kunjungan: 'Kunjungan',
+    persuratan: 'Persuratan',
+    verifikasi: 'Verifikasi',
+    'persetujuan-umum': 'Persetujuan umum',
+    'log-aktivitas': 'Log aktivitas',
+    'audit-bantuan': 'Audit bantuan',
     screening: 'Pengkajian awal',
     pemeriksaan: 'Pemeriksaan dokter',
     'tindakan-perawat': 'Tindakan perawat',
@@ -504,7 +530,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
-        const queueProps: Record<string, string> = { admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues' };
+        const queueProps: Record<string, string> = { admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
         const queueProp = queueProps[user?.role ?? ''];
         if (!queueProp) {
             return;
@@ -515,7 +541,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 router.reload({ only: [queueProp], async: true });
             }
         };
-        const interval = window.setInterval(refreshQueues, 30_000);
+        const interval = window.setInterval(refreshQueues, user?.role === 'perawat' ? 15_000 : 30_000);
         window.addEventListener('focus', refreshQueues);
 
         return () => {
@@ -523,6 +549,62 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             window.removeEventListener('focus', refreshQueues);
         };
     }, [user?.role]);
+
+    useEffect(() => {
+        if (user?.role !== 'perawat' || typeof window === 'undefined') {
+            return;
+        }
+
+        const items = nurseQueues?.confirmations ?? [];
+        const storageKey = `klinik:nurse-confirmations:${user.id}`;
+        let seen = new Set<string>();
+        try {
+            const raw = window.sessionStorage.getItem(storageKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    seen = new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
+                }
+            }
+        } catch {
+            seen = new Set<string>();
+        }
+
+        const activeKeys = new Set(items.map((item) => item.key));
+        const nextSeen = new Set([...seen].filter((key) => activeKeys.has(key)));
+
+        for (const item of items) {
+            if (nextSeen.has(item.key)) {
+                continue;
+            }
+            nextSeen.add(item.key);
+            const targetPath = (() => {
+                try {
+                    return new URL(item.url, window.location.origin).pathname;
+                } catch {
+                    return item.url.split(/[?#]/, 1)[0];
+                }
+            })();
+            if (pathname === targetPath) {
+                continue;
+            }
+            toast.warning(item.title, {
+                id: `nurse-confirm-${item.key}`,
+                description: item.description,
+                duration: 12000,
+                action: {
+                    label: item.actionLabel,
+                    onClick: () => router.visit(item.url),
+                },
+            });
+        }
+
+        try {
+            window.sessionStorage.setItem(storageKey, JSON.stringify([...nextSeen]));
+        } catch {
+            // Ignore private-browsing storage quota errors.
+        }
+    }, [nurseQueues?.confirmations, pathname, user?.id, user?.role]);
 
     useEffect(() => {
         if (flash.success) {

@@ -1,4 +1,5 @@
 import { SearchResultsSkeleton } from '@/components/loading-skeletons';
+import { ActionButton } from '@/components/ui/action-button';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,8 +11,8 @@ import { useForm } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
 
 interface Term { id: number; code: string; display: string; release: string; }
-export function ProcedureCodingReview({ visitId, procedureId, name, revision, searchUrl, disabled }: {
-    visitId: number; procedureId: number; name: string; revision: string; searchUrl: string; disabled: boolean;
+export function ProcedureCodingReview({ visitId, procedureId, name, revision, searchUrl, disabled, iconOnly = false }: {
+    visitId: number; procedureId: number; name: string; revision: string; searchUrl: string; disabled: boolean; iconOnly?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -43,7 +44,9 @@ export function ProcedureCodingReview({ visitId, procedureId, name, revision, se
     }
 
     return <>
-        <Button disabled={disabled} type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>Tinjau coding</Button>
+        {iconOnly
+            ? <ActionButton action="adjust" disabled={disabled} label={`Tinjau coding ${name}`} onClick={() => setOpen(true)} type="button" />
+            : <Button disabled={disabled} type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>Tinjau coding</Button>}
         <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Review coding tindakan</DialogTitle><DialogDescription>{name}. Tentukan pemetaan prosedur atau alasan tidak memerlukan coding prosedur medis.</DialogDescription></DialogHeader>
             <form className="space-y-4 text-left" onSubmit={submit}><fieldset className="space-y-4" disabled={form.processing}>
                 <Field htmlFor={`coding-classification-${procedureId}`} label="Klasifikasi coding" error={form.errors.classification}><Select id={`coding-classification-${procedureId}`} value={form.data.classification} onChange={(event) => { form.setData('classification', event.target.value); form.setData('terminology_id', ''); setSelected(null); setQuery(''); }}><option value="mapped">Prosedur medis — ICD-9-CM</option><option value="not_applicable">Perawatan yang tidak memerlukan kode prosedur</option></Select></Field>

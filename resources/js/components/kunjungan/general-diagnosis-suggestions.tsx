@@ -4,7 +4,7 @@ import { ClipboardPlus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { findingLocation, type BodyMapData } from '@/lib/body-map';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
 
@@ -15,7 +15,9 @@ interface Props {
     disabled: boolean;
     adult?: boolean;
     codeSystem?: string;
+    onReview?: () => void;
     headerAction?: ReactNode;
+    onSelectFinding?: (source: string) => void;
     onSearch: (term: string, source: string) => void;
 }
 
@@ -39,11 +41,13 @@ export function generalDiagnosisSources({
     });
 }
 
-export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onSearch }: Props) {
+export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onReview, onSelectFinding, onSearch }: Props) {
     const findings = generalDiagnosisSources({ bodyMap, physicalExam, physicalSystems });
     const [selection, setSelection] = useState<{ id: string; term: string } | null>(null);
-    const selected = findings.find(finding => finding.id === selection?.id);
-    const context = selected && ('context' in selected ? selected.context : `${selected.label}: ${selected.value}`);
+    const allSelected = selection?.id === 'all';
+    const allContext = findings.map(finding => 'context' in finding ? finding.context : `${finding.label}: ${finding.value}`).join('\n');
+    const selected = allSelected ? { id: 'all', label: 'Semua temuan pemeriksaan', value: findings.map(finding => finding.value).join('; '), context: allContext } : findings.find(finding => finding.id === selection?.id);
+    const context = selected ? ('context' in selected && typeof selected.context === 'string' ? selected.context : `${selected.label}: ${selected.value}`) : '';
     const term = selected ? selection?.term ?? '' : '';
 
     return <section aria-labelledby="general-diagnosis-suggestions-title" className="min-w-0 space-y-3 rounded-xl border border-neutral-200 p-4">
@@ -53,15 +57,22 @@ export function GeneralDiagnosisSuggestions({ bodyMap, physicalExam, physicalSys
         </div>
         {findings.length === 0 ? <p className="text-sm text-neutral-600">Simpan temuan pemeriksaan fisik untuk memulai pencarian dari temuan.</p> : <>
             <p className="text-sm text-neutral-600">Pilih temuan tersimpan, lalu gunakan istilah yang sesuai dengan hasil pemeriksaan. Tinjau konteks dan hasil katalog sebelum memilih kode.</p>
-            <Field htmlFor="general-diagnosis-source" label="Temuan pemeriksaan">
-                <Select id="general-diagnosis-source" value={selected?.id ?? ''} disabled={disabled} onChange={event => {
-                    const finding = findings.find(item => item.id === event.target.value);
-                    setSelection(finding ? { id: finding.id, term: generalFindingSearch(finding.value) } : null);
-                }}>
-                    <option value="">Pilih temuan tersimpan</option>
-                    {findings.map(finding => <option key={finding.id} value={finding.id}>{finding.label} · {finding.value.replace(/\s+/g, ' ').slice(0, 100)}</option>)}
-                </Select>
-            </Field>
+            <Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={allSelected} onClick={() => {
+                setSelection({ id: 'all', term: '' });
+                onSelectFinding?.(allContext);
+            }}>Pilih semua temuan dan isi keterangan</Button>
+            <TableScroll className="overflow-x-auto"><Table aria-label="Temuan asal usulan diagnosis" className="min-w-[32rem]">
+                <TableHeader><TableRow><TableHead>Lokasi / sistem</TableHead><TableHead>Temuan</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
+                <TableBody>{findings.map(finding => <TableRow key={finding.id}>
+                    <TableCell>{finding.label}</TableCell><TableCell className="whitespace-pre-wrap break-words">{finding.value}</TableCell>
+                    <TableCell><Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={selected?.id === finding.id} onClick={() => {
+                        setSelection({ id: finding.id, term: generalFindingSearch(finding.value) });
+                        onSelectFinding?.('context' in finding ? finding.context : `${finding.label}: ${finding.value}`);
+                    }}>{selected?.id === finding.id ? 'Terpilih' : 'Pilih temuan'}</Button></TableCell>
+                </TableRow>)}</TableBody>
+            </Table></TableScroll>
+            {onReview && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-surface p-3"><div><p className="text-sm font-semibold">{selected?.label ?? 'Pemeriksaan fisik'}</p><p className="text-xs text-neutral-600">Lokasi dan uraian mengikuti temuan asal. Koreksi melalui Pemeriksaan fisik.</p></div><Button size="sm" variant="secondary" type="button" onClick={onReview}>Tinjau pemeriksaan</Button></div>}
+
             {selected && <>
                 <p className="whitespace-pre-wrap rounded-lg bg-neutral-50 p-3 text-sm [overflow-wrap:anywhere]">{context}</p>
                 <div className="flex flex-wrap gap-2">{generalFindingSearches(selected.value).map(query => <Button key={query} type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => setSelection({ id: selected.id, term: query })}>{query}</Button>)}</div>

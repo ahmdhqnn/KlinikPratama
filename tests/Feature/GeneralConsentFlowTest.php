@@ -10,7 +10,6 @@ use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -38,8 +37,12 @@ class GeneralConsentFlowTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('consents'));
 
         $url = route('general-consent.verify', $consent->signature_token);
-        $this->get($url)->assertOk()->assertSee('Catatan terverifikasi')->assertSee('logo_kemenpar.webp')
-            ->assertSee('clinical-document-head')->assertSee('logo_wonderful.png');
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('pelayanan/kunjungan/general-consent-verification')
+            ->where('valid', true)
+            ->where('visit.number', $visit->no_kunjungan)
+            ->where('consent.signerName', $visit->pasien->nama)
+            ->has('clinic.name'));
         $this->actingAs($nurse)->get($url)->assertOk();
         $this->actingAs(User::factory()->create(['role' => 'farmasi', 'is_active' => true]))->get($url)->assertForbidden();
 
@@ -64,13 +67,12 @@ class GeneralConsentFlowTest extends TestCase
         $this->assertCount(1, Storage::disk('local')->allFiles('consents'));
         $this->post(route('general-consent.store', $visit), [...$payload, 'signer_name' => 'Keputusan berbeda'])->assertStatus(409);
         foreach (['update', 'delete'] as $operation) {
-            try {
+            // PostgreSQL routes every append-only guard through one shared
+            // function, so the message differs from the per-table SQLite triggers.
+            $this->assertDatabaseRejects(function () use ($operation, $consent): void {
                 $query = DB::table('general_consents')->where('id', $consent->id);
                 $operation === 'update' ? $query->update(['decision' => 'refused']) : $query->delete();
-                $this->fail('Bukti consent tidak boleh ditimpa atau dihapus.');
-            } catch (QueryException $exception) {
-                $this->assertStringContainsString('Bukti consent dilindungi', $exception->getMessage());
-            }
+            }, DB::connection()->getDriverName() === 'pgsql' ? 'Catatan klinis dilindungi' : 'Bukti consent dilindungi');
         }
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'general_consent.recorded', 'actor_id' => $staff->id]);
     }

@@ -15,7 +15,6 @@ use App\Models\Pemeriksaan;
 use App\Models\Poliklinik;
 use App\Models\SuratMedis;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -56,12 +55,11 @@ class MedicalDocumentVerificationTest extends TestCase
         foreach (['admin', 'perawat', 'farmasi', 'kasir'] as $role) {
             $this->actingAs(User::factory()->create(['role' => $role, 'is_active' => true]))->get(route('information-release.show', $visit))->assertForbidden();
         }
-        try {
-            DB::table('medical_information_release_events')->where('version', 1)->update(['state' => 'authorized']);
-            $this->fail('Raw update register harus ditolak.');
-        } catch (QueryException) {
-            $this->assertDatabaseHas('medical_information_release_events', ['version' => 1, 'state' => 'requested']);
-        }
+        $this->assertDatabaseRejects(
+            fn () => DB::table('medical_information_release_events')->where('version', 1)->update(['state' => 'authorized']),
+            'dilindungi',
+        );
+        $this->assertDatabaseHas('medical_information_release_events', ['version' => 1, 'state' => 'requested']);
     }
 
     public function test_release_request_rolls_back_on_audit_failure(): void
@@ -161,12 +159,11 @@ class MedicalDocumentVerificationTest extends TestCase
         $svg = base64_decode(substr($data['qrDataUrl'], strpos($data['qrDataUrl'], ',') + 1), true);
         $this->assertNotFalse(simplexml_load_string($svg));
         $this->assertStringContainsString('<svg', $svg);
-        try {
-            DB::table('medical_document_verifications')->where('id', $proof->id)->update(['content_hash' => str_repeat('0', 64)]);
-            $this->fail('Bukti penerbitan harus append-only.');
-        } catch (QueryException) {
-            $this->assertSame($proof->content_hash, $proof->fresh()->content_hash);
-        }
+        $this->assertDatabaseRejects(
+            fn () => DB::table('medical_document_verifications')->where('id', $proof->id)->update(['content_hash' => str_repeat('0', 64)]),
+            'dilindungi',
+        );
+        $this->assertSame($proof->content_hash, $proof->fresh()->content_hash);
     }
 
     public function test_content_drift_and_void_are_visible_without_changing_the_original_and_retry_is_idempotent(): void

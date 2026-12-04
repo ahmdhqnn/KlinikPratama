@@ -163,6 +163,8 @@ class PersuratanController extends Controller
             'today' => today()->toDateString(),
             'replaceableLetters' => $kunjungan->suratMedis()->whereIn('id', MedicalDocumentVerification::select('surat_medis_id'))
                 ->orderByDesc('id')->get(['id', 'jenis', 'nomor_surat']),
+            'fromProfile' => $request->query('asal') === 'profil',
+            'backUrl' => $request->query('asal') === 'profil' ? route('pelayanan.pasien.show', [$kunjungan->pasien_id, 'bagian' => 'surat']) : route('persuratan.index'),
         ]);
     }
 
@@ -237,7 +239,9 @@ class PersuratanController extends Controller
             app(ClinicalAuditRecorder::class)->record($request, 'medical_letter.issue', $visit->pasien_id, $visit->id);
         }, attempts: 5);
 
-        return redirect()->route('persuratan.index')->with('success', 'Dokumen berhasil diterbitkan.');
+        return ($request->query('asal') === 'profil'
+            ? redirect()->route('pelayanan.pasien.show', [$kunjungan->pasien_id, 'bagian' => 'surat'])
+            : redirect()->route('persuratan.index'))->with('success', 'Dokumen berhasil diterbitkan.');
     }
 
     public function updateTemplate(Request $request, CorrespondenceTemplate $template): RedirectResponse
@@ -395,6 +399,10 @@ class PersuratanController extends Controller
             return ['backUrl' => route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => $section]), 'backLabel' => 'Kembali ke profil pasien'];
         }
         if ($request->query('asal') === 'pemeriksaan') {
+            if ($tab === 'surat') {
+                return ['backUrl' => route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'surat']), 'backLabel' => 'Kembali ke surat medis pasien'];
+            }
+
             return [
                 'backUrl' => route('pelayanan.pemeriksaan.show', $visit).'?tab='.$tab,
                 'backLabel' => $label,

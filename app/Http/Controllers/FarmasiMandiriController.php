@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\AdminPharmacyAssistance;
 use App\ClinicalAuditRecorder;
+use App\ClinicDocumentProfile;
 use App\Exports\FarmasiMandiriExport;
 use App\FarmasiClinicResolver;
 use App\Models\Farmasi;
@@ -111,11 +112,7 @@ class FarmasiMandiriController extends Controller
             'request_key' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'uuid'],
             'pasien_id' => ['required', 'integer', 'exists:pasien,id'], 'obat_id' => ['required', 'integer', 'exists:obat,id'],
             'jumlah' => ['required', 'integer', 'min:1'], 'aturan_pakai' => ['required', 'string', 'max:255'],
-            'dasar_pemberian' => ['required', 'string', 'max:2000'],
-            'catatan' => ['nullable', 'string', 'max:2000'],
             'administrative_review' => ['required', 'accepted'], 'pharmaceutical_review' => ['required', 'accepted'], 'clinical_review' => ['required', 'accepted'],
-            'review_notes' => ['required', 'string', 'min:10', 'max:3000'],
-            'recipient_name' => ['required', 'string', 'max:200'], 'recipient_relationship' => ['required', 'string', 'max:200'],
             'recipient_verified' => ['required', 'accepted'], 'counseling_completed' => ['required', 'accepted'],
             'counseling_notes' => ['required', 'string', 'min:10', 'max:2000'],
         ]);
@@ -140,7 +137,7 @@ class FarmasiMandiriController extends Controller
                 throw ValidationException::withMessages(['obat_id' => 'Obat belum disetujui untuk diberikan tanpa pemeriksaan.']);
             }
             $record = FarmasiMandiri::create([
-                ...collect($data)->only(['request_key', 'pasien_id', 'obat_id', 'jumlah', 'aturan_pakai', 'dasar_pemberian', 'catatan'])->all(),
+                ...collect($data)->only(['request_key', 'pasien_id', 'obat_id', 'jumlah', 'aturan_pakai'])->all(),
                 'poliklinik_id' => $clinicId,
                 'depo_id' => $depoId,
                 'request_fingerprint' => $fingerprint, 'nomor' => 'FMD-'.today()->format('Ymd').'-'.Str::ulid(),
@@ -148,11 +145,14 @@ class FarmasiMandiriController extends Controller
             ]);
             PharmacyDirectReview::create(['farmasi_mandiri_id' => $record->id, 'credential_id' => $credential->id,
                 'actor_id' => $request->user()->id, 'recorded_at' => now(), 'data' => [
-                    'review' => collect($data)->only(['administrative_review', 'pharmaceutical_review', 'clinical_review', 'review_notes',
-                        'recipient_name', 'recipient_relationship', 'recipient_verified', 'counseling_completed', 'counseling_notes'])->all(),
+                    'review' => collect($data)->only(['administrative_review', 'pharmaceutical_review', 'clinical_review',
+                        'recipient_verified', 'counseling_completed', 'counseling_notes'])->all() + [
+                            'recipient_name' => $patient->nama,
+                            'recipient_relationship' => 'Pasien sendiri',
+                        ],
                     'patient_id' => $patient->id, 'allergy' => app(PatientAllergyHistory::class)->forPatient($patient),
                     'medicine_id' => $medicine->id, 'medicine_name' => $medicine->nama, 'quantity' => $data['jumlah'],
-                    'instructions' => $data['aturan_pakai'], 'basis' => $data['dasar_pemberian'],
+                    'instructions' => $data['aturan_pakai'],
                 ]]);
             $inventory->issueWithoutVisit($medicine->id, (int) $data['jumlah'], $request->user(), $patient, 'FarmasiMandiri', $record->id, $depoId);
             $audit->record($request, 'pharmacy.direct_dispensed', $patient->id, metadata: ['record_id' => $record->id, 'medicine_id' => $medicine->id, ...$assistance]);
@@ -170,14 +170,20 @@ class FarmasiMandiriController extends Controller
             abort(404);
         }
         $farmasiMandiri->load(['pasien', 'obat', 'petugas']);
+        $reviewData = PharmacyDirectReview::query()->where('farmasi_mandiri_id', $farmasiMandiri->id)->first()?->data ?? [];
+        $review = $reviewData['review'] ?? [];
         $audit->record($request, 'pharmacy_direct.print', $farmasiMandiri->pasien_id, metadata: ['dispensing_id' => $farmasiMandiri->id]);
 
         return Inertia::render('farmasi/pemberian-obat/cetak', ['record' => [
             'number' => $farmasiMandiri->nomor, 'date' => $farmasiMandiri->diserahkan_pada->format('d/m/Y H:i'),
             'patient' => $farmasiMandiri->pasien->nama, 'medicalRecordNumber' => $farmasiMandiri->pasien->no_rm,
             'medicine' => $farmasiMandiri->obat->nama, 'quantity' => $farmasiMandiri->jumlah, 'unit' => $farmasiMandiri->obat->satuan_kecil,
-            'instruction' => $farmasiMandiri->aturan_pakai, 'basis' => $farmasiMandiri->dasar_pemberian, 'notes' => $farmasiMandiri->catatan, 'pharmacist' => $farmasiMandiri->petugas->name,
-        ], 'appName' => config('app.name'), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
+            'instruction' => $farmasiMandiri->aturan_pakai,
+            'recipientName' => $review['recipient_name'] ?? $farmasiMandiri->pasien->nama,
+            'recipientRelationship' => $review['recipient_relationship'] ?? 'Pasien sendiri',
+            'counselingNotes' => $review['counseling_notes'] ?? null,
+            'pharmacist' => $farmasiMandiri->petugas->name,
+        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
             ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
             : route('farmasi.pemberian-obat.index')]);
     }
@@ -205,12 +211,14 @@ class FarmasiMandiriController extends Controller
         $directQuery = FarmasiMandiri::query()
             ->when($assignedClinicId !== null, fn (Builder $query) => $query->forClinic($assignedClinicId))
             ->when($assignedClinicId === null && $poli !== null, fn (Builder $query) => $query->whereHas('poliklinik', fn (Builder $clinic) => $clinic->where('jenis', $poli)));
-        $directRecords = (clone $directQuery)->with(['pasien', 'obat'])
+        $directPaginator = (clone $directQuery)->with(['pasien', 'obat'])
             ->when($filters['dari'] ?? null, fn (Builder $query, string $date) => $query->whereDate('diserahkan_pada', '>=', $date))
             ->when($filters['sampai'] ?? null, fn (Builder $query, string $date) => $query->whereDate('diserahkan_pada', '<=', $date))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->whereHas('pasien', fn (Builder $patients) => $patients
                 ->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")))
-            ->latest('diserahkan_pada')->limit(10)->get();
+            ->latest('diserahkan_pada')
+            ->paginate(10, ['*'], 'direct_page')
+            ->withQueryString();
 
         return Inertia::render('farmasi/pasien', [
             'search' => $filters['search'] ?? '',
@@ -225,12 +233,21 @@ class FarmasiMandiriController extends Controller
                 'directToday' => (clone $directQuery)->whereDate('diserahkan_pada', today())->count(),
                 'allPrescriptions' => $completed->count(),
             ],
-            'directRecords' => $directRecords->map(fn (FarmasiMandiri $record): array => [
+            'directRecords' => $directPaginator->getCollection()->map(fn (FarmasiMandiri $record): array => [
                 'number' => $record->nomor, 'date' => $record->diserahkan_pada->format('d/m/Y H:i'),
                 'patient' => $record->pasien->nama, 'medicalRecordNumber' => $record->pasien->no_rm,
                 'profileUrl' => $record->pasien->trashed() ? null : route('pelayanan.pasien.show', [$record->pasien, 'bagian' => 'obat-langsung']),
                 'medicine' => $record->obat->nama, 'quantity' => $record->jumlah, 'unit' => $record->obat->satuan_kecil,
             ])->values(),
+            'directRecordsPagination' => [
+                'currentPage' => $directPaginator->currentPage(),
+                'lastPage' => $directPaginator->lastPage(),
+                'from' => $directPaginator->firstItem(),
+                'to' => $directPaginator->lastItem(),
+                'total' => $directPaginator->total(),
+                'previousUrl' => $directPaginator->previousPageUrl(),
+                'nextUrl' => $directPaginator->nextPageUrl(),
+            ],
             'visits' => [
                 'data' => $visits->getCollection()->map(fn (Kunjungan $visit): array => [
                     'id' => $visit->id, 'date' => $visit->tanggal?->format('d/m/Y'), 'number' => $visit->no_kunjungan,
@@ -278,7 +295,7 @@ class FarmasiMandiriController extends Controller
                 'prescriptionNumber' => $kunjungan->resep?->no_resep,
                 'completedAt' => $kunjungan->farmasi->dispensed_at?->format('d/m/Y H:i'),
                 'pharmacist' => $kunjungan->farmasi->dispensingPharmacist?->name,
-                'notes' => $kunjungan->farmasi->catatan,
+                'notes' => $kunjungan->farmasi->counseling_notes ?? $kunjungan->farmasi->catatan,
                 'externalPrintUrl' => route('farmasi.resep-luar.cetak', $kunjungan).'?asal=pasien',
                 'items' => $kunjungan->resep?->resepObat->map(function (ResepObat $item) use ($kunjungan): array {
                     $dispensed = $kunjungan->farmasi->items->firstWhere('resep_obat_id', $item->id);

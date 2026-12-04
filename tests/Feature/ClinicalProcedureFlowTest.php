@@ -16,7 +16,6 @@ use App\Models\Screening;
 use App\Models\Tindakan;
 use App\Models\TindakanKunjungan;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -49,12 +48,10 @@ class ClinicalProcedureFlowTest extends TestCase
         $this->assertDatabaseHas('tindakan_kunjungan', ['id' => $procedure->id, 'nama_tindakan' => 'Tindakan draf sintetis']);
         $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
             ->has('visit.cancelledDraftEntries', 3)->has('visit.diagnoses', 0)->has('visit.prescription.items', 0)->has('visit.treatments', 0));
-        try {
-            DB::table('diagnosa')->where('id', $diagnosis->id)->delete();
-            $this->fail('Entri yang dibatalkan tetap dilindungi dari penghapusan.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString('Catatan klinis dilindungi', $exception->getMessage());
-        }
+        $this->assertDatabaseRejects(
+            fn () => DB::table('diagnosa')->where('id', $diagnosis->id)->delete(),
+            'Catatan klinis dilindungi',
+        );
     }
 
     public function test_doctor_procedure_requires_explicit_execution_review_before_signing(): void
@@ -456,7 +453,7 @@ class ClinicalProcedureFlowTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'DOK-'.$suffix, 'nama' => 'Dokter '.$suffix, 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true]);
-        $clinic = Poliklinik::create(['kode' => 'POLI-'.$suffix, 'nama' => 'Poli '.$clinicType, 'jenis' => $clinicType, 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'POLI-'.$clinicType], ['nama' => 'Poli '.$clinicType, 'jenis' => $clinicType, 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-'.$suffix, 'nama' => 'Pasien '.$suffix]);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-'.$suffix, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => today(), 'status' => 'pemeriksaan']);
         Screening::create(['kunjungan_id' => $visit->id, 'submitted_at' => now()]);

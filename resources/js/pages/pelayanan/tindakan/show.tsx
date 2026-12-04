@@ -166,9 +166,9 @@ export default function NursingProcedureDetail({ visit }: Props) {
                     </Button>
                     {!visit.adminAssistance && (
                         <Button asChild size="sm" variant="secondary">
-                            <a href={`/perawat/laporan-tindakan/cetak?search=${encodeURIComponent(visit.number)}`} target="_blank" rel="noreferrer">
+                            <Link href={`/perawat/laporan-tindakan/cetak?search=${encodeURIComponent(visit.number)}`}>
                                 <Printer className="size-4" />Cetak tindakan
-                            </a>
+                            </Link>
                         </Button>
                     )}
                 </div>

@@ -1258,9 +1258,15 @@ class PemeriksaanController extends Controller
 
         return DB::transaction(function () use ($request, $kunjungan, $correspondence): RedirectResponse {
             $kunjungan = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
-            $this->authorizeMutableVisit($kunjungan);
-            app(ClinicalAuditRecorder::class)->record($request, 'clinical_draft.storeRujukan', $kunjungan->pasien_id, $kunjungan->id);
-            $this->authorizeMutableVisit($kunjungan);
+            $this->authorizeVisit($kunjungan);
+            if ($kunjungan->pemeriksaan?->signed_at) {
+                app(VisitSchedulingService::class)->ensureServiceDate($kunjungan);
+                abort_if($kunjungan->status === 'batal', 422, 'Kunjungan dibatalkan.');
+                abort_unless(app(ClinicalNoteRecorder::class)->verify($kunjungan->pemeriksaan), 422, 'Keutuhan catatan pemeriksaan perlu diverifikasi sebelum rujukan diterbitkan.');
+            } else {
+                $this->authorizeMutableVisit($kunjungan);
+            }
+            app(ClinicalAuditRecorder::class)->record($request, 'internal_referral.issue', $kunjungan->pasien_id, $kunjungan->id);
             $data = $request->validate([
                 'ke_poli_id' => ['required', 'integer', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
                 'catatan' => ['nullable', 'string', 'max:5000'],
@@ -1324,11 +1330,15 @@ class PemeriksaanController extends Controller
     public function selesai(Request $request, Kunjungan $kunjungan, ClinicalNoteRecorder $noteRecorder, ClinicalAuditRecorder $auditRecorder): RedirectResponse
     {
         abort_unless($request->user()->role === 'dokter', 403, 'Finalisasi, koreksi final dan penerbitan dokumen dilakukan dokter penanggung jawab.');
+        $usesPin = $request->user()?->supportsSigningPin() && ($request->user()?->hasSigningPin() || $request->user()?->must_setup_signing_pin);
         $request->validate([
             'signature_password' => ['required', new ClinicalSigningCredential('Kata sandi akun tidak sesuai; pemeriksaan belum ditandatangani.')],
             'review_final_plan' => ['required', 'accepted'],
             'nursing_clarification' => ['nullable', 'string', 'max:3000'],
         ], [
+            'signature_password.required' => $usesPin
+                ? 'Masukkan PIN pengesahan klinis pribadi Anda untuk menandatangani pemeriksaan.'
+                : 'Masukkan kata sandi akun Anda untuk menandatangani pemeriksaan.',
             'review_final_plan.required' => 'Konfirmasi diagnosis banding, edukasi, dan tindak lanjut sebelum menandatangani.',
             'review_final_plan.accepted' => 'Konfirmasi diagnosis banding, edukasi, dan tindak lanjut sebelum menandatangani.',
         ]);
@@ -1990,6 +2000,8 @@ class PemeriksaanController extends Controller
     {
         $isGeneralClinic = $kunjungan->poliklinik?->jenis === 'umum';
         $isDentalClinic = $kunjungan->poliklinik?->jenis === 'gigi';
+        $workflow = ClinicalWorkflowSettings::current();
+        $enableOhis = $isDentalClinic && (bool) ($workflow['gigi_ohis'] ?? false);
 
         $data = $request->validate([
             'section' => ['sometimes', 'required', Rule::in(['anamnesis', 'pemeriksaan', 'diagnosis', 'rencana'])],
@@ -2013,6 +2025,7 @@ class PemeriksaanController extends Controller
             'pemeriksaan_fisik_terstruktur.*' => ['nullable', 'string', 'max:3000'],
             'body_map' => ['sometimes', Rule::excludeIf(! $isGeneralClinic), 'nullable', new BodyMapPayload],
             'pemeriksaan_ekstraoral' => [Rule::excludeIf(! $isDentalClinic), 'nullable', 'string', 'max:5000'],
+            'oral_hygiene_index' => [Rule::excludeIf(! $enableOhis), 'nullable', 'numeric', 'between:0,6'],
             'diagnosis_banding' => ['nullable', 'string', 'max:5000'],
             'catatan' => ['nullable', 'string', 'max:5000'],
             'edukasi' => ['nullable', 'string', 'max:5000'],
@@ -2025,7 +2038,7 @@ class PemeriksaanController extends Controller
         if ($section !== null) {
             $sectionFields = match ($section) {
                 'anamnesis' => ['review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'riwayat_obat', 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'anamnesis', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu', 'riwayat_penyakit_keluarga', 'riwayat_alergi'],
-                'pemeriksaan' => ['supporting_exams', 'clinical_assessment', 'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang', 'pemeriksaan_fisik_terstruktur', 'pemeriksaan_ekstraoral', 'ringkasan_odontogram', 'body_map'],
+                'pemeriksaan' => ['supporting_exams', 'clinical_assessment', 'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang', 'pemeriksaan_fisik_terstruktur', 'pemeriksaan_ekstraoral', 'oral_hygiene_index', 'ringkasan_odontogram', 'body_map'],
                 'diagnosis' => ['diagnosis_banding'],
                 'rencana' => ['kondisi_akhir', 'disposisi', 'kontrol_berikutnya', 'catatan', 'edukasi', 'non_farmakologis'],
             };

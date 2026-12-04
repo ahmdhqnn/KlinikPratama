@@ -53,6 +53,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 }], $status);
             } else {
                 Inertia::flushShared();
+                // An error from a POST-only action must not leave a reloadable
+                // browser page pointing at that action (GET would return 405).
+                $recoveryUrl = ! $request->isMethodSafe() && $request->routeIs('pelayanan.farmasi.*') && $request->route('kunjungan')
+                    ? route('pelayanan.farmasi.show', $request->route('kunjungan'), absolute: false)
+                    : null;
+                if ($recoveryUrl !== null) {
+                    Inertia::resolveUrlUsing(fn () => $recoveryUrl);
+                }
 
                 $retryAfter = $response->headers->get('Retry-After', '');
                 $error = Inertia::render('error', [
@@ -62,6 +70,9 @@ return Application::configure(basePath: dirname(__DIR__))
                     'retryAfter' => ctype_digit($retryAfter) ? (int) $retryAfter : null,
                     'returnToLogin' => $request->is('login') || $status === 401,
                 ])->toResponse($request)->setStatusCode($status);
+                if ($recoveryUrl !== null) {
+                    Inertia::resolveUrlUsing(null);
+                }
             }
 
             foreach ($response->headers->all() as $name => $values) {

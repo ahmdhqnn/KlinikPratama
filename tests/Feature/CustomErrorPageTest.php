@@ -14,6 +14,16 @@ class CustomErrorPageTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_failed_pharmacy_post_keeps_error_status_but_recovers_to_a_get_page(): void
+    {
+        Route::post('/uji-farmasi/{kunjungan}/selesai', fn () => abort(500))
+            ->name('pelayanan.farmasi.audit-error');
+
+        $this->post('/uji-farmasi/123/selesai', [], ['X-Inertia' => 'true'])
+            ->assertStatus(500)->assertJsonPath('url', '/pelayanan/farmasi/123')
+            ->assertJsonPath('props.canRetry', false)->assertJsonPath('props.status', 500);
+    }
+
     public function test_non_inertia_request_renders_custom_js_404_page(): void
     {
         $this->get('/halaman-acak-yang-tidak-ada')

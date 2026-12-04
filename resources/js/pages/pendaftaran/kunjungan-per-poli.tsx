@@ -267,6 +267,6 @@ function VisitActions({ visit, manageVisits }: { visit: Visit; manageVisits: boo
         {manageVisits && visit.consentUrl && <ActionButton asChild action="verify" label={`Persetujuan umum ${visit.number}`}><Link href={visit.consentUrl} /></ActionButton>}
         <ActionButton disabledReason={!manageVisits ? 'Akun Anda tidak memiliki akses mengubah kunjungan.' : 'Kunjungan yang sudah dilayani tidak dapat diubah.'} disabled={!(manageVisits && visit.editUrl)} asChild action="edit" label={visit.pendingReservation ? 'Konfirmasi reservasi' : `Perbarui kunjungan ${visit.number}`}><Link href={visit.editUrl ?? ''} /></ActionButton>
         <ActionButton disabledReason={!manageVisits ? 'Akun Anda tidak memiliki akses membatalkan kunjungan.' : 'Kunjungan yang sudah dilayani tidak dapat dibatalkan.'} disabled={!(manageVisits && visit.cancelUrl)} onClick={() => confirmReason(`Batalkan kunjungan ${visit.number} untuk ${visit.patient}?`, (reason) => router.post(visit.cancelUrl as string, { reason }, { preserveScroll: true }), 'Batalkan')} type="button" action="cancel" label={`Batalkan kunjungan ${visit.number}`} />
-        <ActionButton disabledReason="Dokumen belum tersedia untuk dicetak." disabled={!visit.ticketUrl} asChild action="print" label={`Cetak antrean ${visit.number}`}><a href={visit.ticketUrl ?? ''} /></ActionButton>
+        <ActionButton disabledReason="Dokumen belum tersedia untuk dicetak." disabled={!visit.ticketUrl} asChild action="print" label={`Cetak antrean ${visit.number}`}><Link href={visit.ticketUrl ?? ''} /></ActionButton>
     </div>;
 }

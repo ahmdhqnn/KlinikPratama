@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
 import { ClinicalFindingSigns } from './clinical-finding-signs';
+import { Pagination } from '@/components/dashboard/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
+import { paginateItems } from '@/lib/client-pagination';
 import { useEffect, useState } from 'react';
 import { MapPin, Pencil, Plus, RotateCcw, Wind, ZoomIn } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,6 +24,7 @@ import { BodyFindingDetails } from './body-examination-record';
 import { createRecordedFinding, emptyBodyMap, examinationAnnotationNote, findingLocation, recordedAnnotationNote, type BodyMapData, type RecordedBodyFinding } from '@/lib/body-map';
 
 interface Props {
+    beforeFindings?: ReactNode;
     systems: Record<string, string>;
     onChange: (systems: Record<string, string>) => void;
     bodyMap?: BodyMapData;
@@ -38,7 +41,7 @@ interface Props {
     onPrepareDiagnosis?: (finding: RecordedBodyFinding) => void;
 }
 
-export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = emptyBodyMap(), onBodyMapChange, idPrefix = '', draft, onDraftChange, onPendingChange, errors = {}, disabled = false, gender, initialMode = 'interactive', initialCompact = false, onPrepareDiagnosis }: Props) {
+export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = emptyBodyMap(), onBodyMapChange, idPrefix = '', draft, onDraftChange, onPendingChange, errors = {}, disabled = false, gender, initialMode = 'interactive', initialCompact = false, onPrepareDiagnosis, beforeFindings }: Props) {
     const [tab, setTab] = useState<'interactive' | 'manual'>(initialMode);
     const [compact, setCompact] = useState(initialCompact);
     const [mode, setMode] = useState<'organs' | 'body'>('organs');
@@ -49,6 +52,8 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
     const [expanded, setExpanded] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [legacySystem, setLegacySystem] = useState<string | null>(null);
+    const [findingsPage, setFindingsPage] = useState(1);
+    const pagedFindings = paginateItems(bodyMap.findings, findingsPage, 5);
     const inputId = (key: string) => idPrefix + key;
     const selected = findingLocation({ locationId: draft.locationId, mode, view });
     const autoAnnotation = !compact && tab === 'manual' && draft.annotationNote === undefined;
@@ -187,9 +192,12 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         </section>;
     }
 
-    return <Card>
-        <CardHeader><CardTitle>Diagram anatomi dan lokasi keluhan</CardTitle><CardDescription>Periksa area sesuai keluhan dan indikasi. Pilih organ, lokasi tubuh, area rinci, atau keluhan umum; tambahkan hanya temuan yang benar-benar diperiksa.</CardDescription></CardHeader>
-        <CardContent className="space-y-5">
+    return <section className="min-w-0 space-y-5" aria-label="Diagram anatomi dan lokasi keluhan">
+        <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Diagram anatomi dan lokasi keluhan</h3>
+            <p className="mt-1 text-sm text-neutral-500">Periksa area sesuai keluhan dan indikasi. Pilih organ, lokasi tubuh, area rinci, atau keluhan umum; tambahkan hanya temuan yang benar-benar diperiksa.</p>
+        </div>
+        <div className="min-w-0 space-y-5">
             {errors.body_map && <p role="alert" className="text-sm text-red-600">{errors.body_map}</p>}
             <Tabs value={tab} onValueChange={(value) => changeTab(value as 'interactive' | 'manual')}>
                 <TabsList aria-label="Cara pemeriksaan fisik"><TabsTrigger value="interactive"><MapPin className="size-4" />Peta interaktif</TabsTrigger><TabsTrigger value="manual"><Pencil className="size-4" />Gambar & anotasi</TabsTrigger></TabsList>
@@ -215,41 +223,46 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
                     </div>}
                 </TabsContent>
             </Tabs>
-            {bodyMap.findings.length > 0 && <section className="space-y-3 rounded-xl border border-neutral-200 p-4 sm:p-5" aria-label="Temuan lokasi tercatat">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-4 shrink-0" />Temuan pemeriksaan ({bodyMap.findings.length})</h3>
-                <TableScroll className="overflow-x-auto">
-                    <Table aria-label="Tabel temuan pemeriksaan fisik" className="min-w-[42rem] table-fixed">
-                        <TableHeader><TableRow>
-                            <TableHead className={disabled ? 'w-[24%] text-left' : 'w-[20%] text-left'}>Lokasi</TableHead>
-                            <TableHead className={disabled ? 'w-[56%] text-left' : 'w-[42%] text-left'}>Temuan pemeriksaan</TableHead>
-                            <TableHead className={disabled ? 'w-[20%] text-center' : 'w-[16%] text-center'}>Cara pencatatan</TableHead>
-                            {!disabled && <TableHead className={onPrepareDiagnosis ? 'w-[22%] text-center' : 'w-[14%] text-center'}>Aksi</TableHead>}
-                        </TableRow></TableHeader>
-                        <TableBody>{bodyMap.findings.map((finding) => <TableRow key={finding.id}>
-                            <TableCell className="whitespace-normal text-left font-semibold [overflow-wrap:anywhere]">{findingLocation(finding)?.label ?? finding.locationLabel ?? 'Pemeriksaan fisik'}</TableCell>
-                            <TableCell className="whitespace-normal text-left">
-                                <details className="group">
-                                    <summary className="cursor-pointer list-none leading-5 [&::-webkit-details-marker]:hidden">
-                                        <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] group-open:hidden">{finding.finding}</span>
-                                        <span className="text-xs font-medium text-neutral-500 group-open:hidden">Lihat temuan lengkap</span>
-                                        <span className="hidden text-xs font-medium text-neutral-500 group-open:inline">Tutup temuan</span>
-                                    </summary>
-                                    <div className="mt-2 [overflow-wrap:anywhere]"><BodyFindingDetails finding={finding} hideLocation /></div>
-                                </details>
-                            </TableCell>
-                            <TableCell><Badge>{finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : 'Peta interaktif'}</Badge></TableCell>
-                            {!disabled && <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
-                                {onPrepareDiagnosis && <Button type="button" size="sm" variant="secondary" onClick={() => onPrepareDiagnosis(finding)}>Susun diagnosis</Button>}
-                                <ActionButton action="edit" label="Ubah temuan lokasi" type="button" onClick={() => editFinding(finding)} />
-                                <ActionButton action="delete" label="Hapus temuan lokasi" type="button" onClick={() => confirmAction('Hapus temuan pemeriksaan ini?', () => {
-                                    onBodyMapChange?.({ ...bodyMap, findings: bodyMap.findings.filter((item) => item.id !== finding.id) });
-                                    if (editingId === finding.id) resetDraft();
-                                })} />
-                            </div></TableCell>}
-                        </TableRow>)}</TableBody>
-                    </Table>
-                </TableScroll>
-            </section>}
+            {beforeFindings}
+            <section className="min-w-0 space-y-3" aria-label="Temuan lokasi tercatat">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-4 shrink-0" />Tabel temuan pemeriksaan fisik ({bodyMap.findings.length})</h3>
+                <p className="mt-1 text-sm text-neutral-600">Tinjau lokasi dan temuan yang tercatat sebelum menyusun diagnosis. Buka uraian untuk melihat detail pemeriksaan, atau ubah temuan bila perlu dikoreksi.</p>
+                <div className="overflow-hidden rounded-xl border border-neutral-200">
+                    <TableScroll className="overflow-x-auto">
+                        <Table aria-label="Tabel temuan pemeriksaan fisik" className="min-w-[42rem] table-fixed">
+                            <TableHeader><TableRow>
+                                <TableHead className={disabled ? 'w-[24%] text-left' : 'w-[20%] text-left'}>Lokasi</TableHead>
+                                <TableHead className={disabled ? 'w-[56%] text-left' : 'w-[42%] text-left'}>Temuan pemeriksaan</TableHead>
+                                <TableHead className={disabled ? 'w-[20%] text-center' : 'w-[16%] text-center'}>Cara pencatatan</TableHead>
+                                {!disabled && <TableHead className={onPrepareDiagnosis ? 'w-[22%] text-center' : 'w-[14%] text-center'}>Aksi</TableHead>}
+                            </TableRow></TableHeader>
+                            <TableBody>{!bodyMap.findings.length && <TableRow><TableCell colSpan={disabled ? 3 : 4} className="py-6 text-center text-sm text-neutral-600">Belum ada temuan lokasi yang tercatat.</TableCell></TableRow>}{pagedFindings.items.map((finding) => <TableRow key={finding.id}>
+                                <TableCell className="whitespace-normal text-left font-semibold [overflow-wrap:anywhere]">{findingLocation(finding)?.label ?? finding.locationLabel ?? 'Pemeriksaan fisik'}</TableCell>
+                                <TableCell className="whitespace-normal text-left">
+                                    <details className="group">
+                                        <summary className="cursor-pointer list-none leading-5 [&::-webkit-details-marker]:hidden">
+                                            <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] group-open:hidden">{finding.finding}</span>
+                                            <span className="text-xs font-medium text-neutral-500 group-open:hidden">Lihat temuan lengkap</span>
+                                            <span className="hidden text-xs font-medium text-neutral-500 group-open:inline">Tutup temuan</span>
+                                        </summary>
+                                        <div className="mt-2 [overflow-wrap:anywhere]"><BodyFindingDetails finding={finding} hideLocation /></div>
+                                    </details>
+                                </TableCell>
+                                <TableCell><Badge>{finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : 'Peta interaktif'}</Badge></TableCell>
+                                {!disabled && <TableCell><div className="flex flex-wrap items-center justify-center gap-2">
+                                    {onPrepareDiagnosis && <Button type="button" size="sm" variant="secondary" onClick={() => onPrepareDiagnosis(finding)}>Susun diagnosis</Button>}
+                                    <ActionButton action="edit" label="Ubah temuan lokasi" type="button" onClick={() => editFinding(finding)} />
+                                    <ActionButton action="delete" label="Hapus temuan lokasi" type="button" onClick={() => confirmAction('Hapus temuan pemeriksaan ini?', () => {
+                                        onBodyMapChange?.({ ...bodyMap, findings: bodyMap.findings.filter((item) => item.id !== finding.id) });
+                                        if (editingId === finding.id) resetDraft();
+                                    })} />
+                                </div></TableCell>}
+                            </TableRow>)}</TableBody>
+                        </Table>
+                    </TableScroll>
+                    <Pagination onPageChange={setFindingsPage} pagination={pagedFindings} />
+                </div>
+            </section>
             {legacyAnnotationNote && <section className="space-y-2 rounded-lg border border-neutral-200 p-4" aria-label="Keterangan anotasi">
                 <h3 className="text-sm font-semibold">Keterangan anotasi</h3>
                 {bodyMap.findings.length > 0 && <p className="text-xs text-neutral-500">Catatan untuk seluruh peta.</p>}
@@ -261,6 +274,6 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
             }} />}</div><p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-700">{value}</p></article>)}</div></section>}
             {Object.entries(errors).filter(([key]) => key.startsWith('pemeriksaan_fisik_terstruktur.')).map(([key, message]) => <p role="alert" className="text-sm text-red-600" key={key}>{message}</p>)}
             <Dialog open={expanded} onOpenChange={setExpanded}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Anotasi lokasi tubuh</DialogTitle><DialogDescription>Goresan disimpan bersama pemeriksaan fisik. Keterangan mengikuti lokasi dan temuan yang dicatat.</DialogDescription></DialogHeader><div className="max-h-[75vh] overflow-auto p-1"><BodyAnnotationEditor value={bodyMap.annotation} showNote={false} disabled={disabled} onChange={(annotation) => onBodyMapChange?.({ ...bodyMap, annotation })} /></div></DialogContent></Dialog>
-        </CardContent>
-    </Card>;
+        </div>
+    </section>;
 }

@@ -10,9 +10,28 @@ class Farmasi extends Model
 {
     protected $table = 'farmasi';
 
-    protected $fillable = ['kunjungan_id', 'resep_id', 'petugas_id', 'status', 'prepared_at', 'catatan', 'dispensed_by', 'dispensed_at'];
+    protected $fillable = [
+        'kunjungan_id',
+        'resep_id',
+        'petugas_id',
+        'status',
+        'prepared_at',
+        'recipient_name',
+        'recipient_relationship',
+        'recipient_verified',
+        'counseling_completed',
+        'counseling_notes',
+        'catatan',
+        'dispensed_by',
+        'dispensed_at',
+    ];
 
-    protected $casts = ['prepared_at' => 'datetime', 'dispensed_at' => 'datetime'];
+    protected $casts = [
+        'prepared_at' => 'datetime',
+        'dispensed_at' => 'datetime',
+        'recipient_verified' => 'boolean',
+        'counseling_completed' => 'boolean',
+    ];
 
     public function kunjungan(): BelongsTo
     {

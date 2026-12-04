@@ -83,10 +83,10 @@ class SettingController extends Controller
     public function updateClinicalWorkflow(Request $request, ClinicalAuditRecorder $auditRecorder): RedirectResponse
     {
         $validated = $request->validate(ClinicalWorkflowSettings::validationRules());
-        $resolvedWorkflow = ClinicalWorkflowSettings::resolve($validated['clinical_workflow']);
 
         $setting = KlinikSetting::first();
         $previousWorkflow = ClinicalWorkflowSettings::resolve($setting?->clinical_workflow);
+        $resolvedWorkflow = ClinicalWorkflowSettings::resolve(array_replace($previousWorkflow, $validated['clinical_workflow']));
         $previousPelaksana = $setting?->pelaksana_ttv ?? 'perawat';
 
         if ($setting) {

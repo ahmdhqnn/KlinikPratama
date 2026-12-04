@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicDocumentProfile;
 use App\DocumentVerificationQr;
 use App\Models\InformedConsent;
 use App\Models\Kunjungan;
@@ -12,17 +13,17 @@ use App\ProcedureConsentService;
 use Dompdf\Dompdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response;
 use Throwable;
 
 class ProcedureSignatureController extends Controller
 {
-    public function show(Request $request, ProcedureSignatureSession $signing, DocumentVerificationQr $qr): \Inertia\Response
+    public function show(Request $request, ProcedureSignatureSession $signing, DocumentVerificationQr $qr): Response
     {
         $procedure = $signing->procedure;
         $visit = $procedure->kunjungan;
@@ -53,7 +54,7 @@ class ProcedureSignatureController extends Controller
         ]);
     }
 
-    public function patient(Request $request, string $token): Response
+    public function patient(Request $request, string $token): \Symfony\Component\HttpFoundation\Response
     {
         $signing = $this->patientSession($request, $token);
         $paired = $request->session()->get('procedure_signature.paired') === $signing->id;
@@ -61,8 +62,15 @@ class ProcedureSignatureController extends Controller
             $this->ensureCurrent($signing, $signing->procedure, $signing->procedure->kunjungan);
         }
 
-        return $this->patientView([
-            'snapshot' => $paired ? $signing->snapshot : null, 'token' => $token, 'submitted' => false,
+        return $this->patientView($request, [
+            'snapshot' => $paired ? [
+                ...$signing->snapshot,
+                'relationship_label' => ProcedureConsentService::RELATIONSHIP_LABELS[$signing->snapshot['signer_relationship'] ?? ''] ?? ($signing->snapshot['signer_relationship'] ?? ''),
+            ] : null,
+            'token' => $token,
+            'pairUrl' => route('procedure-signature.pair', $token),
+            'signUrl' => route('procedure-signature.sign', $token),
+            'submitted' => false,
         ]);
     }
 
@@ -93,7 +101,7 @@ class ProcedureSignatureController extends Controller
         return redirect()->route('procedure-signature.patient', $token);
     }
 
-    public function sign(Request $request, string $token, ClinicalAuditRecorder $audit): Response
+    public function sign(Request $request, string $token, ClinicalAuditRecorder $audit): \Symfony\Component\HttpFoundation\Response
     {
         $signing = $this->patientSession($request, $token);
         abort_unless($request->session()->get('procedure_signature.paired') === $signing->id, 403);
@@ -119,7 +127,18 @@ class ProcedureSignatureController extends Controller
         });
         $request->session()->forget('procedure_signature.paired');
 
-        return $this->patientView(['snapshot' => null, 'token' => null, 'submitted' => true]);
+        return redirect()->route('procedure-signature.complete', status: 303);
+    }
+
+    public function complete(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        return $this->patientView($request, [
+            'snapshot' => null,
+            'token' => null,
+            'pairUrl' => null,
+            'signUrl' => null,
+            'submitted' => true,
+        ]);
     }
 
     public function witness(Request $request, ProcedureSignatureSession $signing, ClinicalAuditRecorder $audit): RedirectResponse
@@ -148,7 +167,8 @@ class ProcedureSignatureController extends Controller
                 imagepng($image);
                 $signatureImage = 'data:image/png;base64,'.base64_encode(ob_get_clean());
                 $pdf = new Dompdf(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'isJavascriptEnabled' => false]);
-                $pdf->loadHtml(view('procedure-signature-pdf', [
+                $pdf->loadHtml(view('pdf.procedure-signature', [
+                    'clinic' => app(ClinicDocumentProfile::class)->forPdf(),
                     'snapshot' => $data, 'signedAt' => $row->signed_at, 'issuedAt' => now(),
                     'witness' => $request->user()->name, 'signatureImage' => $signatureImage,
                 ])->render(), 'UTF-8');
@@ -187,7 +207,8 @@ class ProcedureSignatureController extends Controller
             throw $error;
         }
 
-        return back()->with('success', 'Saksi dikonfirmasi dan PDF bukti diarsipkan.');
+        return redirect()->to(route('perawat.dashboard').'#saksi-persetujuan')
+            ->with('success', 'Saksi dikonfirmasi dan PDF bukti diarsipkan.');
     }
 
     public function cancel(Request $request, ProcedureSignatureSession $signing, ClinicalAuditRecorder $audit): RedirectResponse
@@ -202,7 +223,8 @@ class ProcedureSignatureController extends Controller
             $audit->record($request, 'procedure_signature.cancelled', $visit->pasien_id, $visit->id, ['session_id' => $row->id, 'reason' => $data['reason']]);
         });
 
-        return back()->with('success', 'Sesi QR dibatalkan.');
+        return redirect()->route('pelayanan.pemeriksaan.show', ['kunjungan' => $signing->procedure->kunjungan_id, 'tab' => 'tindakan'])
+            ->with('success', 'Sesi QR dibatalkan.');
     }
 
     private function patientSession(Request $request, string $token): ProcedureSignatureSession
@@ -214,12 +236,16 @@ class ProcedureSignatureController extends Controller
         return $row;
     }
 
-    private function patientView(array $data): Response
+    private function patientView(Request $request, array $data): \Symfony\Component\HttpFoundation\Response
     {
-        return response()->view('procedure-signature-patient', $data, 200, [
-            'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
-            'X-Frame-Options' => 'DENY', 'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return Inertia::render('pelayanan/pemeriksaan/procedure-signature-patient', $data)
+            ->toResponse($request)
+            ->withHeaders([
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Frame-Options' => 'DENY',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
     }
 
     private function lockSession(ProcedureSignatureSession $signing): array

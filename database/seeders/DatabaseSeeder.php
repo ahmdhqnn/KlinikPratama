@@ -67,8 +67,8 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // Poliklinik
-        $poliUmum = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum']);
-        $poliGigi = Poliklinik::create(['kode' => 'PG', 'nama' => 'Poli Gigi', 'jenis' => 'gigi']);
+        $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
         $poliKia = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => false]);
 
         // Nakes

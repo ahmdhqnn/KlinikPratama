@@ -1,9 +1,9 @@
 import { ScreeningVersionHistory, type ScreeningVersionSummary } from '@/components/kunjungan/screening-version-history';
-import { ClinicalDocumentHeader } from '@/components/clinical-document-header';
+import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { printWithFonts } from '@/lib/print-typography';
-import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
-import { handleBackNavigation } from '@/lib/navigation';
+import { Head } from '@inertiajs/react';
+import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type Rows = Record<string, string | null>;
@@ -11,7 +11,7 @@ type Rows = Record<string, string | null>;
 interface Props {
     document: {
         versions?: ScreeningVersionSummary[];
-        clinic: { name: string; address: string | null; phone: string | null; email: string | null; logoUrl: string | null };
+        clinic: ClinicProfile;
         patient: { name: string | null; medicalRecordNumber: string | null; gender: string | null; age: number | null; address: string | null };
         visitNumber: string;
         clinicName: string;
@@ -55,24 +55,30 @@ export default function ScreeningPrint({ document }: Props) {
 
     return <>
         <Head title={`Pengkajian awal · ${patient.name ?? document.visitNumber}`} />
-        <div className="mx-auto w-full max-w-[210mm] space-y-4 print:max-w-none">
-            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-                <Button asChild variant="secondary">
-                    <Link href={document.backUrl} onClick={(event) => handleBackNavigation(event, document.backUrl)}>
-                        <ArrowLeft className="size-4" />
-                        Kembali ke pengkajian awal
-                    </Link>
-                </Button>
-                <div className="flex items-center gap-2">
-                    <Button onClick={() => void printWithFonts()} type="button">
-                        <Printer className="size-4" />
-                        Cetak dokumen
-                    </Button>
-                </div>
+        <div className="space-y-6 pb-8 print:space-y-0 print:pb-0">
+            <div className="print:hidden">
+                <PageHeaderWithActions
+                    actions={
+                        <Button onClick={() => void printWithFonts()} size="sm" type="button">
+                            <Printer className="size-4" />
+                            Cetak dokumen
+                        </Button>
+                    }
+                    backHref={document.backUrl}
+                    backLabel="Kembali ke pengkajian awal"
+                    eyebrow={`Pelayanan keperawatan · ${document.clinicName}`}
+                    subtitle={[
+                        patient.name?.trim() || 'Pasien',
+                        patient.medicalRecordNumber?.trim() && `No. RM ${patient.medicalRecordNumber.trim()}`,
+                        `Kunjungan ${document.visitNumber}`,
+                    ].filter(Boolean).join(' · ')}
+                    title="Cetak pengkajian awal"
+                />
             </div>
 
-            <ScreeningVersionHistory versions={document.versions} />
-            <article className="clinical-sheet screening-print-document print-preview-paper min-h-[10in] bg-surface p-6 text-neutral-950 sm:p-10 print:min-h-0 print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black print:shadow-none">
+            <div className="mx-auto w-full max-w-[210mm] space-y-4 print:max-w-none print:space-y-0">
+                <ScreeningVersionHistory versions={document.versions} />
+                <article className="clinical-sheet screening-print-document print-preview-paper min-h-[10in] p-6 sm:p-10 print:min-h-0 print:p-0">
                 <ClinicalDocumentHeader clinic={clinic} />
 
                 <h1 className="mt-6 text-center text-lg font-bold uppercase tracking-tight text-neutral-950 print:text-black">Pengkajian awal perawat &amp; tanda vital</h1>
@@ -87,10 +93,10 @@ export default function ScreeningPrint({ document }: Props) {
                         <div className="shrink-0 text-right"><p className="text-xs text-neutral-500 print:text-neutral-700">Nomor rekam medis</p><strong className="font-sans tabular-nums text-base text-neutral-950 print:text-black">{patient.medicalRecordNumber?.trim() || 'Belum tercatat'}</strong></div>
                     </header>
                     <dl className="screening-print-identity-grid grid gap-px bg-neutral-300 sm:grid-cols-3">
-                        {patientDetails.map(([label, value]) => <div className={`min-w-0 bg-surface px-3 py-2 print:bg-white ${label === 'Alamat' ? 'screening-print-address sm:col-span-1' : ''}`} key={label}><dt className="text-[11px] text-neutral-500 print:text-neutral-700">{label}</dt><dd className="mt-0.5 break-words font-medium text-neutral-900 print:text-black">{value?.trim() || 'Belum tercatat'}</dd></div>)}
+                        {patientDetails.map(([label, value]) => <div className={`min-w-0 bg-white px-3 py-2 ${label === 'Alamat' ? 'screening-print-address sm:col-span-1' : ''}`} key={label}><dt className="text-[11px] text-neutral-500 print:text-neutral-700">{label}</dt><dd className="mt-0.5 break-words font-medium text-neutral-900 print:text-black">{value?.trim() || 'Belum tercatat'}</dd></div>)}
                     </dl>
                     <dl className="screening-print-visit-grid grid gap-px border-t border-neutral-400 bg-neutral-300 sm:grid-cols-2 xl:grid-cols-4">
-                        {visitDetails.map(([label, value]) => <div className="min-w-0 bg-surface px-3 py-2 print:bg-white" key={label}><dt className="text-[11px] text-neutral-500 print:text-neutral-700">{label}</dt><dd className="mt-0.5 break-words font-medium text-neutral-900 print:text-black">{value?.trim() || 'Belum tercatat'}</dd></div>)}
+                        {visitDetails.map(([label, value]) => <div className="min-w-0 bg-white px-3 py-2" key={label}><dt className="text-[11px] text-neutral-500 print:text-neutral-700">{label}</dt><dd className="mt-0.5 break-words font-medium text-neutral-900 print:text-black">{value?.trim() || 'Belum tercatat'}</dd></div>)}
                     </dl>
                 </section>
 
@@ -114,7 +120,8 @@ export default function ScreeningPrint({ document }: Props) {
                     {document.visitNumber} · Dicetak {document.printedAt} · Dokumen rekam medis, bersifat rahasia.<br />
                     Dokumen ini memuat data pengkajian yang tercatat pada kunjungan ini.
                 </footer>
-            </article>
+                </article>
+            </div>
         </div>
     </>;
 }

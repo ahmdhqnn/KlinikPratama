@@ -1,5 +1,7 @@
-import { Head, Link, useForm } from "@inertiajs/react";
-import { handleBackNavigation } from "@/lib/navigation";
+import { Head, Link, useForm, usePage } from "@inertiajs/react";
+
+import { signingCredentialFieldConfig } from "@/lib/signing-credential";
+import type { SharedProps } from "@/types";
 import {
     AlertTriangle,
     ArrowLeft,
@@ -181,6 +183,10 @@ export default function ProcedureConsent({
     emergencyAvailable = false,
     signatureSessionUrl,
 }: ProcedureConsentProps) {
+    const signingCredential = signingCredentialFieldConfig(
+        usePage<SharedProps>().props?.auth?.user,
+        "dokter",
+    );
     const allowsNotRequired = effectiveRequirement
         ? effectiveRequirement.allowsNotRequired
         : (!template && !templateArchived);
@@ -234,6 +240,7 @@ export default function ProcedureConsent({
         )) &&
         (!patientDecision ||
             ((startQr && form.data.signer_relationship === "patient" || form.data.signer_name.trim().length >= 2)
+                && (form.data.signer_relationship === "patient" || form.data.representative_verification.trim().length >= 10)
                 && (startQr || oralDecision || form.data.evidence))),
     );
 
@@ -280,7 +287,7 @@ export default function ProcedureConsent({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild size="sm" variant="secondary">
-                            <Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}>
+                            <Link href={backUrl}>
                                 <ArrowLeft className="size-4" />
                                 Kembali ke pelayanan
                             </Link>
@@ -520,40 +527,45 @@ export default function ProcedureConsent({
                                 )}
 
                                 {!classificationOnly && <div className="space-y-4">
-                                    <div>
-                                        <h3 className="text-sm font-semibold text-neutral-900">
-                                            Materi penjelasan spesifik tindakan
-                                        </h3>
-                                        {template && <div className="mt-2 space-y-2">
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <h3 className="text-sm font-semibold text-neutral-900">
+                                                    Materi penjelasan spesifik tindakan
+                                                </h3>
+                                                <p className="mt-1 text-sm text-neutral-500">
+                                                    Isi sesuai kondisi pasien dan rencana di atas; jangan memakai pernyataan otomatis yang belum diperiksa.
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                                {template && (
+                                                    <Button type="button" size="sm" variant="secondary" onClick={() => form.setData((data) => ({
+                                                        ...data,
+                                                        explained: false,
+                                                        explanation: Object.fromEntries(explanationLabels.map(([key]) => [
+                                                            key, data.explanation[key].trim() ? data.explanation[key] : template.explanation[key],
+                                                        ])) as Explanation,
+                                                    }))}>Muat draf SOP</Button>
+                                                )}
+                                                <Button type="button" size="sm" variant="secondary" onClick={() => form.setData((data) => ({
+                                                    ...data,
+                                                    explained: false,
+                                                    explanation: {
+                                                        ...data.explanation,
+                                                        indication: data.explanation.indication || (diagnosisSuggestion ? `Diagnosis utama: ${diagnosisSuggestion}\n` : ""),
+                                                        method: data.explanation.method || [procedure.name, procedure.tooth ? `Gigi ${procedure.tooth}` : null].filter(Boolean).join(" · "),
+                                                    },
+                                                }))}>Ambil diagnosis dan rencana tercatat</Button>
+                                            </div>
+                                        </div>
+                                        {template && <div className="space-y-2 rounded-lg border border-neutral-200/80 bg-neutral-50/60 p-3">
                                             <p className="text-sm text-neutral-600">SOP {template.sop_reference} · Versi {template.version}</p>
                                             {template.trigger_condition && <p className="whitespace-pre-wrap text-sm text-neutral-700">{template.trigger_condition}</p>}
                                             {reviewWrittenTrigger && <label className="flex items-start gap-2 text-sm">
                                                 <Checkbox checked={form.data.written_trigger_absent} onCheckedChange={(value) => form.setData("written_trigger_absent", value === true)} />
                                                 <span>Saya telah memeriksa kondisi pasien dan memastikan pemicu persetujuan tertulis pada SOP tidak berlaku.</span>
                                             </label>}
-                                            <Button type="button" size="sm" variant="secondary" onClick={() => form.setData((data) => ({
-                                                ...data,
-                                                explained: false,
-                                                explanation: Object.fromEntries(explanationLabels.map(([key]) => [
-                                                    key, data.explanation[key].trim() ? data.explanation[key] : template.explanation[key],
-                                                ])) as Explanation,
-                                            }))}>Muat draf SOP</Button>
                                         </div>}
-                                        <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => form.setData((data) => ({
-                                            ...data,
-                                            explained: false,
-                                            explanation: {
-                                                ...data.explanation,
-                                                indication: data.explanation.indication || (diagnosisSuggestion ? `Diagnosis utama: ${diagnosisSuggestion}\n` : ""),
-                                                method: data.explanation.method || [procedure.name, procedure.tooth ? `Gigi ${procedure.tooth}` : null].filter(Boolean).join(" · "),
-                                            },
-                                        }))}>Ambil diagnosis dan rencana tercatat</Button>
-                                        <p className="mt-1 text-sm text-neutral-500">
-                                            Isi sesuai kondisi pasien dan
-                                            rencana di atas; jangan memakai
-                                            pernyataan otomatis yang belum
-                                            diperiksa.
-                                        </p>
                                     </div>
                                     <div className="grid gap-4 md:grid-cols-2">
                                         {explanationLabels.map(
@@ -732,9 +744,11 @@ export default function ProcedureConsent({
                                                     }
                                                 />
                                                 {witnessSuggestion && !form.data.witness_name && (
-                                                    <Button type="button" size="sm" variant="secondary" onClick={() => form.setData("witness_name", witnessSuggestion)}>
-                                                        Gunakan {witnessSuggestion} jika menyaksikan
-                                                    </Button>
+                                                    <div className="flex justify-end">
+                                                        <Button type="button" size="sm" variant="secondary" onClick={() => form.setData("witness_name", witnessSuggestion)}>
+                                                            Gunakan {witnessSuggestion} jika menyaksikan
+                                                        </Button>
+                                                    </div>
                                                 )}
                                             </Field>}
                                         </div>
@@ -766,14 +780,14 @@ export default function ProcedureConsent({
 
                                 <div className="space-y-4 border-t border-neutral-100 pt-5">
                                     {needsPassword ? <Field
-                                        label="Konfirmasi ulang kata sandi dokter"
+                                        label={signingCredential.usesPin ? "Konfirmasi PIN pengesahan klinis dokter" : "Konfirmasi ulang kata sandi dokter"}
                                         htmlFor="procedure-password"
                                         error={form.errors.signature_password}
                                         required
                                     >
                                         <Input
                                             id="procedure-password"
-                                            autoComplete="current-password"
+                                            autoComplete={signingCredential.autoComplete}
                                             type="password"
                                             required
                                             value={form.data.signature_password}
@@ -783,13 +797,14 @@ export default function ProcedureConsent({
                                                     event.target.value,
                                                 )
                                             }
-                                            placeholder="Kata sandi akun yang sedang digunakan"
+                                            placeholder={signingCredential.placeholder}
                                         />
+                                        <p className="text-xs text-neutral-500">{signingCredential.description}</p>
                                         <label className="flex items-start gap-3 text-sm">
                                             <Checkbox checked={form.data.remember_verification} onCheckedChange={(checked) => form.setData("remember_verification", checked === true)} />
                                             <span>Gunakan konfirmasi ini selama 15 menit untuk persetujuan tindakan pada kunjungan ini.</span>
                                         </label>
-                                    </Field> : <p className="text-sm text-neutral-600">Kata sandi sudah dikonfirmasi untuk kunjungan ini.</p>}
+                                    </Field> : <p className="text-sm text-neutral-600">{signingCredential.usesPin ? "PIN pengesahan klinis sudah dikonfirmasi untuk kunjungan ini." : "Kata sandi sudah dikonfirmasi untuk kunjungan ini."}</p>}
                                     <Field
                                         htmlFor="procedure-explained"
                                         label={classificationOnly || emergencyDecision ? "Konfirmasi dokter" : "Konfirmasi penjelasan"}

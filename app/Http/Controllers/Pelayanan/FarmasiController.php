@@ -335,6 +335,15 @@ class FarmasiController extends Controller
 
         $audit->record($request, 'pharmacy.view', $kunjungan->pasien_id, $kunjungan->id);
         $movements = StokMutasi::with(['batch', 'actor', 'obat'])->where('referensi_type', 'Farmasi')->where('referensi_id', $kunjungan->farmasi?->id ?? 0)->get();
+        $reviewService = app(PharmacyClinicalReviewService::class);
+        $latestReview = $reviewService->latest($kunjungan);
+        $sourceHash = $reviewService->hash($kunjungan);
+        $deliveredRecipient = $latestReview?->decision === 'delivered' && is_array($latestReview->data['recipient'] ?? null)
+            ? $latestReview->data['recipient']
+            : null;
+        $unifiedNotes = $kunjungan->farmasi
+            ? ($kunjungan->farmasi->counseling_notes ?? $kunjungan->farmasi->catatan ?? ($deliveredRecipient['counseling_notes'] ?? null))
+            : null;
         $pharmacistStaff = Nakes::query()
             ->where('user_id', $request->user()->id)
             ->first()
@@ -361,6 +370,10 @@ class FarmasiController extends Controller
                 'patient' => [
                     'id' => $kunjungan->pasien->id,
                     'name' => $kunjungan->pasien->nama,
+                    'defaultRecipient' => [
+                        'name' => filled($kunjungan->pasien->nama_wali) ? $kunjungan->pasien->nama_wali : $kunjungan->pasien->nama,
+                        'relationship' => filled($kunjungan->pasien->nama_wali) ? 'Wali pasien' : 'Pasien sendiri',
+                    ],
                     'medicalRecordNumber' => $kunjungan->pasien->no_rm,
                     'birthDate' => $kunjungan->pasien->tanggal_lahir?->format('d/m/Y'),
                     'gender' => $kunjungan->pasien->jenis_kelamin,
@@ -375,9 +388,19 @@ class FarmasiController extends Controller
                 ],
                 'doctor' => $kunjungan->dokter?->nama,
                 'doctorSip' => $kunjungan->dokter?->no_sip,
+                'reviewSummary' => $latestReview ? [
+                    'decision' => $latestReview->decision,
+                    'at' => $latestReview->recorded_at?->format('d/m/Y H:i'),
+                    'isCurrent' => hash_equals($latestReview->source_hash, $sourceHash),
+                ] : null,
                 'pharmacy' => $kunjungan->farmasi ? [
                     'status' => $kunjungan->farmasi->status,
-                    'notes' => $kunjungan->farmasi->catatan,
+                    'notes' => $unifiedNotes,
+                    'counselingNotes' => $unifiedNotes,
+                    'recipientName' => $kunjungan->farmasi->recipient_name ?? ($deliveredRecipient['recipient_name'] ?? null),
+                    'recipientRelationship' => $kunjungan->farmasi->recipient_relationship ?? ($deliveredRecipient['recipient_relationship'] ?? null),
+                    'recipientVerified' => (bool) ($kunjungan->farmasi->recipient_verified || ! empty($deliveredRecipient['recipient_verified'])),
+                    'counselingCompleted' => (bool) ($kunjungan->farmasi->counseling_completed || ! empty($deliveredRecipient['counseling_completed'])),
                     'items' => $kunjungan->farmasi->items->map(fn ($item) => [
                         'prescriptionItemId' => $item->resep_obat_id,
                         'medicineId' => $item->obat_id,
@@ -463,7 +486,7 @@ class FarmasiController extends Controller
             $farmasi->update([
                 'status' => 'diproses',
                 'prepared_at' => $farmasi->prepared_at ?? now(),
-                'catatan' => $data['catatan'],
+                ...$this->handoverDraftAttributes($farmasi, $data),
             ]);
         });
 
@@ -527,7 +550,24 @@ class FarmasiController extends Controller
 
             if ($data !== null) {
                 $this->replaceDispensingItems($farmasi, $data);
-                $farmasi->update(['status' => 'diproses', 'catatan' => $data['catatan']]);
+                $farmasi->update([
+                    'status' => 'diproses',
+                    ...$this->handoverDraftAttributes($farmasi, $data),
+                ]);
+            } elseif ($request->hasAny(['recipient_name', 'recipient_relationship', 'recipient_verified', 'counseling_completed', 'counseling_notes', 'catatan'])) {
+                $handoverOnly = $this->validateHandoverDraftFields($request);
+                $mergedNotes = $this->mergeUnifiedNotes(
+                    $handoverOnly['counseling_notes'],
+                    $handoverOnly['has_catatan'] ? $handoverOnly['catatan'] : $farmasi->catatan,
+                );
+                $farmasi->update([
+                    'recipient_name' => $handoverOnly['has_recipient_name'] ? $handoverOnly['recipient_name'] : $farmasi->recipient_name,
+                    'recipient_relationship' => $handoverOnly['has_recipient_relationship'] ? $handoverOnly['recipient_relationship'] : $farmasi->recipient_relationship,
+                    'recipient_verified' => $handoverOnly['has_recipient_verified'] ? $handoverOnly['recipient_verified'] : (bool) $farmasi->recipient_verified,
+                    'counseling_completed' => $handoverOnly['has_counseling_completed'] ? $handoverOnly['counseling_completed'] : (bool) $farmasi->counseling_completed,
+                    'counseling_notes' => $mergedNotes,
+                    'catatan' => $mergedNotes,
+                ]);
             }
 
             $farmasi->load(['items.obat', 'items.resepObat.farmasiResepLuar']);
@@ -614,7 +654,7 @@ class FarmasiController extends Controller
     }
 
     /**
-     * @return array{items: array<int, array{resep_obat_id: int|null, obat_id: int|null, jumlah_diberikan: int, aturan_pakai: string|null, catatan: string|null}>, catatan: string|null}
+     * @return array<string, mixed>
      */
     private function validateDispensingData(Request $request, Kunjungan $kunjungan): array
     {
@@ -625,7 +665,12 @@ class FarmasiController extends Controller
             'items.*.jumlah_diberikan' => ['required', 'integer', 'min:0'],
             'items.*.aturan_pakai' => ['nullable', 'string'],
             'items.*.catatan' => ['nullable', 'string'],
-            'catatan' => ['nullable', 'string'],
+            'catatan' => ['nullable', 'string', 'max:2000'],
+            'counseling_notes' => ['nullable', 'string', 'max:2000'],
+            'recipient_name' => ['nullable', 'string', 'max:200'],
+            'recipient_relationship' => ['nullable', 'string', 'max:200'],
+            'recipient_verified' => ['sometimes', 'boolean'],
+            'counseling_completed' => ['sometimes', 'boolean'],
         ]);
 
         foreach ($data['items'] as $index => $item) {
@@ -636,9 +681,14 @@ class FarmasiController extends Controller
                 ? trim($item['catatan'])
                 : null;
         }
-        $data['catatan'] = filled($data['catatan'] ?? null)
-            ? trim($data['catatan'])
-            : null;
+        $handover = $this->validateHandoverDraftFields($request);
+        $unifiedNotes = $this->mergeUnifiedNotes($handover['counseling_notes'], $handover['catatan']);
+        $data = [
+            ...$data,
+            ...$handover,
+            'catatan' => $unifiedNotes,
+            'counseling_notes' => $unifiedNotes,
+        ];
 
         $kunjungan->loadMissing('resep.resepObat.farmasiResepLuar');
         $prescriptionItems = $kunjungan->resep?->resepObat ?? collect();
@@ -738,5 +788,77 @@ class FarmasiController extends Controller
                 'catatan' => $item['catatan'],
             ]);
         }
+    }
+
+    /**
+     * @return array{
+     *     recipient_name: string|null,
+     *     recipient_relationship: string|null,
+     *     recipient_verified: bool,
+     *     counseling_completed: bool,
+     *     counseling_notes: string|null,
+     *     catatan: string|null,
+     *     has_recipient_name: bool,
+     *     has_recipient_relationship: bool,
+     *     has_recipient_verified: bool,
+     *     has_counseling_completed: bool,
+     *     has_notes: bool,
+     *     has_catatan: bool
+     * }
+     */
+    private function validateHandoverDraftFields(Request $request): array
+    {
+        $validated = $request->validate([
+            'recipient_name' => ['nullable', 'string', 'max:200'],
+            'recipient_relationship' => ['nullable', 'string', 'max:200'],
+            'recipient_verified' => ['sometimes', 'boolean'],
+            'counseling_completed' => ['sometimes', 'boolean'],
+            'counseling_notes' => ['nullable', 'string', 'max:2000'],
+            'catatan' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return [
+            'recipient_name' => filled($validated['recipient_name'] ?? null) ? trim($validated['recipient_name']) : null,
+            'recipient_relationship' => filled($validated['recipient_relationship'] ?? null) ? trim($validated['recipient_relationship']) : null,
+            'recipient_verified' => $request->boolean('recipient_verified'),
+            'counseling_completed' => $request->boolean('counseling_completed'),
+            'counseling_notes' => filled($validated['counseling_notes'] ?? null) ? trim($validated['counseling_notes']) : null,
+            'catatan' => filled($validated['catatan'] ?? null) ? trim($validated['catatan']) : null,
+            'has_recipient_name' => $request->exists('recipient_name'),
+            'has_recipient_relationship' => $request->exists('recipient_relationship'),
+            'has_recipient_verified' => $request->exists('recipient_verified'),
+            'has_counseling_completed' => $request->exists('counseling_completed'),
+            'has_notes' => $request->hasAny(['counseling_notes', 'catatan']),
+            'has_catatan' => $request->exists('catatan'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function handoverDraftAttributes(Farmasi $farmasi, array $data): array
+    {
+        $notes = $data['has_notes']
+            ? $data['counseling_notes']
+            : ($farmasi->counseling_notes ?? $farmasi->catatan);
+
+        return [
+            'recipient_name' => $data['has_recipient_name'] ? $data['recipient_name'] : $farmasi->recipient_name,
+            'recipient_relationship' => $data['has_recipient_relationship'] ? $data['recipient_relationship'] : $farmasi->recipient_relationship,
+            'recipient_verified' => $data['has_recipient_verified'] ? (bool) $data['recipient_verified'] : (bool) $farmasi->recipient_verified,
+            'counseling_completed' => $data['has_counseling_completed'] ? (bool) $data['counseling_completed'] : (bool) $farmasi->counseling_completed,
+            'counseling_notes' => $notes,
+            'catatan' => $notes,
+        ];
+    }
+
+    private function mergeUnifiedNotes(?string $counselingNotes, ?string $additionalNotes): ?string
+    {
+        if ($counselingNotes !== null && $additionalNotes !== null && $counselingNotes !== $additionalNotes) {
+            return $counselingNotes."\n".$additionalNotes;
+        }
+
+        return $counselingNotes ?? $additionalNotes;
     }
 }

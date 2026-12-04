@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
-use App\Exports\KepesertaanTemplateExport;
+use App\Exports\ImportTemplateWorkbook;
 use App\HakLayananVerifier;
 use App\Imports\KepesertaanImport;
 use App\KepesertaanRegistry;
@@ -157,6 +157,6 @@ class KepesertaanController extends Controller
 
     public function template(): BinaryFileResponse
     {
-        return Excel::download(new KepesertaanTemplateExport, 'template-kepesertaan-internal.xlsx');
+        return Excel::download(ImportTemplateWorkbook::membership(), 'template-kepesertaan-internal.xlsx');
     }
 }

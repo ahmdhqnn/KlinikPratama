@@ -157,14 +157,14 @@ final class PatientProfileSections
             }
         }
 
-        $with = ['poliklinik:id,nama,jenis', 'ruangPoli:id,nama', 'dokter:id,nama', 'pemeriksaan:id,kunjungan_id,started_at,anamnesis', 'farmasi:id,kunjungan_id,status'];
+        $with = ['poliklinik:id,nama,jenis', 'ruangPoli:id,nama', 'dokter:id,nama,user_id', 'pemeriksaan:id,kunjungan_id,started_at,anamnesis', 'farmasi:id,kunjungan_id,status'];
         if (in_array($role, ['dokter', 'perawat'], true)) {
             $with[] = 'screening:id,kunjungan_id,keluhan';
         }
         $visits->with($with)->latest('tanggal')->latest('id');
         $this->filterVisits($visits, $section, $role);
         $records = $section === 'informasi'
-            ? $visits->limit(5)->get()
+            ? $visits->paginate(5, ['*'], 'visit_page')->withQueryString()
             : $visits->paginate(10)->appends($request->only(['bagian', 'visit_tab', 'visit_poli', 'visit_dokter', 'visit_jenis', 'visit_status', 'visit_tahun']));
         $items = $records instanceof LengthAwarePaginator ? $records->getCollection() : $records;
         $canSeeClinical = in_array($role, ['dokter', 'perawat'], true);
@@ -216,7 +216,8 @@ final class PatientProfileSections
                     ->where(fn (Builder $item) => $item->where('consent_review_required', true)->orWhereHas('informedConsents'))
                     ->with('tindakan:id,nama')])
                 : null,
-            'surat' => $visits->whereHas('suratMedis')->with('suratMedis:id,kunjungan_id,jenis,nomor_surat'),
+            'surat' => $visits->where(fn (Builder $query) => $query->whereHas('suratMedis')->orWhereHas('pemeriksaan', fn (Builder $exam) => $exam->whereNotNull('signed_at')))
+                ->with(['suratMedis:id,kunjungan_id,jenis,nomor_surat', 'pemeriksaan']),
             'rujukan' => $visits->where(fn (Builder $query) => $query->whereHas('rujukanInternal')
                 ->when($role === 'dokter', fn (Builder $doctor) => $doctor->orWhereHas('suratMedis', fn (Builder $letters) => $letters->where('jenis', 'rujukan'))))
                 ->with(['rujukanInternal.kePoli', 'rujukanInternal.kunjunganTujuanTerakhir',
@@ -257,7 +258,12 @@ final class PatientProfileSections
                     'procedure-consent.show', [$visit, $procedure, 'asal' => 'profil'],
                 ))->all() : []),
             ],
-            'surat' => $visit->suratMedis->map($letter)->all(),
+            'surat' => [
+                ...($role === 'dokter' && $visit->dokter?->user_id === auth()->id() && in_array($visit->status, Kunjungan::POST_EXAMINATION_STATUSES, true)
+                    && $visit->pemeriksaan?->signed_at && app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan)
+                    ? [$action('Terbitkan surat medis', 'persuratan.surat.create', [$visit, 'asal' => 'profil'])] : []),
+                ...$visit->suratMedis->map($letter)->all(),
+            ],
             'rujukan' => [
                 ...($role === 'dokter' ? $visit->suratMedis->map($letter)->all() : []),
                 ...$visit->rujukanInternal->map(function ($referral) use ($action, $visit, $role): array {

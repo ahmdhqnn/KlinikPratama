@@ -9,6 +9,20 @@ import { createInertiaApp } from '@inertiajs/react';
 import { createServer } from 'vite';
 
 let server;
+
+test('pharmacy browser drafts are isolated by account and reject stale server state and expired copies', async () => {
+    const { draftStorageKey, handoverDraftIsCurrent } = await server.ssrLoadModule('/resources/js/pages/pelayanan/farmasi/show.tsx');
+    assert.notEqual(draftStorageKey(7, 1), draftStorageKey(7, 2));
+    assert.notEqual(draftStorageKey(7, 1), draftStorageKey(8, 1));
+    const now = 2_000_000;
+    const draft = { savedAt: now - 1000, serverState: 'revision-1' };
+    assert.equal(handoverDraftIsCurrent(draft, 1, 'revision-1', now), true);
+    assert.equal(handoverDraftIsCurrent(draft, undefined, 'revision-1', now), false);
+    assert.equal(handoverDraftIsCurrent(draft, 1, 'revision-2', now), false);
+    assert.equal(handoverDraftIsCurrent({ ...draft, savedAt: now - 900_001 }, 1, 'revision-1', now), false);
+    assert.equal(handoverDraftIsCurrent({ ...draft, savedAt: now + 1 }, 1, 'revision-1', now), false);
+    assert.equal(handoverDraftIsCurrent({}, 1, 'revision-1', now), false);
+});
 before(async () => {
     server = await createServer({
         configFile: false,
@@ -468,6 +482,10 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /role="checkbox"/);
         assert.match(html, /aria-checked="true"[^>]*id="status_alergi-ada"/);
         assert.match(html, /id="riwayat_alergi"[^>]*>Penisilin/);
+        assert.match(html, /<div class="min-w-0 col-span-full"><div[^>]*>[\s\S]*?for="alergi_jenis"/);
+        assert.match(html, /id="alergi_jenis"/);
+        assert.match(html, /id="status_kehamilan-hamil"/);
+        assert.match(html, /id="status_menyusui-ya"/);
         assert.match(html, /min-w-0 col-span-full/, 'allergy details should span the full width in the compact tab');
         assert.match(html, /<section[^>]*aria-labelledby="compact-vitals-title"[\s\S]*?<h4[^>]*>Tanda vital<\/h4><p[^>]*>Catat hasil pengukuran pada kunjungan ini.<\/p>[\s\S]*?Sebagian atau seluruh tanda vital belum dapat diukur[\s\S]*?<\/section>/);
         if (clinicType === 'umum') {
@@ -900,17 +918,20 @@ test('pharmacy detail shows saved processing status instead of treating it as wa
         appName: 'Klinik Uji', today: '2026-10-20',
         visit: {
             id: 1, number: 'K-001', status: 'farmasi', prescriptionNumber: 'R-001', doctor: 'Dokter Uji',
-            patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: null, screeningAllergies: null, examinationAllergies: null },
+            patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-001', allergies: null, screeningAllergies: null, examinationAllergies: null },
             pharmacy: { status: 'diproses', notes: null, items: [] }, prescriptionItems: [], allocations: [],
         },
     });
     assert.match(html, />Penyiapan obat berlangsung</);
+    assert.match(html, /id="pharmacy-recipient"[^>]*value="Pasien Uji"/);
+    assert.match(html, /id="pharmacy-recipient-relationship"[^>]*value="Pasien sendiri"/);
+    assert.match(html, /Simpan rencana &amp; telaah resep/);
     assert.doesNotMatch(html, />Menunggu penyiapan obat<|>Penyerahan obat selesai</);
 });
 
 test('pharmacy item actions enable external prescription only when usable stock is zero', async () => {
     const item = { id: 1, medicineId: 4, name: 'Obat Uji', type: 'jadi', requestedQuantity: 2, dispensedQuantity: 0, unit: 'tablet', instructions: '1 x 1', external: false, externalByPharmacy: false, externalActionUrl: '/pelayanan/farmasi/1/resep-luar/1', externalPrintUrl: '/farmasi/resep-luar/1/cetak', reserved: false, stock: 0, stockUnit: 'tablet' };
-    const visit = { id: 1, number: 'KNJ-1', status: 'farmasi', examinationSigned: true, prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji', patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null }, pharmacy: null, prescriptionItems: [item], allocations: [] };
+    const visit = { id: 1, number: 'KNJ-1', status: 'farmasi', examinationSigned: true, prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji', patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null }, pharmacy: null, prescriptionItems: [item], allocations: [] };
     const empty = await renderPage('pelayanan/farmasi/show', { visit, today: '2026-10-31', appName: 'Klinik Uji' });
     assert.match(empty, /<th[^>]*>Aksi<\/th>/);
     assert.match(empty.match(/<button[^>]*aria-label="Catat resep luar"[^>]*>/)?.[0] ?? '', /aria-label="Catat resep luar"/);
@@ -924,7 +945,7 @@ test('completed dispensing displays the historical quantity independently of cur
         appName: 'Klinik Uji', today: '2026-10-31',
         visit: {
             id: 1, number: 'KNJ-1', status: 'selesai', prescriptionNumber: 'RSP-1', doctor: 'Dokter Uji',
-            patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null },
+            patient: { id: 1, name: 'Pasien Uji', defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' }, medicalRecordNumber: 'RM-1', allergies: null, screeningAllergies: null, examinationAllergies: null },
             pharmacy: { status: 'selesai', notes: 'Sisa resep dikonfirmasi', items: [] },
             prescriptionItems: [{ id: 1, medicineId: 4, name: 'Obat Uji', type: 'jadi', requestedQuantity: 3, dispensedQuantity: 2, unit: 'tablet', instructions: 'Aturan pakai tercatat', external: false, stock: 0, stockUnit: 'tablet' }],
             allocations: [],
@@ -940,15 +961,15 @@ test('completed dispensing displays the historical quantity independently of cur
     assert.doesNotMatch(labelAction, /\sdisabled(?:=|\s|>)/);
 });
 
-test('pharmacy direct dispensing captures patient, medicine, reason, and safe-use instructions', async () => {
+test('pharmacy direct dispensing captures medicine, safe-use instructions, and counseling', async () => {
     const html = await renderPage('farmasi/pemberian-obat/form', {
         search: '',
         patients: [{ id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: 'Alergi penisilin' }],
         medicines: [{ id: 1, name: 'Parasetamol', unit: 'tablet', stock: 10 }],
     });
     assert.match(html, /Catat pemberian obat langsung/);
-    assert.match(html, /Alasan pemberian langsung/);
-    assert.match(html, /Catatan tambahan/);
+    assert.match(html, /Catatan konseling dan pemahaman penerima/);
+    assert.doesNotMatch(html, /Alasan pemberian langsung|Catatan tambahan|Hasil telaah dan kondisi yang relevan|Nama penerima|Hubungan dengan pasien/);
     assert.match(html, /Catat dan serahkan obat/);
     assert.match(html, /Pilih dari daftar/);
     assert.match(html, /Cari pasien/);
@@ -1769,7 +1790,8 @@ test('dental nurse observation exposes explicit unknown answers and an immediate
         visit: { id: 1, number: 'K-DENTAL', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-DENTAL', gender: 'P', age: 35, bloodType: null, allergyHistory: null }, screening: { extraoral_swelling: 'present', dental_red_flags: ['breathing'] }, triage: null, priority: null, printUrl: null, startedAt: null },
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
-    assert.match(html, /Observasi ekstraoral dan kondisi umum/);
+    assert.match(html, /Observasi ekstraoral awal/);
+    assert.match(html, /Kondisi awal dan triase/);
     assert.equal((html.match(/id="kesadaran-sadar"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /id="section-triage"/);
     assert.match(html, /Simetri wajah/);
@@ -1841,7 +1863,8 @@ test('doctor handover shows only entered nursing answers and measured values', a
     assert.match(handover, /Tutup/);
     assert.doesNotMatch(handover, /max-h-|overflow-y-auto/);
     assert.match(handover.match(/<details[^>]*>/)?.[0] ?? '', / open(?:=|>)/);
-    assert.match(handover, /md:col-span-2[^>]*>[\s\S]*Pengkajian tambahan/);
+    assert.match(handover, /grid min-w-0 grid-cols-1 gap-4/);
+    assert.match(handover, /Pengkajian tambahan/);
     assert.match(html, /aria-label="Tutup informasi pemeriksaan"/);
 });
 
@@ -2281,7 +2304,7 @@ test('general diagnosis exposes physical summary button on suggestions card and 
     assert.match(html, /aria-selected="true"[^>]*data-value="diagnosa"/);
     assert.doesNotMatch(diagnosis, /id="general-examination-summary"/);
     assert.match(diagnosis, /Usulan kode berdasarkan temuan[\s\S]*Ringkasan pemeriksaan fisik/);
-    assert.match(diagnosis, /role="combobox"[^>]*id="general-diagnosis-source"|id="general-diagnosis-source"[^>]*role="combobox"/);
+    assert.match(diagnosis, /aria-label="Temuan asal usulan diagnosis"/);
 
     const summary = renderToString(createElement(GeneralExaminationSummary, {
         anamnesis: props.visit.examination.anamnesis,
@@ -2387,7 +2410,7 @@ async function clinicalSaveHarness(pendingBodyFinding = false) {
         transform(callback) { this.transformData = callback; return this; },
         post(url, options) { this.processing = true; posts.push({ name, url, options }); },
         setDefaults(data) { this.defaults = data; this.isDirty = false; },
-        setData(data) { this.data = data; },
+        setData(data, value) { this.data = typeof data === 'string' ? { ...this.data, [data]: value } : typeof data === 'function' ? data(this.data) : data; },
         reset() { this.resets++; this.isDirty = false; },
     }]));
     Object.assign(forms.examinationForm.data, { review_of_systems: {} });
@@ -2408,6 +2431,7 @@ async function clinicalSaveHarness(pendingBodyFinding = false) {
         setActiveTab() { assert.fail('saving must not change the active tab'); },
         navigateSection() { assert.fail('saving must not scroll or navigate to another section'); },
         setSelectedProcedure() {}, setProcedureQuery() {}, setProcedureResults() {}, setSelectedDentalFindingKeys() {},
+        dentalDiagnosisQueue: [],
     };
     Object.defineProperty(scope, 'saving', { get: () => Object.values(forms).some((form) => form.processing) });
     attachDerivedState(ts, ast, scope, ['savedAnamnesis', 'anamnesisChanged', 'physicalChanged', 'sectionSaveAllowed', 'isAfter48Hours', 'addendumChanged', 'canSaveAddendum', 'dentalFindingUsesNaturalTooth', 'selectedDentalRecord', 'dentalFindingChanged', 'canSaveDentalFinding']);
@@ -2517,7 +2541,7 @@ for (const clinicType of ['gigi', 'umum']) {
 
         assert.match(html, /aria-selected="true"[^>]*data-value="resep"/);
         assert.doesNotMatch(html, /Pilihan tambahan/);
-        for (const tab of ['rencana', 'resep-luar', 'surat', 'rujukan']) {
+        for (const tab of ['rencana', 'resep-luar', 'rujukan']) {
             assert.ok(html.includes('data-value="' + tab + '"'), 'follow-up and optional services remain available as ordinary tabs');
         }
         for (const tab of ['anamnesis', clinicType === 'gigi' ? 'odontogram' : 'pemeriksaan', 'diagnosa']) {
@@ -2534,7 +2558,7 @@ for (const clinicType of ['gigi', 'umum']) {
         assert.match(followUp, /Kembali ke Resep klinik/);
         assert.match(followUp, /Selesai periksa<\/button>/);
         assert.doesNotMatch(followUp, /Lanjut ke/);
-        for (const tab of ['resep-luar', 'surat', 'rujukan']) {
+        for (const tab of ['resep-luar', 'rujukan']) {
             const panel = examinationPanel(html, tab);
             assert.match(panel, /Kembali ke Tindak lanjut &amp; edukasi/);
             assert.match(panel, /Selesai periksa<\/button>/);
@@ -2551,7 +2575,7 @@ for (const clinicType of ['gigi', 'umum']) {
         const html = (await renderPage('pelayanan/pemeriksaan/show', props)).replace(/<!--.*?-->/g, '');
 
         assert.match(html, /aria-selected="true"[^>]*data-value="rujukan"/);
-        for (const tab of ['tindakan', 'resep', 'rencana', 'resep-luar', 'surat', 'rujukan']) {
+        for (const tab of ['tindakan', 'resep', 'rencana', 'resep-luar', 'rujukan']) {
             const panel = examinationPanel(html, tab);
             const buttons = [...panel.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(([button]) => button);
             const finish = buttons.filter((button) => button.includes('Selesai periksa'));
@@ -2834,7 +2858,8 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
     }));
     assert.match(html, /Usulan kode berdasarkan temuan/);
     assert.match(html, /Ringkasan pemeriksaan fisik/);
-    assert.match(html, /<button[^>]*role="combobox"[^>]*id="general-diagnosis-source"/);
+    assert.match(html, /aria-label="Temuan asal usulan diagnosis"/);
+    assert.match(html, /Pilih semua temuan dan isi keterangan/);
     assert.doesNotMatch(html, /<select[^>]*id="general-diagnosis-source"/);
 });
 
@@ -3766,7 +3791,8 @@ for (const hasMedication of [true, false]) {
         assert.match(html, /<div class="space-y-6">/);
         assert.doesNotMatch(html, /mx-auto max-w-5xl/);
         assert.match(html, /href="\/pelayanan\/tindakan-perawat"[^>]*>[\s\S]*?Kembali<\/a>/);
-        assert.match(html, /href="\/perawat\/laporan-tindakan\/cetak\?search=K-CARE"[^>]*target="_blank"[^>]*>[\s\S]*?Cetak tindakan/);
+        assert.match(html, /href="\/perawat\/laporan-tindakan\/cetak\?search=K-CARE"[^>]*>[\s\S]*?Cetak tindakan/);
+        assert.doesNotMatch(html, /target="_blank"/);
         assert.match(html, /Belum diketahui; konfirmasi bersama pasien sebelum tindakan/);
         assert.match(html, /Latihan sesuai toleransi/);
         assert.match(html, />Mulai tindakan<\/button>/);
@@ -4067,13 +4093,14 @@ test('dental finding import selects WHO catalog as a reviewable draft and preser
     const { default: ts } = await import('typescript');
     const source = readFileSync(new URL('../resources/js/pages/pelayanan/pemeriksaan/show.tsx', import.meta.url), 'utf8');
     const ast = ts.createSourceFile('show.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    let fn;
-    function collect(node) { if (ts.isFunctionDeclaration(node) && node.name?.text === 'importDentalDiagnosis') fn = node.getText(ast); ts.forEachChild(node, collect); }
+    const functions = [];
+    function collect(node) { if (ts.isFunctionDeclaration(node) && ['importDentalDiagnosis', 'prepareDentalDiagnosis'].includes(node.name?.text)) functions.push(node.getText(ast)); ts.forEachChild(node, collect); }
     collect(ast);
     let draft; const searches = []; const sections = [];
-    const code = ts.transpileModule(fn + '\nimportDentalDiagnosis', { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
+    const code = ts.transpileModule(functions.join('\n') + '\nimportDentalDiagnosis', { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
     const importFinding = runInNewContext(code, {
         canEdit: true, saving: false, physicalChanged: false, dentalForm: { isDirty: false }, hasDiagnosisDraft: false,
+        setDentalDiagnosisQueue() {},
         isDentalDiagnosisRecorded: () => false, candidateFindings: () => [{ surface: 'O', notes: 'Temuan dokter' }], wholeToothFindingCodes: [],
         dentalOptions: { diagnosisCatalog: [{ code: 'K02.1', codeSystem: 'icd10_cm', name: 'CM', release: 'FY 2026' }, { code: 'K02.1', codeSystem: 'icd10_who', name: 'Caries of dentine', release: 'WHO 2010' }] },
         diagnosisCodeSystem: 'icd10_who', visit: { diagnoses: [] }, diagnosisForm: { setData(value) { draft = value; }, clearErrors() {} },
@@ -4083,6 +4110,43 @@ test('dental finding import selects WHO catalog as a reviewable draft and preser
     assert.equal(draft.code_system, 'icd10_who'); assert.equal(draft.code_release, 'WHO 2010');
     assert.equal(draft.nama_diagnosa, 'Caries of dentine'); assert.equal(draft.tooth_fdi, '46');
     assert.deepEqual(Array.from(draft.surfaces), ['O']); assert.deepEqual(sections, ['diagnosa']); assert.deepEqual(searches, ['']);
+});
+
+test('saving a reviewed dental diagnosis prepares the next suggestion without saving it automatically', async () => {
+    const { handlers, forms, posts, scope, event } = await clinicalSaveHarness();
+    scope.dentalDiagnosisQueue = [{ group: { toothFdi: '47' }, candidate: { code: 'K02.1' } }];
+    scope.prepareDentalDiagnosis = (group, candidate) => forms.diagnosisForm.setData({ tooth_fdi: group.toothFdi, kode_icd10: candidate.code, nama_diagnosa: 'Draf berikutnya' });
+    scope.setDentalDiagnosisQueue = update => { scope.dentalDiagnosisQueue = update(scope.dentalDiagnosisQueue); };
+    handlers.submitForm(event, forms.diagnosisForm, '/pelayanan/pemeriksaan/17/diagnosa');
+    assert.equal(posts.length, 1);
+    posts[0].options.onSuccess();
+    assert.equal(forms.diagnosisForm.data.tooth_fdi, '47');
+    assert.equal(forms.diagnosisForm.data.jenis, 'tambahan');
+    assert.equal(scope.dentalDiagnosisQueue.length, 0);
+    assert.equal(posts.length, 1, 'the next suggestion requires a separate doctor save');
+});
+
+test('selecting all dental findings skips recorded diagnoses and retains each tooth for review', async () => {
+    const { default: ts } = await import('typescript');
+    const source = readFileSync(new URL('../resources/js/pages/pelayanan/pemeriksaan/show.tsx', import.meta.url), 'utf8');
+    const ast = ts.createSourceFile('show.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let fn;
+    function collect(node) { if (ts.isFunctionDeclaration(node) && node.name?.text === 'importAllDentalDiagnoses') fn = node.getText(ast); ts.forEachChild(node, collect); }
+    collect(ast);
+    const prepared = []; let queue;
+    const scope = {
+        canEdit: true, saving: false, physicalChanged: false, dentalForm: { isDirty: false }, hasDiagnosisDraft: false,
+        dentalDiagnosisGroups: [{ toothFdi: '46', candidates: [{ code: 'K02.1' }] }, { toothFdi: '47', candidates: [{ code: 'K04.0' }, { code: 'K04.1' }] }],
+        visit: { diagnoses: [] }, isDentalDiagnosisRecorded: (_, candidate) => candidate.code === 'K04.0',
+        prepareDentalDiagnosis: (group, candidate) => prepared.push([group.toothFdi, candidate.code]),
+        setDentalDiagnosisQueue: value => { queue = value; }, toast: { info() {}, error() {} },
+    };
+    const selectAll = runInNewContext(ts.transpileModule(fn + '\nimportAllDentalDiagnoses', { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText, scope);
+    selectAll();
+    assert.deepEqual(prepared, [['46', 'K02.1']]);
+    assert.equal(queue.length, 1);
+    assert.equal(queue[0].group.toothFdi, '47');
+    assert.equal(queue[0].candidate.code, 'K04.1');
 });
 
 test('suggested procedure searches preserve tooth context and do not treat tooth selection as a procedure draft', async () => {
@@ -4210,7 +4274,8 @@ test('all application typography uses the shared Jakarta family, including stand
     }
     const files = sourceFiles(new URL('../resources/', import.meta.url));
     for (const file of files) {
-        const source = readFileSync(file, 'utf8');
+        // The ministry letterhead has its own regulated typeface.
+        const source = readFileSync(file, 'utf8').replace(/\.clinical-document-head\s*\{[^}]*\}/g, '');
         assert.doesNotMatch(source, /Instrument Sans|Times New Roman|\bArial\b|ui-monospace|SFMono-Regular/, file.pathname);
         if (/\.tsx?$/.test(file.pathname)) assert.doesNotMatch(source, /\bfont-(?:mono|serif|black)\b/, file.pathname);
         for (const [, family] of source.matchAll(/font-family\s*:\s*([^;}\n]+)/g)) {
@@ -4306,6 +4371,10 @@ test('dental handover exposes toggleable nurse reference button and shows auto-d
     assert.match(html, /aria-label="Catatan penting dari perawat"/);
     assert.match(html, /Tutup catatan penting dari perawat/);
     assert.match(html, /Konfirmasi pembengkakan gusi/);
+    props.workflowSettings = { dokter_acuan_perawat_terbuka: true };
+    const opened = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(opened, /Sembunyikan acuan perawat/);
+    assert.match(opened, /aria-label="Acuan pemeriksaan dari perawat"/);
     props.visit.screening = { ...props.visit.screening, dentalNotes: '', summary: {} };
     const empty = await renderPage('pelayanan/pemeriksaan/show', props);
     assert.doesNotMatch(empty, /aria-label="Catatan penting dari perawat"/);
@@ -4789,9 +4858,7 @@ test('clinical workflow settings streamline nurse screening and remove redundant
     const doctorHtml = await renderPage('pelayanan/pemeriksaan/show', docProps);
     const anamnesisPanel = examinationPanel(doctorHtml, 'anamnesis');
     assert.doesNotMatch(anamnesisPanel, /id="doctor-complaint-location"/, 'doctor anamnesis must not render redundant editable 9-field complaint form');
-    assert.match(anamnesisPanel, /Acuan rincian keluhan &amp; skala nyeri dari perawat/);
-    assert.match(anamnesisPanel, /Epigastrium/);
-    assert.match(anamnesisPanel, /5 \/ 10/);
+    assert.doesNotMatch(anamnesisPanel, /Acuan rincian keluhan &amp; skala nyeri dari perawat/);
     assert.match(anamnesisPanel, /Pengkajian sistem tubuh \(ROS\)/);
     assert.match(anamnesisPanel, /Diisi dokter/);
     assert.doesNotMatch(doctorHtml, /SOAP langsung/);
@@ -4880,4 +4947,335 @@ test('workflow setting nonaktif hides ROS and dental mucosa from both nurse and 
     dentalDoctorProps.workflowSettings = disabledWorkflow;
     const dentalDoctor = await renderPage('pelayanan/pemeriksaan/show', dentalDoctorProps);
     assert.doesNotMatch(examinationPanel(dentalDoctor, 'odontogram'), /Observasi mukosa mulut/);
+});
+
+test('nurse assessment note builds short narrative from complaint, duration, symptoms, source, BP, and BMI', async () => {
+    const { assessmentNoteNarrative } = await server.ssrLoadModule('/resources/js/lib/general-screening-narrative.ts');
+    const summary = assessmentNoteNarrative({
+        keluhan: 'Demam dan batuk',
+        lama_keluhan: '3 hari',
+        keluhan_tambahan: 'Mual; Lemas',
+        sumber_informasi: 'pasien',
+        td_sistole: '120',
+        td_diastole: '80',
+        bmi: '22.49',
+        bmiCategory: 'Normal',
+    });
+    assert.match(summary, /Keluhan Demam dan batuk sejak 3 hari/);
+    assert.match(summary, /gejala penyerta Mual, Lemas/);
+    assert.match(summary, /sumber informasi pasien sendiri/);
+    assert.match(summary, /TD 120\/80 mmHg/);
+    assert.match(summary, /IMT 22\.49 kg\/m² \(Normal\)/);
+});
+
+test('conditional pagination hides when single page and renders when records exceed max per page', async () => {
+    const { Pagination } = await server.ssrLoadModule('/resources/js/components/dashboard/pagination.tsx');
+    const { paginateItems } = await server.ssrLoadModule('/resources/js/lib/client-pagination.ts');
+    const fitSlice = paginateItems([1, 2, 3], 1, 5);
+    const overflowSlice = paginateItems([1, 2, 3, 4, 5, 6], 1, 5);
+    assert.equal(renderToString(createElement(Pagination, { pagination: fitSlice, onlyWhenNeeded: true })), '');
+    const overflowHtml = renderToString(createElement(Pagination, { pagination: overflowSlice, onlyWhenNeeded: true }));
+    assert.match(overflowHtml, /1–5 dari 6 data/);
+    assert.match(overflowHtml, /Navigasi halaman/);
+});
+
+test('medical record places filter panel below Riwayat kunjungan title and renders QR zoom trigger on print views', async () => {
+    const rmeHtml = await renderPage('pelayanan/pasien/rekam-medis', {
+        patient: { id: 88, name: 'Pasien Uji', medicalRecordNumber: 'RM-88', age: 29 },
+        visits: [],
+        backUrl: '/dokter/pasien',
+        canSelectClinic: false,
+        filters: { search: '', poliklinik_id: '', status: '', dari: '', sampai: '' },
+        clinics: [],
+        pagination: { ...singlePage, total: 0 },
+    }, '/pelayanan/pasien/88/rekam-medis');
+    assert.ok(rmeHtml.indexOf('Riwayat kunjungan') < rmeHtml.indexOf('aria-label="Filter data"'));
+
+    const signatureHtml = await renderPage('pelayanan/pemeriksaan/procedure-signature', {
+        id: 'sesi-1',
+        procedure: 'Terapi Inhalasi',
+        decision: 'accepted',
+        signer: 'Pasien Uji',
+        status: 'signed',
+        patientUrl: 'https://klinik.test/persetujuan-tindakan/pasien/token',
+        qr: 'data:image/svg+xml;base64,PHN2Zy8+',
+        code: '123456',
+        canWitness: true,
+        canCancel: false,
+        backUrl: '/pelayanan/pemeriksaan/1',
+        workflowUrl: '/perawat/dashboard',
+        evidenceUrl: null,
+    });
+    assert.match(signatureHtml, /Menunggu saksi/);
+    assert.match(signatureHtml, /aria-label="Perbesar QR"/);
+    assert.match(signatureHtml, /href="https:\/\/klinik.test\/persetujuan-tindakan\/pasien\/token" target="_blank" rel="noopener noreferrer"/);
+    assert.doesNotMatch(signatureHtml, /<iframe/);
+});
+
+test('dental and general screening/examination follow aligned structure, expandable draft cancellation card, and configurable OHI-S', async () => {
+    const dentalScreeningHtml = await renderPage('pelayanan/screening/show', {
+        visit: {
+            id: 101,
+            number: 'KNJ-DENT-101',
+            status: 'screening',
+            examinationStarted: false,
+            editable: true,
+            submitted: false,
+            clinic: 'Poli Gigi dan Mulut',
+            clinicType: 'gigi',
+            doctor: 'drg. Sari',
+            patient: { name: 'Pasien Gigi', medicalRecordNumber: 'RM-101', gender: 'P', age: 27, bloodType: 'B', allergyHistory: null },
+            screening: {},
+            triage: null,
+            priority: null,
+            printUrl: null,
+            startedAt: '29/11/2026 09:00',
+        },
+        staff: [],
+        canSelectStaff: false,
+        currentStaff: 'Ns. Gigi',
+    });
+    const idxHistory = dentalScreeningHtml.indexOf('Riwayat kesehatan umum');
+    assert.match(dentalScreeningHtml, /id="no-special-history"/);
+    const idxDentalHistory = dentalScreeningHtml.indexOf('Riwayat dan kebiasaan gigi dan mulut');
+    const idxDentalHabits = dentalScreeningHtml.indexOf('Kebiasaan yang dilaporkan pasien');
+    const idxVitals = dentalScreeningHtml.indexOf('Tanda vital');
+    const idxTriage = dentalScreeningHtml.indexOf('Kondisi awal dan triase');
+    const idxAssessmentNote = dentalScreeningHtml.indexOf('Catatan pengkajian');
+    const idxHandover = dentalScreeningHtml.indexOf('Ringkasan dan serah terima');
+    assert.ok(idxHistory > -1 && idxDentalHistory > idxHistory && idxDentalHabits > idxDentalHistory && idxVitals > idxDentalHabits,
+        'Dental history and patient habits must sit directly below Riwayat kesehatan umum and before Tanda vital');
+    assert.ok(idxTriage > idxVitals && idxAssessmentNote > idxTriage && idxHandover > idxAssessmentNote,
+        'Kondisi awal dan triase must precede Catatan pengkajian and Ringkasan dan serah terima');
+
+    const dentalExamDefaultProps = examinationProps('gigi', {
+        cancelledDraftEntries: [{ id: 7, kind: 'Diagnosis', label: 'K02.9 · Karies gigi', details: null, reason: 'Koreksi salah pilih gigi', at: '29/11/2026 09:15', actorId: 3 }],
+    });
+    dentalExamDefaultProps.initialTab = 'anamnesis';
+    const dentalAnamnesisHtml = await renderPage('pelayanan/pemeriksaan/show', dentalExamDefaultProps);
+    assert.match(dentalAnamnesisHtml, /group\/disclosure[^>]*>[\s\S]*?Riwayat pembatalan entri draf \(1\)[\s\S]*?>Buka<\/span>/);
+    assert.doesNotMatch(examinationPanel(dentalAnamnesisHtml, 'anamnesis'), /Acuan rincian nyeri gigi dari perawat/);
+    assert.doesNotMatch(dentalAnamnesisHtml, /id="oral-hygiene-index"/, 'OHI-S is hidden by default unless enabled in settings');
+
+    const dentalExamWithOhisProps = examinationProps('gigi');
+    dentalExamWithOhisProps.initialTab = 'odontogram';
+    dentalExamWithOhisProps.workflowSettings = { gigi_ohis: true };
+    const dentalOdontogramHtml = await renderPage('pelayanan/pemeriksaan/show', dentalExamWithOhisProps);
+    assert.match(examinationPanel(dentalOdontogramHtml, 'odontogram'), /id="oral-hygiene-index"/, 'OHI-S renders when enabled in workflow settings');
+    assert.match(dentalOdontogramHtml, /items-stretch gap-5 xl:grid-cols-2/, 'Odontogram map and action panel stretch evenly');
+
+    const nurseDashboardHtml = await renderPage('perawat/dashboard', {
+        clinicName: 'Poli Gigi dan Mulut',
+        schedules: [],
+        followUp: { upcoming: 0, overdue: 0, href: '/pendaftaran/laporan-kunjungan' },
+        stats: { menunggu_tindakan: 0, total_kunjungan: 1, total_kunjungan_hari_ini: 1, menunggu_ttv: 1, menunggu_ttv_hari_ini: 1, siap_dokter: 0, siap_dokter_hari_ini: 0, triase_darurat: 0 },
+        visits: pageOf([]),
+        signatureWitnessQueue: [{ id: 'wit-1', patient: 'Pasien Uji', visitNumber: 'KNJ-01', procedure: 'Ekstraksi Gigi', signed: true, url: '/persetujuan-tindakan/sesi/wit-1' }],
+    });
+    const witnessCard = htmlElementById(nurseDashboardHtml, 'saksi-persetujuan');
+    assert.ok(witnessCard.indexOf('Menunggu saksi') > -1 && witnessCard.indexOf('Menunggu saksi') < witnessCard.indexOf('Konfirmasi saksi'));
+});
+
+test('pharmacist dispensing combines counseling and additional notes into one large textarea and restores saved handover draft', async () => {
+    const html = await renderPage('pelayanan/farmasi/show', {
+        appName: 'Klinik Uji',
+        today: '2026-12-03',
+        visit: {
+            id: 12,
+            number: 'KNJ-012',
+            status: 'farmasi',
+            prescriptionNumber: 'RSP-012',
+            doctor: 'dr. Uji',
+            reviewSummary: { decision: 'approved', at: '03/12/2026 14:20', isCurrent: true },
+            patient: {
+                id: 7,
+                name: 'Pasien Uji',
+                defaultRecipient: { name: 'Pasien Uji', relationship: 'Pasien sendiri' },
+                medicalRecordNumber: 'RM-007',
+                allergies: null,
+                screeningAllergies: null,
+                examinationAllergies: null,
+            },
+            pharmacy: {
+                status: 'diproses',
+                recipientName: 'Pendamping Tersimpan',
+                recipientRelationship: 'Suami / istri',
+                recipientVerified: true,
+                counselingCompleted: true,
+                counselingNotes: 'Catatan konseling dan tambahan tersimpan utuh setelah telaah.',
+                notes: 'Catatan konseling dan tambahan tersimpan utuh setelah telaah.',
+                items: [],
+            },
+            prescriptionItems: [],
+            allocations: [],
+        },
+    });
+    assert.match(html, /Catatan konseling &amp; catatan tambahan/);
+    assert.match(html, /<textarea[^>]*id="pharmacy-counseling-notes"[^>]*>Catatan konseling dan tambahan tersimpan utuh setelah telaah\.<\/textarea>/);
+    assert.doesNotMatch(html, /id="catatan-farmasi"/);
+    assert.match(html, /id="pharmacy-recipient"[^>]*value="Pendamping Tersimpan"/);
+    assert.match(html, /id="pharmacy-recipient-relationship"[^>]*value="Suami \/ istri"/);
+    assert.match(html, /Telaah disetujui/);
+});
+
+test('migrated Inertia verification, audit print, signature, and specific feature print screens render complete headers and paper framing', async () => {
+    const clinic = {
+        name: 'Klinik Pratama Kementerian Pariwisata',
+        license: 'IZIN-001/2026',
+        facilityCode: 'FASYANKES-3171',
+        address: 'Jl. Medan Merdeka Barat No. 17',
+        phone: '021 3838142',
+        email: 'klinik@kemenpar.go.id',
+        website: 'https://kemenpar.go.id',
+        logoUrl: null,
+    };
+
+    const consentVerifyHtml = await renderPage('pelayanan/kunjungan/general-consent-verification', {
+        valid: true,
+        current: true,
+        clinic,
+        backUrl: '/pelayanan/kunjungan/1/persetujuan-umum',
+        visit: {
+            number: 'KNJ-101',
+            patientName: 'Pasien Verifikasi',
+            medicalRecordNumber: 'RM-101',
+        },
+        consent: {
+            decision: 'accepted',
+            decisionLabel: 'Setuju',
+            signerName: 'Pasien Verifikasi',
+            relationshipLabel: 'Pasien sendiri',
+            representativeVerification: null,
+            recorder: 'Petugas Pendaftaran',
+            recordedAt: '03/12/2026 10:00 WIB',
+            reason: null,
+            textVersion: 'v2026.1',
+            textSnapshot: 'Isi penjelasan persetujuan umum.',
+        },
+        qrDataUrl: null,
+    });
+    assert.match(consentVerifyHtml, /Catatan terverifikasi/);
+    assert.match(consentVerifyHtml, /clinical-document-head/);
+    assert.match(consentVerifyHtml, /logo_kemenpar\.webp/);
+    assert.match(consentVerifyHtml, /logo_wonderful\.png/);
+    assert.match(consentVerifyHtml, /Kode Fasyankes: FASYANKES-3171/);
+    assert.match(consentVerifyHtml, /Cetak bukti/);
+    assert.doesNotMatch(consentVerifyHtml, /Aktifkan tema/);
+
+    const auditPrintHtml = await renderPage('admin/log-aktivitas-print', {
+        clinic,
+        printedAt: '03/12/2026 15:00',
+        backUrl: '/admin/log-aktivitas',
+        events: [{ id: 1, occurredAt: '03/12/2026 14:00', activity: 'Cetak resep', actorName: 'Apoteker Uji', actorRole: 'farmasi', outcome: 'Berhasil', ipAddress: '127.0.0.1', visitNumber: 'KNJ-101' }],
+    });
+    assert.match(auditPrintHtml, /Cetak \/ Simpan PDF/);
+    assert.match(auditPrintHtml, /Kode Fasyankes: FASYANKES-3171/);
+    assert.match(auditPrintHtml, /print-preview-paper/);
+    assert.doesNotMatch(auditPrintHtml, /Aktifkan tema/);
+
+    const patientSignHtml = await renderPage('pelayanan/pemeriksaan/procedure-signature-patient', {
+        submitted: false,
+        token: 'tok',
+        pairUrl: '/persetujuan-tindakan/tanda-tangan/tok/pasangkan',
+        signUrl: '/persetujuan-tindakan/tanda-tangan/tok',
+        snapshot: {
+            patient: 'Pasien Uji',
+            medical_record_number: 'RM-202',
+            signer_name: 'Wakil Pasien Sintetis',
+            signer_relationship: 'guardian',
+            relationship_label: 'Wali / pengampu',
+            representative_verification: 'Kewenangan wali telah diperiksa oleh dokter.',
+            decision: 'accepted',
+            reason: null,
+            plan: {
+                name: 'Ekstraksi Gigi',
+                tooth: '46',
+                quantity: 1,
+                code: '23.09',
+            },
+            explanation: {
+                indication: 'Indikasi sintetis',
+                method: 'Tahapan prosedur.',
+                benefits: 'Mengatasi infeksi.',
+                risks: 'Perdarahan ringan.',
+                alternatives: 'Observasi sementara.',
+                without_procedure: 'Nyeri berlanjut.',
+                prognosis: 'Baik.',
+            },
+        },
+    });
+    assert.match(patientSignHtml, /Hubungan dengan pasien:[\s\S]*?Wali \/ pengampu/);
+    assert.match(patientSignHtml, /Dasar kewenangan wakil:[\s\S]*?Kewenangan wali telah diperiksa oleh dokter\./);
+    assert.doesNotMatch(patientSignHtml, /Navigasi utama/);
+
+    const patientDoneHtml = await renderPage('pelayanan/pemeriksaan/procedure-signature-patient', {
+        snapshot: null,
+        token: null,
+        pairUrl: null,
+        signUrl: null,
+        submitted: true,
+    });
+    assert.match(patientDoneHtml, /Tanda tangan diterima/);
+
+    const externalRxHtml = await renderPage('persuratan/cetak', {
+        document: {
+            kind: 'resep_luar',
+            clinic,
+            patient: { name: 'Pasien Resep Luar', medicalRecordNumber: 'RM-303', gender: 'L', age: 40, address: 'Jakarta', weight: 68, allergy: 'Tidak ada' },
+            visitNumber: 'KNJ-303',
+            clinicName: 'Poli Umum',
+            doctor: { name: 'dr. Pemeriksa', sip: 'SIP-303', str: 'STR-303', signatureDataUrl: null },
+            number: 'RSP-303',
+            date: '3 Desember 2026',
+            backUrl: '/farmasi/resep-luar',
+            backLabel: 'Kembali ke resep luar',
+            items: [{ name: 'Amoksisilin 500 mg', type: 'jadi', quantity: 10, unit: 'kaplet', instructions: '3 x 1 sesudah makan', note: 'Dialihkan oleh farmasi karena stok klinik kosong.' }],
+        },
+    });
+    assert.match(externalRxHtml, /Pelayanan farmasi · Resep luar/);
+    assert.match(externalRxHtml, /Cetak Resep Obat/);
+    assert.match(externalRxHtml, /Kunjungan \/ poliklinik/);
+    assert.match(externalRxHtml, /KNJ-303 · Poli Umum/);
+    assert.match(externalRxHtml, /Kode Fasyankes: FASYANKES-3171/);
+
+    const directPrintHtml = await renderPage('farmasi/pemberian-obat/cetak', {
+        clinic,
+        backUrl: '/farmasi/pemberian-obat',
+        record: {
+            number: 'FMD-001',
+            date: '03/12/2026 11:00',
+            patient: 'Pasien Obat Langsung',
+            medicalRecordNumber: 'RM-404',
+            medicine: 'Parasetamol 500 mg',
+            quantity: 6,
+            unit: 'tablet',
+            instruction: '3 x 1 bila demam',
+            recipientName: 'Pasien Obat Langsung',
+            recipientRelationship: 'Pasien sendiri',
+            counselingNotes: 'Minum setelah makan.',
+            pharmacist: 'apt. Petugas Farmasi',
+        },
+    });
+    assert.match(directPrintHtml, /Pelayanan farmasi · Obat langsung/);
+    assert.match(directPrintHtml, /Cetak bukti pemberian obat langsung/);
+    assert.match(directPrintHtml, /Cetak bukti/);
+    assert.match(directPrintHtml, /print-preview-paper/);
+
+    const queueTicketHtml = await renderPage('pendaftaran/cetak-antrian', {
+        clinic,
+        backUrl: '/pendaftaran/kunjungan-per-poli',
+        ticket: {
+            isReservation: false,
+            queueNumber: 5,
+            visitNumber: 'KNJ-505',
+            date: '03/12/2026',
+            patient: 'Pasien Antrean',
+            medicalRecordNumber: 'RM-505',
+            clinic: 'Poli Gigi',
+            doctor: 'drg. Uji',
+        },
+    });
+    assert.match(queueTicketHtml, /Pelayanan pendaftaran · Poli Gigi/);
+    assert.match(queueTicketHtml, /Cetak tiket antrean kunjungan/);
+    assert.match(queueTicketHtml, /Cetak tiket/);
 });

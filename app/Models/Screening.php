@@ -102,9 +102,9 @@ class Screening extends Model
         return $this->hasMany(ScreeningVersion::class)->orderBy('version');
     }
 
-    public function generalAssessmentSummary(): array
+    public function generalAssessmentSummary(bool $includeUnassessed = true): array
     {
-        return GeneralAssessment::nursingSummary($this->general_assessment);
+        return GeneralAssessment::nursingSummary($this->general_assessment, $includeUnassessed);
     }
 
     public function versionSummaries(): array
@@ -243,7 +243,7 @@ class Screening extends Model
         })->all();
     }
 
-    public function handoverSummary(): array
+    public function handoverSummary(bool $includeUnassessed = true): array
     {
         $labels = [
             'belum_dikonfirmasi' => 'Belum dapat dikonfirmasi', 'ada' => 'Ada riwayat', 'tidak_ada' => 'Tidak ada, telah dikaji', 'belum_diketahui' => 'Belum dapat diketahui',
@@ -279,7 +279,7 @@ class Screening extends Model
         }
 
         return [
-            ...($this->kunjungan?->poliklinik?->jenis === 'umum' ? $this->generalAssessmentSummary() : GeneralAssessment::handoverSummary($this->general_assessment)),
+            ...($this->kunjungan?->poliklinik?->jenis === 'umum' ? $this->generalAssessmentSummary($includeUnassessed) : GeneralAssessment::handoverSummary($this->general_assessment)),
             'Pengirim pengkajian pertama' => $this->submittedBy?->name,
             'Waktu pengiriman pertama' => $this->submitted_at?->format('d/m/Y H:i'),
             'Waktu pengiriman terakhir' => $this->last_submitted_at?->format('d/m/Y H:i'),

@@ -31,6 +31,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScr
 import { BodyAnnotationView } from '@/components/anatomy/body-annotation';
 import { findingLocation, recordedAnnotationNote, type BodyMapData } from '@/lib/body-map';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import { paginateItems } from '@/lib/client-pagination';
 import { dentalDiagnosisDescription, dentalSurfaceLabel } from '@/lib/dental-diagnosis';
 import { formatNumber } from '@/lib/format';
 import { returnToPreviousScreen } from '@/lib/navigation';
@@ -59,6 +60,8 @@ export default function PatientMedicalRecord({ odontogramFindingLabels, clinicPr
     const [uploadOpen, setUploadOpen] = useState(false);
     const [previewDoc, setPreviewDoc] = useState<PatientDocumentItem | null>(null);
     const [archiveDoc, setArchiveDoc] = useState<PatientDocumentItem | null>(null);
+    const [externalDocPage, setExternalDocPage] = useState(1);
+    const pagedExternalDocs = paginateItems(externalDocuments, externalDocPage, 5);
 
     const [printVisitId, setPrintVisitId] = useState<number | null>(null);
     const canPrintVisit = (visit: Visit) => visit.examination?.integrityValid === true;
@@ -113,27 +116,27 @@ export default function PatientMedicalRecord({ odontogramFindingLabels, clinicPr
             </CardContent>
         </Card>
         {(externalDocuments.length > 0 || documentPermissions?.canUpload) && (
-            <div className="min-w-0 space-y-3 print:hidden">
-                {documentPermissions?.canUpload && (
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Button onClick={() => setUploadOpen(true)} size="sm">
-                            <FilePlus2 className="size-4" />
-                            Unggah RME / riwayat eksternal
-                        </Button>
-                    </div>
-                )}
+            <div className="min-w-0 print:hidden">
                 <Card className="min-w-0 overflow-hidden">
                     <CardHeader className="border-b border-neutral-100">
-                        <div className="flex items-start gap-3">
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
-                                <FolderOpen aria-hidden="true" className="size-5" />
-                            </span>
-                            <div className="min-w-0">
-                                <CardTitle>Riwayat medis & RME eksternal ({new Intl.NumberFormat('id-ID').format(externalDocuments.length)})</CardTitle>
-                                <CardDescription className="mt-1">
-                                    Arsip rekam medis sebelumnya (PDF), resume medis fasyankes lain, serta hasil penunjang yang bukan merupakan kunjungan di aplikasi.
-                                </CardDescription>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-start gap-3">
+                                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
+                                    <FolderOpen aria-hidden="true" className="size-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <CardTitle>Riwayat medis & RME eksternal ({new Intl.NumberFormat('id-ID').format(externalDocuments.length)})</CardTitle>
+                                    <CardDescription className="mt-1">
+                                        Arsip rekam medis sebelumnya (PDF), resume medis fasyankes lain, serta hasil penunjang yang bukan merupakan kunjungan di aplikasi.
+                                    </CardDescription>
+                                </div>
                             </div>
+                            {documentPermissions?.canUpload && (
+                                <Button onClick={() => setUploadOpen(true)} size="sm">
+                                    <FilePlus2 className="size-4" />
+                                    Unggah RME / riwayat eksternal
+                                </Button>
+                            )}
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -149,7 +152,7 @@ export default function PatientMedicalRecord({ odontogramFindingLabels, clinicPr
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {externalDocuments.length > 0 ? externalDocuments.map((doc) => (
+                                    {pagedExternalDocs.items.length > 0 ? pagedExternalDocs.items.map((doc) => (
                                         <TableRow key={doc.id}>
                                             <TableCell>
                                                 <div className="flex items-start gap-2.5">
@@ -222,21 +225,24 @@ export default function PatientMedicalRecord({ odontogramFindingLabels, clinicPr
                                 </TableBody>
                             </Table>
                         </TableScroll>
+                        <Pagination onPageChange={setExternalDocPage} pagination={pagedExternalDocs} />
                     </CardContent>
                 </Card>
             </div>
         )}
-        <div className="print:hidden"><FilterPanel><form className={canSelectClinic ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'} onSubmit={applyFilters}>
+        <section className="min-w-0 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2 print:hidden"><div><h2 className="text-lg font-semibold text-neutral-900">Riwayat kunjungan</h2><p className="text-sm text-neutral-500">{pagination.total ? `${pagination.total.toLocaleString('id-ID')} kunjungan ditemukan` : 'Tidak ada kunjungan pada filter ini'}. Buka detail hanya pada kunjungan yang diperlukan.</p></div></div>
+            <div className="print:hidden"><FilterPanel><form className={canSelectClinic ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'} onSubmit={applyFilters}>
                 <Field htmlFor="medical-record-search" label="Kata kunci"><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-neutral-500" /><Input className="pl-9" id="medical-record-search" onChange={(event) => setSearch(event.target.value)} placeholder="Cari nomor kunjungan, keluhan, atau diagnosis" value={search} /></div></Field>
                 {canSelectClinic && <Field htmlFor="medical-record-clinic" label="Poliklinik"><Select id="medical-record-clinic" onChange={(event) => setClinicId(event.target.value)} value={clinicId}><option value="">Semua poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>}
-            <Field htmlFor="medical-record-status" label="Status kunjungan"><Select id="medical-record-status" onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Semua status</option>{Object.entries(visitStatusFilterLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
+                <Field htmlFor="medical-record-status" label="Status kunjungan"><Select id="medical-record-status" onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Semua status</option>{Object.entries(visitStatusFilterLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
                 <Field htmlFor="medical-record-period" label="Periode kunjungan"><DateRangePicker id="medical-record-period" from={from} onChange={(range) => { setFrom(range.from); setTo(range.to); }} to={to} /></Field>
                 <FilterSubmit className="col-span-full" />
             </form></FilterPanel></div>
-        <div className="flex flex-wrap items-end justify-between gap-2 print:hidden"><div><h2 className="text-lg font-semibold text-neutral-900">Riwayat kunjungan</h2><p className="text-sm text-neutral-500">{pagination.total ? `${pagination.total.toLocaleString('id-ID')} kunjungan ditemukan` : 'Tidak ada kunjungan pada filter ini'}. Buka detail hanya pada kunjungan yang diperlukan.</p></div></div>
+        </section>
         {visits.length ? <div className="space-y-4">{visits.map((visit) => <Card className="min-w-0 w-full overflow-hidden" key={visit.id}><button aria-controls={`medical-record-visit-${visit.id}`} aria-expanded={expandedVisitId === visit.id} className="flex w-full flex-col gap-3 border-b border-neutral-100 bg-neutral-50 px-5 py-4 text-left transition hover:bg-neutral-100 sm:flex-row sm:items-center sm:justify-between" onClick={() => setExpandedVisitId((current) => current === visit.id ? null : visit.id)} type="button"><div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><span className="font-sans tabular-nums text-sm font-bold text-neutral-900">{visit.number}</span><span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-neutral-700">{visit.clinic}</span><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} status={visit.status} /></div><p className="text-sm text-neutral-600">{visit.date ?? 'Belum diisi'} <span aria-hidden="true">·</span> Dokter: <strong>{visit.doctor}</strong></p><p className="line-clamp-2 text-sm text-neutral-700">{visit.screening?.complaint || visit.examination?.anamnesis || visit.examination?.currentHistory || visit.examination?.diagnoses[0]?.name || 'Keluhan dan ringkasan klinis belum dicatat.'}</p><p className="text-xs text-neutral-500">{visit.examination?.diagnoses.length ?? 0} diagnosis · {visit.prescriptions.length} obat · {visit.treatments.length} tindakan{visit.clinicType === 'gigi' ? ` · ${visit.odontogram.length} temuan odontogram` : ''}</p></div><span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-neutral-700 print:hidden">{expandedVisitId === visit.id ? 'Tutup detail' : 'Lihat detail'}{expandedVisitId === visit.id ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}</span></button><div className="flex justify-end border-b border-neutral-100 px-4 py-2 print:hidden"><Button size="sm" variant="secondary" aria-label={`Cetak rekam medis kunjungan ${visit.number}`} disabled={!canPrintVisit(visit)} title={!canPrintVisit(visit) ? "Cetak tersedia jika catatan pemeriksaan final dan terverifikasi." : undefined} onClick={() => void printVisits(visit.id)}><Printer className="size-4" />Cetak kunjungan ini</Button></div><CardContent id={`medical-record-visit-${visit.id}`} className={`min-w-0 space-y-6 p-4 sm:p-6 ${expandedVisitId === visit.id ? 'block' : 'hidden'}`}>
             {visit.examination?.integrityValid === false && <p className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-900">Integritas riwayat catatan ini tidak valid. Gunakan sumber klinis terverifikasi sebelum mengambil keputusan.</p>}
-            {!!visit.documents?.length && <section className="space-y-3 print:hidden"><SectionTitle>Dokumen layanan</SectionTitle><div className="flex flex-wrap gap-2">{visit.documents.map((document) => <Button asChild key={document.printUrl} size="sm" variant="secondary"><a href={document.printUrl}><Printer className="size-4" />{document.type} · {document.name}</a></Button>)}</div></section>}
+            {!!visit.documents?.length && <section className="space-y-3 print:hidden"><SectionTitle>Dokumen layanan</SectionTitle><div className="flex flex-wrap gap-2">{visit.documents.map((document) => <Button asChild key={document.printUrl} size="sm" variant="secondary"><Link href={document.printUrl}><Printer className="size-4" />{document.type} · {document.name}</Link></Button>)}</div></section>}
             {!!(visit.attachments?.length || visit.attachmentArchive?.length) && <section className="space-y-3"><SectionTitle>Lampiran pasien</SectionTitle><VisitAttachments archive={visit.attachmentArchive} attachments={visit.attachments} /></section>}
 
             {visit.clinicType === 'gigi' && visit.examination?.signedAt && <section><SectionTitle>Riwayat versi odontogram</SectionTitle><div className="space-y-2">{visit.examination.versions.map((version) => <div className="rounded-xl bg-neutral-50 p-3 text-sm" key={version.version}><p className="font-semibold text-neutral-900">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'}</p><p className="mt-1 text-neutral-700">{version.odontogram.length ? version.odontogram.map((finding) => `${finding.toothFdi} ${dentalSurface(finding.surface)}: ${dentalFinding(finding.findingCode, odontogramFindingLabels)}${finding.detailSummary ? ` — ${finding.detailSummary}` : ''}`).join('; ') : 'Temuan tidak tercatat'}</p></div>)}</div></section>}

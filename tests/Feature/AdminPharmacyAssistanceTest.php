@@ -95,7 +95,7 @@ class AdminPharmacyAssistanceTest extends TestCase
         $visit->tindakanKunjungan()->update(['execution_status' => 'completed']);
         $version = ClinicalNoteVersion::sole();
         // Simulasi penyerang dengan hak DDL; akun runtime tidak boleh mempunyai hak ini di produksi.
-        DB::unprepared('DROP TRIGGER protect_clinical_note_versions_update');
+        $this->dropGuardTrigger('clinical_note_versions');
         DB::table('clinical_note_versions')->where('id', $version->id)->update(['payload' => json_encode([...$version->payload, 'anamnesis' => 'Isi versi diubah tanpa hash baru'])]);
         $this->post(route('pelayanan.farmasi.store', $visit), $payload)->assertUnprocessable();
         $this->assertDatabaseCount('farmasi', 0);
@@ -108,7 +108,7 @@ class AdminPharmacyAssistanceTest extends TestCase
         $patient = Pasien::create(['no_rm' => 'RM-DIRECT', 'nama' => 'Pasien Sintetis']);
         $medicine = Obat::create(['kode' => 'DIRECT', 'nama' => 'Obat langsung', 'satuan_kecil' => 'tablet', 'jenis' => 'obat', 'stok' => 10, 'is_active' => true, 'boleh_diberikan_langsung' => true]);
         ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 10]);
-        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Sesuai instruksi', 'dasar_pemberian' => 'Permintaan pasien sesuai kriteria', 'request_key' => (string) Str::uuid()];
+        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Sesuai instruksi', 'request_key' => (string) Str::uuid()];
         $operator = $this->activeAdmin();
         $this->actingAs($operator)->post(route('farmasi.pemberian-obat.store'), $payload)->assertForbidden();
         $this->actingAs($admin);

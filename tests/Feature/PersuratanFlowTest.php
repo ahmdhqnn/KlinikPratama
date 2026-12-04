@@ -133,7 +133,7 @@ class PersuratanFlowTest extends TestCase
         $this->get(route('persuratan.surat.cetak', $letter))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.kind', 'surat')->where('document.doctor.signatureDataUrl', $signature)->where('document.number', $letter->nomor_surat)->where('document.backUrl', route('persuratan.index')));
         $this->get(route('persuratan.surat.cetak', $letter).'?asal=pemeriksaan')->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.backUrl', route('pelayanan.pemeriksaan.show', $visit).'?tab=surat')->where('document.backLabel', 'Kembali ke surat medis'));
+            ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.backUrl', route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat']))->where('document.backLabel', 'Kembali ke surat medis pasien'));
         $this->get(route('persuratan.rujukan.cetak', $referral))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.kind', 'rujukan_internal')->where('document.doctor.signatureDataUrl', $signature)->where('document.toClinic', $target->nama)->where('document.backUrl', route('persuratan.index')));
         $this->get(route('persuratan.rujukan.cetak', $referral).'?asal=pemeriksaan')->assertOk()
@@ -460,8 +460,8 @@ class PersuratanFlowTest extends TestCase
     {
         $user ??= User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor ??= $this->createDoctor($user, 'DOK-LETTER');
-        $origin = Poliklinik::create(['kode' => 'UMUM-L-'.$doctor->id, 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
-        $target = Poliklinik::create(['kode' => 'GIGI-L-'.$doctor->id, 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $origin = Poliklinik::firstOrCreate(['kode' => 'UMUM-L'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $target = Poliklinik::firstOrCreate(['kode' => 'GIGI-L'], ['nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-LETTER-'.$doctor->id, 'nama' => 'Pasien Surat', 'jenis_kelamin' => 'P']);
         $visit = Kunjungan::create([
             'no_kunjungan' => 'KNJ-LETTER-'.$doctor->id,

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pelayanan;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
+use App\ClinicDocumentProfile;
 use App\DateRangeFilter;
 use App\Exports\NursingProcedureExport;
 use App\GeneralConsentService;
@@ -77,6 +78,7 @@ class TindakanPerawatController extends Controller
             'exportUrl' => null,
             'printUrl' => null,
             'printMode' => true,
+            'clinic' => app(ClinicDocumentProfile::class)->data(),
         ]);
     }
 

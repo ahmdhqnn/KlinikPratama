@@ -71,6 +71,94 @@ class PharmacyClinicalReviewTest extends TestCase
         $this->assertDatabaseMissing('pharmacy_clinical_reviews', ['decision' => 'delivered']);
     }
 
+    public function test_saved_dispensing_plan_keeps_its_review_valid_through_handover(): void
+    {
+        [$staff, $visit] = $this->context(false);
+        $this->credential($staff, 'apoteker');
+        $draft = [
+            'items' => [[
+                'resep_obat_id' => $visit->resep->resepObat->first()->id,
+                'obat_id' => null,
+                'jumlah_diberikan' => 0,
+                'aturan_pakai' => null,
+                'catatan' => null,
+            ]],
+            'catatan' => null,
+        ];
+
+        $this->actingAs($staff)->post(route('pelayanan.farmasi.store', $visit), $draft)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $review = $this->review($visit);
+        $review['notes'] = '';
+        $this->post(route('pelayanan.farmasi.review.store', $visit), $review)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.farmasi.selesai', $visit), [...$draft, ...$this->handover()])
+            ->assertRedirect(route('pelayanan.farmasi.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('pharmacy_clinical_reviews', ['decision' => 'delivered', 'kunjungan_id' => $visit->id]);
+        $this->assertDatabaseHas('farmasi', ['kunjungan_id' => $visit->id, 'status' => 'selesai']);
+    }
+
+    public function test_dispensing_recipient_defaults_to_registered_guardian_when_present(): void
+    {
+        [$staff, $visit] = $this->context();
+        $visit->pasien->update(['nama_wali' => 'Wali pasien sintetis']);
+
+        $this->actingAs($staff)->get(route('pelayanan.farmasi.show', $visit))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('visit.patient.defaultRecipient.name', 'Wali pasien sintetis')
+            ->where('visit.patient.defaultRecipient.relationship', 'Wali pasien'));
+    }
+
+    public function test_handover_draft_fields_persist_across_telaah_navigation_and_unify_counseling_notes(): void
+    {
+        [$staff, $visit] = $this->context(false);
+        $this->credential($staff, 'apoteker');
+
+        $draft = [
+            'items' => [[
+                'resep_obat_id' => $visit->resep->resepObat->first()->id,
+                'obat_id' => null,
+                'jumlah_diberikan' => 0,
+                'aturan_pakai' => '1 x 1 sesudah makan',
+                'catatan' => null,
+            ]],
+            'recipient_name' => 'Keluarga Pendamping Sintetis',
+            'recipient_relationship' => 'Suami / istri',
+            'recipient_verified' => true,
+            'counseling_completed' => true,
+            'counseling_notes' => 'Edukasi aturan pakai, efek samping ringan, dan jadwal kontrol dipahami penerima.',
+        ];
+
+        $this->actingAs($staff)->post(route('pelayanan.farmasi.store', $visit), $draft)
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->get(route('pelayanan.farmasi.review.show', $visit))->assertOk();
+        $this->post(route('pelayanan.farmasi.review.store', $visit), $this->review($visit))
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->get(route('pelayanan.farmasi.show', $visit))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('visit.pharmacy.recipientName', 'Keluarga Pendamping Sintetis')
+            ->where('visit.pharmacy.recipientRelationship', 'Suami / istri')
+            ->where('visit.pharmacy.recipientVerified', true)
+            ->where('visit.pharmacy.counselingCompleted', true)
+            ->where('visit.pharmacy.counselingNotes', 'Edukasi aturan pakai, efek samping ringan, dan jadwal kontrol dipahami penerima.')
+            ->where('visit.pharmacy.notes', 'Edukasi aturan pakai, efek samping ringan, dan jadwal kontrol dipahami penerima.')
+            ->where('visit.reviewSummary.decision', 'approved')
+            ->where('visit.reviewSummary.isCurrent', true));
+
+        $this->post(route('pelayanan.farmasi.selesai', $visit), $draft)
+            ->assertRedirect(route('pelayanan.farmasi.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('farmasi', [
+            'kunjungan_id' => $visit->id,
+            'status' => 'selesai',
+            'recipient_name' => 'Keluarga Pendamping Sintetis',
+            'recipient_relationship' => 'Suami / istri',
+            'counseling_notes' => 'Edukasi aturan pakai, efek samping ringan, dan jadwal kontrol dipahami penerima.',
+            'catatan' => 'Edukasi aturan pakai, efek samping ringan, dan jadwal kontrol dipahami penerima.',
+        ]);
+    }
+
     public function test_credential_verification_is_admin_only_stale_guarded_and_invalidated_by_profile_change(): void
     {
         [$staff] = $this->context();
@@ -99,7 +187,7 @@ class PharmacyClinicalReviewTest extends TestCase
         $this->assertDatabaseMissing('pharmacy_clinical_reviews', ['decision' => 'delivered']);
     }
 
-    private function context(): array
+    private function context(bool $withPharmacy = true): array
     {
         $staff = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'REVIEW', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
@@ -110,7 +198,9 @@ class PharmacyClinicalReviewTest extends TestCase
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-REVIEW', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'farmasi']);
         $prescription = Resep::create(['no_resep' => 'RSP-REVIEW', 'kunjungan_id' => $visit->id, 'status' => 'menunggu']);
         $prescription->resepObat()->create(['nama_obat' => 'Obat resep luar sintetis', 'jumlah' => 1, 'satuan' => 'tablet', 'jenis' => 'jadi', 'is_resep_luar' => true]);
-        Farmasi::create(['kunjungan_id' => $visit->id, 'resep_id' => $prescription->id, 'status' => 'diproses']);
+        if ($withPharmacy) {
+            Farmasi::create(['kunjungan_id' => $visit->id, 'resep_id' => $prescription->id, 'status' => 'diproses']);
+        }
         $exam = $visit->pemeriksaan()->create(['status' => 'draft']);
         $exam->diagnosa()->create(['kode_icd10' => 'I10', 'nama_diagnosa' => 'Indikasi sintetis', 'jenis' => 'utama']);
         $notes = app(ClinicalNoteRecorder::class);

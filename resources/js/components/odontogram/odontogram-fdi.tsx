@@ -217,13 +217,15 @@ export function OdontogramFdi({
         }
     }
 
+    const specialArchFindings = findings.filter((finding) => !['sound', 'caries', 'missing', 'unerupted', 'fractured_crown', 'root_remnant', 'restored'].includes(finding.findingCode));
+
     return (
-        <div className={`odontogram-fdi min-w-0 ${printView ? 'odontogram-print' : 'space-y-5'}`}>
+        <div className={`odontogram-fdi min-w-0 ${printView ? 'odontogram-print' : 'flex h-full flex-1 flex-col gap-4'}`}>
             {/* Layout Utama: 2 Kolom Seimbang (Lengkung Gigi di Kiri, Visualisasi Tipe & Oklusi di Kanan) */}
             {!printView && (<div role="group" aria-label="Model peta gigi" className="flex flex-wrap items-center gap-2"><Button type="button" size="sm" variant={model === 'arch' ? 'default' : 'secondary'} aria-pressed={model === 'arch'} onClick={() => setModel('arch')}>Peta FDI</Button><Button type="button" size="sm" variant={model === 'front' ? 'default' : 'secondary'} aria-pressed={model === 'front'} onClick={() => setModel('front')}>Gigi & gusi</Button>{!recordView && <Button type="button" size="sm" className="ml-auto" variant="ghost" disabled={disabled || !selectedTooth} onClick={() => onSelect('')}>Lepas pilihan</Button>}</div>)}
-            <div className="min-w-0">
+            <div className={printView ? 'min-w-0' : 'flex min-w-0 flex-1 flex-col'}>
                 {/* Panel Kiri: Peta Lengkung Gigi FDI (Dental Arch) - 7 Kolom */}
-                <div hidden={model !== 'arch'} className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 transition-colors sm:p-5 xl:min-h-[51rem]">
+                <div hidden={model !== 'arch'} className={model === 'arch' || printView ? 'flex min-w-0 flex-1 flex-col rounded-xl border border-neutral-200 bg-surface p-4 transition-colors sm:p-5' : 'hidden'}>
                     <div className={printView ? 'rme-print-map-heading' : 'mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3'}>
                         <div>
                             <div className="flex items-center gap-2">
@@ -250,7 +252,7 @@ export function OdontogramFdi({
                     </div>
 
                     {/* SVG Diagram Lengkung Gigi */}
-                    <div className={printView ? 'rme-print-map-stage' : 'relative mx-auto flex items-center justify-center overflow-hidden'}>
+                    <div className={printView ? 'rme-print-map-stage' : 'relative mx-auto my-auto flex flex-1 items-center justify-center overflow-hidden py-2'}>
                         <svg
                             aria-label={`Peta odontogram FDI ${dentition === 'adult' ? 'permanen 32 gigi' : 'desidui 20 gigi'}`}
                             className="odontogram-fdi-map h-auto w-[440px] max-w-full shrink-0 select-none"
@@ -342,16 +344,16 @@ export function OdontogramFdi({
                         </svg>
                     </div>
 
-                    <div className="flex flex-wrap gap-2" aria-label="Kondisi khusus pada peta">{findings.filter(finding => !['sound', 'caries', 'missing', 'unerupted', 'fractured_crown', 'root_remnant', 'restored'].includes(finding.findingCode)).map(finding => <span key={`${finding.toothFdi}-${finding.surface}`} className="rounded-md border border-neutral-200 bg-surface px-2 py-1 text-xs text-neutral-700">{finding.toothFdi} · {findingLabels[finding.findingCode] ?? finding.findingCode}</span>)}</div>
+                    {specialArchFindings.length > 0 && <div className="mt-2 flex flex-wrap gap-2" aria-label="Kondisi khusus pada peta">{specialArchFindings.map(finding => <span key={`${finding.toothFdi}-${finding.surface}`} className="rounded-md border border-neutral-200 bg-surface px-2 py-1 text-xs text-neutral-700">{finding.toothFdi} · {findingLabels[finding.findingCode] ?? finding.findingCode}</span>)}</div>}
                     {/* Catatan Kaki Lengkung */}
-                    {!recordView && (<div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-3 text-sm leading-5 text-neutral-600">
+                    {!recordView && (<div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-3 text-sm leading-5 text-neutral-600">
                         <span>Klik kembali gigi terpilih untuk melepas pilihan.</span>
                         <span>Sorot kelompok gigi melalui pilihan jenis gigi.</span>
                     </div>)}
                 </div>
 
                 {/* Panel Kanan: Visualisasi Tipe Gigi (Atas) & Oklusi Rahang Mulut (Bawah) - 5 Kolom */}
-                {!printView && (<div hidden={model !== 'front'} className={model === 'front' ? 'flex min-w-0 flex-col gap-5 xl:min-h-[51rem] xl:justify-center' : 'hidden'}>
+                {!printView && (<div hidden={model !== 'front'} className={model === 'front' ? 'flex min-w-0 flex-1 flex-col justify-between gap-5' : 'hidden'}>
                     {/* Bagian Kanan Atas: 4 Tipe Anatomi Gigi (Akar & Mahkota) Sesuai Referensi Gambar */}
                     <div className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5">
                         <div className="mb-3 flex items-center justify-between border-b border-neutral-100 pb-2.5">

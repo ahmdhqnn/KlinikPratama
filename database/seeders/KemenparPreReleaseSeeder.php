@@ -93,14 +93,10 @@ class KemenparPreReleaseSeeder extends Seeder
             ['nama' => 'Depo Farmasi Poli Gigi Kemenpar', 'deskripsi' => 'Depo obat khusus pelayanan Poli Gigi Gedung Sapta Pesona', 'is_active' => true]
         );
 
-        $poliUmum = Poliklinik::query()->updateOrCreate(
-            ['kode' => 'PU'],
-            ['nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depoUmum->id, 'is_active' => true]
-        );
-        $poliGigi = Poliklinik::query()->updateOrCreate(
-            ['kode' => 'PG'],
-            ['nama' => 'Poli Gigi', 'jenis' => 'gigi', 'depo_obat_id' => $depoGigi->id, 'is_active' => true]
-        );
+        $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        $poliUmum->update(['depo_obat_id' => $depoUmum->id]);
+        $poliGigi->update(['depo_obat_id' => $depoGigi->id]);
         Poliklinik::query()->updateOrCreate(
             ['kode' => 'KIA'],
             ['nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => false]
@@ -167,12 +163,13 @@ class KemenparPreReleaseSeeder extends Seeder
             if ($signaturePng !== '') {
                 Storage::disk('local')->put($sigPath, $signaturePng);
             }
+            $supportsPin = in_array($spec['role'], ['dokter', 'perawat', 'farmasi', 'admin'], true);
             $attributes = [
                 'name' => $spec['name'],
                 'email' => $spec['email'],
                 'password' => $passwordHash,
-                'signing_pin_hash' => $pinHash,
-                'signing_pin_set_at' => now(),
+                'signing_pin_hash' => $supportsPin ? $pinHash : null,
+                'signing_pin_set_at' => $supportsPin ? now() : null,
                 'must_setup_signing_pin' => false,
                 'role' => $spec['role'],
                 'is_active' => true,

@@ -1,194 +1,227 @@
-# Klinik Pratama — Rekam Medis Elektronik
+# Klinik Pratama
 
-Aplikasi operasional Klinik Pratama dengan backend Laravel dan antarmuka React melalui Inertia. Implementasi berfokus pada pelayanan Poli Umum dan Poli Gigi: pendaftaran, pengkajian awal, pemeriksaan dokter, tindakan perawat, pelayanan farmasi, persuratan, dan pelaporan.
+Sistem informasi operasional klinik berbasis web untuk mengelola alur pelayanan Poli Umum dan Poli Gigi. Aplikasi mendukung pendaftaran, pencatatan klinis, pelayanan farmasi, persuratan, dan pelaporan dengan akses berbasis peran.
 
-Dokumen ini merangkum implementasi dan cara pemeliharaan proyek. Kode, konfigurasi, migration, dan test merupakan sumber kebenaran teknis. Hasil test otomatis tidak menggantikan UAT browser atau persetujuan operasional klinis.
+## Daftar Isi
 
-## Teknologi dan persyaratan
+- [Fitur Utama](#fitur-utama)
+- [Teknologi](#teknologi-tech-stack)
+- [Prasyarat dan Instalasi](#prasyarat-dan-instalasi-getting-started)
+- [Konfigurasi Environment](#konfigurasi-environment)
+- [Penggunaan](#penggunaan-usage)
+- [Struktur Folder](#struktur-folder)
+- [Kontribusi dan Lisensi](#kontribusi-dan-lisensi)
 
-| Komponen | Implementasi |
+## Fitur Utama
+
+- **Alur pelayanan klinik:** pendaftaran dan reservasi, pengkajian awal, pemeriksaan dokter, tindakan perawat, farmasi, serta penyelesaian kunjungan.
+- **Rekam medis klinis:** pencatatan pemeriksaan, diagnosis, odontogram, tindakan, resep, edukasi, persetujuan, dan dokumen medis.
+- **Pelayanan farmasi:** pemrosesan dan penyerahan obat, termasuk pencatatan batch, kedaluwarsa, dan mutasi stok.
+- **Pengelolaan operasional:** data pasien, jadwal praktik, rujukan internal, persuratan, dan laporan.
+- **Akses berbasis peran:** menu dan akses layanan disesuaikan dengan peran serta penugasan petugas.
+- **Audit dan keterlacakan:** pencatatan aktivitas dan versi catatan klinis untuk mendukung peninjauan perubahan.
+- **Pengingat antrean layanan:** badge antrean mengikuti tindakan yang masih diperlukan, termasuk layanan yang belum selesai dari tanggal sebelumnya.
+
+## Teknologi (Tech Stack)
+
+| Area | Teknologi |
 | --- | --- |
-| PHP | Lingkungan audit PHP 8.4; batas paket mengikuti `composer.json` |
-| Backend | Laravel 13, Eloquent, PHPUnit 12 |
-| Antarmuka | React 19, TypeScript 5, Inertia 3 |
-| Tampilan | Tailwind CSS 4, komponen Radix UI, Lucide |
-| Build | Vite 8.3.5 pada lockfile hasil audit |
-| Database lokal dan test | SQLite; test backend memakai database `:memory:` |
+| Backend | PHP 8.3+, Laravel 13, Eloquent |
+| Database | PostgreSQL 16 |
+| Frontend | React 19, TypeScript 5, Inertia.js 3 |
+| UI dan CSS | Tailwind CSS 4, Radix UI |
+| Build | Vite 8 |
+| Pengujian backend | PHPUnit 12 |
 | Impor/ekspor | Laravel Excel 4 |
+| Deployment | Docker Compose, PHP-FPM, Caddy |
 
-Versi yang dapat direproduksi tersimpan dalam `composer.lock` dan `package-lock.json`. Gunakan versi PHP, Node.js, dan ekstensi yang memenuhi persyaratan paket terkunci. SQLite memerlukan ekstensi PDO SQLite.
+Versi dependensi yang tepat tercatat di `composer.lock` dan `package-lock.json`.
 
-## Cakupan aplikasi
+## Prasyarat dan Instalasi (Getting Started)
 
-- Admin: pengelolaan operasional, pasien, antrean, pengkajian, persuratan, data master, pengguna, audit bantuan, dan laporan sesuai hak akses.
-- Pendaftaran: identitas pasien, kepesertaan internal, reservasi/kunjungan, jadwal praktik, serta monitoring pelayanan.
-- Perawat: pengkajian awal, pelaksanaan tindakan, pencatatan BHP, dan laporan sesuai poli penugasan.
-- Dokter: pemeriksaan, diagnosis berkode/manual, odontogram, tindakan, resep, edukasi, rencana kontrol, serta dokumen klinis sesuai otorisasi.
-- Farmasi: penyiapan dan penyerahan obat, penyerahan parsial, resep luar, pemberian langsung sesuai eligibility, serta laporan dan jejak stok batch.
-- Manajemen: ringkasan dan laporan sesuai pembatasan akses.
+### Prasyarat
 
-Alur utama: pendaftaran → pengkajian awal → pemeriksaan dokter → tindakan perawat jika diperlukan → farmasi jika diperlukan → selesai. Kunjungan dapat selesai tanpa resep; tindak lanjut mengikuti data pelayanan yang benar-benar dicatat. Reservasi mendatang mengikuti pembatasan tanggal pelayanan.
+- PHP 8.3 atau lebih baru, Composer 2, dan ekstensi PHP yang diperlukan dependensi proyek, termasuk `pdo_pgsql`.
+- Node.js 22.13 atau lebih baru dan npm.
+- PostgreSQL 16 atau lebih baru.
+- Docker Compose v2 jika menjalankan PostgreSQL atau seluruh aplikasi melalui container.
 
-Menu dan endpoint modul laboratorium internal, manajemen depo, katalog alat kesehatan, serta master tindakan sudah dipensiunkan. Riwayat depo dan referensi tindakan bersejarah tetap dipertahankan untuk keterlacakan. Pencatatan tindakan klinis serta surat pengantar laboratorium tetap tersedia.
+Dockerfile proyek memasang ekstensi PHP `pdo_pgsql`, `gd`, `intl`, dan `zip` untuk container.
 
-Pada upgrade, migration memindahkan status kunjungan kasir lama ke selesai dan menegakkan satu resep per kunjungan. Jika ada resep ganda, verifikasi dokumen sumber sebelum menjalankan ulang migration. Migration penghapusan Alkes dan laboratorium menolak tabel yang masih memiliki data. Untuk instalasi dengan data lama, verifikasi cadangan dan migrasikan catatan ke arsip yang dapat diakses petugas berwenang sebelum penghapusan skema.
+### Instalasi lokal di Windows
 
-## Struktur proyek
-
-```text
-app/
-  Console/Commands/      Perintah pemeliharaan klinik
-  Http/Controllers/     Endpoint per area dan peran
-  Http/Middleware/      Autentikasi, otorisasi, audit, dan modul
-  Http/Requests/        Validasi request yang telah dipisahkan
-  Models/               Model dan relasi domain
-  Exports/, Imports/    Impor dan ekspor data
-  Rules/                Validasi domain khusus
-  Providers/            Registrasi layanan aplikasi
-  *.php                 Layanan, query, dan aturan domain yang digunakan bersama
-bootstrap/              Bootstrap Laravel
-config/                 Konfigurasi aplikasi dan modul
-database/              Migration berurutan, factory, dan seeder
-public/                 Entrypoint HTTP dan aset publik sumber
-resources/
-  css/                  Tema dan stylesheet aplikasi
-  js/components/        Komponen UI dan komponen klinis
-  js/layouts/           Layout dan navigasi berbasis peran
-  js/lib/               Fungsi domain dan utilitas frontend
-  js/pages/             Halaman Inertia per area
-  js/types/             Kontrak TypeScript bersama
-  views/app.blade.php   Shell Inertia
-routes/                 Route web dan jadwal console
-storage/                Berkas runtime, log, dan lampiran sesuai disk
-tests/                 Feature test backend dan test render frontend
-```
-
-`vendor/`, `node_modules/`, hasil build, cache, log, dan hasil generasi bukan kode sumber aplikasi. `output/`, `tmp/`, dan compiled view khusus test diabaikan Git. PDF referensi lokal yang disediakan pengguna dipertahankan. Instruksi/skill alat pengembangan di direktori tersembunyi bukan dokumentasi aplikasi.
-
-## Instalasi lokal
-
-Jalankan dari direktori proyek menggunakan PowerShell. Langkah pembuatan `.env` dan application key hanya untuk instalasi baru; pertahankan konfigurasi dan key instalasi yang sudah berisi data.
+Jalankan perintah berikut dari direktori proyek menggunakan PowerShell:
 
 ```powershell
 composer install
 npm ci --ignore-scripts
+
 if (-not (Test-Path .env)) {
     Copy-Item .env.example .env
-    php artisan key:generate --no-interaction
 }
-if (-not (Test-Path database/database.sqlite)) { New-Item database/database.sqlite -ItemType File | Out-Null }
-php artisan migrate --no-interaction
-php artisan storage:link --no-interaction
-npm run build
 ```
 
-Atur koneksi database, URL aplikasi, zona waktu, dan kebutuhan layanan di `.env`. Contoh konfigurasi memakai SQLite dan `Asia/Jakarta`. Alternatifnya, jalankan `composer run setup` untuk memasang dependensi, menyiapkan konfigurasi SQLite, menjalankan migrasi, dan membangun aset. Perintah ini mempertahankan `.env` yang sudah ada; tinjau koneksinya sebelum menjalankan migrasi. Jalankan `composer run dev` untuk server aplikasi, queue listener, dan Vite.
+Lengkapi `.env` sebelum menjalankan database. Untuk aplikasi yang berjalan langsung di host dengan PostgreSQL dari Compose, gunakan `DB_HOST=127.0.0.1`, `DB_PORT=5432`, dan kredensial PostgreSQL yang sesuai. Pada database Compose yang sudah memiliki volume, perubahan `DB_PASSWORD` di `.env` tidak mengubah password pengguna PostgreSQL yang sudah tersimpan.
 
-Setelah memperbarui dependensi frontend, jalankan ulang proses `composer run dev` yang sudah aktif agar memuat paket baru.
+Untuk instalasi baru, buat application key satu kali:
 
-`php artisan db:seed --no-interaction` bersifat opsional untuk database pengembangan kosong. `DatabaseSeeder` berisi akun dan data contoh, serta dibatasi ke lingkungan `local`/`testing`. Jangan gunakan akun contoh untuk instalasi operasional. Jangan menjalankan `migrate:fresh` atau seeding contoh terhadap data klinis yang harus dipertahankan.
+```powershell
+php artisan key:generate --no-interaction
+```
 
-## Deploy produksi (Docker + Caddy)
+Jangan membuat ulang key pada instalasi yang sudah berisi data terenkripsi atau sesi aktif.
 
-Produksi berjalan sebagai tiga container: `app` (PHP-FPM 8.4 Alpine dengan GD/ZIP/Intl), `scheduler` (`schedule:work`), dan `caddy` (TLS otomatis Let's Encrypt, gzip/zstd). `app` dan `scheduler` memakai source yang sama lewat bind mount; data klinis tetap di `database/database.sqlite`.
+Jalankan PostgreSQL dan siapkan skema:
 
-`public/build` di-ignore Git, jadi aset harus dibangun di host sebelum container dijalankan — tanpa langkah ini halaman terkirim tanpa CSS/JS:
+```powershell
+docker compose up -d --wait postgres
+php artisan migrate
+php artisan storage:link
+```
 
-```bash
-cp .env.example .env          # lalu isi APP_KEY, APP_URL=https://<domain>, DB_CONNECTION=sqlite, APP_ENV=production, APP_DEBUG=false
-npm ci --ignore-scripts && npm run build
+Jika menggunakan PostgreSQL eksternal, siapkan database dan kredensialnya terlebih dahulu, lalu lewati perintah Compose.
+
+### Mode Docker
+
+Untuk menjalankan aplikasi di container, set `DB_HOST=postgres` pada `.env`; nama service tersebut dapat diakses dari container `app` dan `scheduler`. Bangun aset frontend sebelum memulai container:
+
+```powershell
+npm ci --ignore-scripts
+npm run build
 docker compose build
 docker compose up -d
 ```
 
-`docker/entrypoint.sh` menjalankan `optimize:clear`, `migrate --force`, `storage:link`, lalu `optimize` sebelum PHP-FPM menerima trafik. Domain diatur di `Caddyfile`; ganti kedua kemunculan `rmeklinikpratama.web.id` bila memakai domain lain. Caddy menyimpan sertifikat di volume `caddy_data`, jadi jangan jalankan `docker compose down -v`.
+Container `app` menjalankan pemeriksaan database dan migrasi saat mulai. Perintah Artisan untuk mode ini dapat dijalankan melalui `docker compose exec -T app php artisan <perintah>`.
 
-`bootstrap/app.php` menaruh Caddy di daftar `trustProxies` (`172.16.0.0/12`) agar `X-Forwarded-Proto` dibaca dan `$request->isSecure()` bernilai benar untuk tanda tangan tindakan, cookie `secure`, dan HSTS. `public/hot` harus tidak ada saat produksi, jika tidak Vite mengarahkan aset ke server dev.
+Jangan menjalankan `docker compose down -v` jika data PostgreSQL perlu dipertahankan karena opsi tersebut menghapus volume.
 
-Backup terjadwal masih mati: `CLINIC_BACKUP_ENABLED=false` dan `CLINIC_BACKUP_KEY_FILE` belum diisi, sehingga `clinic:security-check --production` melaporkan tiga kontrol backup belum terpenuhi.
+## Konfigurasi Environment
 
-### Akun demo
+Salin `.env.example` menjadi `.env` dan sesuaikan nilainya untuk lingkungan yang digunakan. Jangan commit `.env`, application key, password, token, atau kredensial layanan ke repositori.
 
-`KemenparPreReleaseSeeder` menolak berjalan di `APP_ENV=production`. Karena config di-cache, variabel `APP_ENV=staging` perintah biasa tidak berpengaruh — cache harus dibersihkan lebih dulu, lalu dipulihkan:
+| Variabel | Keterangan |
+| --- | --- |
+| `APP_NAME` | Nama aplikasi yang ditampilkan. |
+| `APP_ENV` | Gunakan `local` untuk pengembangan dan `production` untuk produksi. |
+| `APP_KEY` | Kunci enkripsi aplikasi; buat dengan `php artisan key:generate`. |
+| `APP_DEBUG` | Aktifkan hanya di lingkungan lokal. Wajib `false` di produksi. |
+| `APP_URL` | URL dasar aplikasi; gunakan HTTPS di produksi. |
+| `APP_TIMEZONE` | Zona waktu aplikasi; nilai contoh proyek adalah `Asia/Jakarta`. |
+| `DB_CONNECTION` | Gunakan `pgsql`. |
+| `DB_HOST` / `DB_PORT` | Host dan port PostgreSQL. Host lokal: `127.0.0.1`; host container Compose: `postgres`. Port default: `5432`. |
+| `DB_DATABASE` | Nama database PostgreSQL. |
+| `DB_USERNAME` / `DB_PASSWORD` | Kredensial database. Gunakan password kuat dan jangan menyimpannya di Git. |
+| `DB_SSLMODE` | Mode koneksi SSL PostgreSQL; sesuaikan dengan kebijakan server database. |
+| `SESSION_DRIVER` | Penyimpanan sesi; contoh proyek menggunakan `database`. |
+| `QUEUE_CONNECTION` | Driver antrean; contoh proyek menggunakan `database`. |
+| `CACHE_STORE` | Penyimpanan cache; contoh proyek menggunakan `database`. |
+| `FILESYSTEM_DISK` | Disk penyimpanan file aplikasi. |
+| `CLINIC_BACKUP_ENABLED`, `CLINIC_BACKUP_DISK`, `CLINIC_BACKUP_KEY_FILE`, `CLINIC_BACKUP_OFFSITE_CONFIRMED` | Pengaturan backup klinis; backup tidak aktif secara default. |
 
-```bash
-docker compose exec -T app sh -c 'php artisan config:clear && APP_ENV=staging php artisan db:seed --class="Database\\Seeders\\KemenparPreReleaseSeeder" --force && php artisan optimize'
-```
+Variabel integrasi opsional dan konfigurasi rinci tercantum di `.env.example` serta direktori `config/`. Backup klinis tidak aktif secara default; aktifkan hanya setelah tujuan backup, kunci, penyimpanan off-site, dan prosedur pemulihan dikonfigurasi.
 
-Sandi semua akun demo `Kemenpar2026!`, PIN tanda tangan klinis `123456`. Seeder memakai `firstOrNew`/`updateOrCreate`, jadi aman diulang dan tidak menghapus pasien/kunjungan/terminologi yang sudah ada.
+## Penggunaan (Usage)
 
-## Database dan integritas
-
-Kelompok tabel utama mencakup identitas/kepesertaan, kunjungan/pengkajian/pemeriksaan, diagnosis/odontogram/tindakan, resep/farmasi, obat/batch/mutasi, persuratan, jadwal praktik, dan audit/versioning catatan klinis.
-
-- Pertahankan urutan dan identitas migration yang sudah diterapkan. Perubahan schema berikutnya dibuat melalui migration baru; migration lama penghapusan modul pensiun tetap diperlukan untuk instalasi dari awal.
-- Pencatatan stok mengikuti batch, kedaluwarsa, kondisi, dan jejak mutasi. Nilai stok agregat saja tidak cukup untuk memastikan obat layak diserahkan.
-- Snapshot dokumen dan nomor surat dipertahankan sesuai waktu penerbitan. Jangan menghitung ulang dokumen historis dari data pasien yang sudah berubah.
-- Pembatasan poli/peran dan pemisahan operator dengan penandatangan klinis harus dijaga pada endpoint maupun UI.
-- Empat indeks lookup ditambahkan untuk `diagnosa.pemeriksaan_id`, `tindakan_kunjungan.kunjungan_id`, `resep_obat.resep_id`, dan `farmasi_item.farmasi_id`. Migration melewati indeks yang sudah ada dan rollback hanya menghapus indeks bernama milik migration tersebut.
-
-Audit relasi database tanpa menulis atau menghapus data:
-
-```powershell
-php artisan clinic:audit-database --no-interaction
-```
-
-Perintah mengembalikan exit code `0` jika relasi yang dideklarasikan tidak bermasalah, atau `1` jika menemukan pelanggaran. Pemeriksaan ini tidak memvalidasi seluruh aturan klinis, konsistensi stok, atau relasi logis yang tidak dideklarasikan sebagai foreign key.
-
-Pada audit lokal 3 November 2026, integritas fisik SQLite berstatus `ok`, tetapi ditemukan **8 pelanggaran foreign key** terhadap tabel `kunjungan`: screening (1), pemeriksaan (1), resep (1), farmasi (1), odontogram_findings (2), dan tindakan_kunjungan (2). Temuan tersebut sudah ditangani pada pemeliharaan berikutnya; lihat status verifikasi lokal di bawah. Untuk temuan baru, gunakan sumber klinis yang sah sebelum mengaitkan ulang atau menghapus baris.
-
-Backup sebelum perubahan indeks dan salinan berkas yang dibersihkan tersimpan di luar repositori pada `C:\Project\LARAVEL\klinik-pratama-cleanup-backup-20261103`. Backup database dapat berisi data klinis; perlakukan sesuai akses data sumber.
-
-## Pemeriksaan kualitas
+### Menjalankan aplikasi untuk pengembangan
 
 ```powershell
-php artisan test --compact
+composer run dev
+```
+
+Perintah ini menjalankan server aplikasi, worker antrean, dan Vite untuk pengembangan. Hentikan proses dengan `Ctrl+C`.
+
+### Perintah umum
+
+```powershell
+# Terapkan migrasi tanpa menghapus data yang ada
+php artisan migrate
+
+# Audit foreign key yang dideklarasikan tanpa mengubah data
+php artisan clinic:audit-database
+
+# Pengujian backend dan frontend
+composer run test
 npm run test:frontend
 npm run types:check
+
+# Build aset produksi
 npm run build
-php vendor/bin/pint --dirty --format agent
-git diff --check
-composer validate --no-check-publish
-composer audit
-npm audit
 ```
 
-Test backend menggunakan SQLite in-memory dan compiled view di `storage/framework/testing/views`, terpisah dari server lokal. Test frontend memakai Node.js test runner, Vite, dan React server rendering; test tersebut tidak menjalankan interaksi browser. TypeScript menolak deklarasi lokal dan parameter yang tidak digunakan.
+Seeder hanya untuk kebutuhan pengembangan atau pengujian. Jangan menjalankan seeder contoh terhadap database klinis. Jangan gunakan `migrate:fresh` pada database yang datanya harus dipertahankan.
 
-Saat melakukan perubahan, mulai dari test paling sempit yang mencakup perilaku terkait, lalu jalankan pemeriksaan menyeluruh sesuai cakupan. Pertahankan test yang dapat menangkap cacat berbeda; jangan menghapus regresi hanya karena modul sedang tidak aktif.
+### Pengujian PostgreSQL
 
-## Ringkasan pemeliharaan 3 November 2026
+Feature test standar memakai SQLite in-memory. Suite PostgreSQL tersedia melalui `composer run test:postgres`, tetapi hanya boleh dijalankan pada database uji disposable yang terpisah. Suite tersebut menghapus dan membuat ulang schema `public`; `DB_TEST_DATABASE` harus berakhiran `_test`. Jangan arahkan suite ini ke database pengembangan atau produksi.
 
-- Mengganti README bawaan framework dan mengonsolidasikan Markdown proyek lama menjadi dokumen ini.
-- Menghapus entrypoint JavaScript lama, tiga komponen tanpa jalur penggunaan aplikasi, CSS anatomi lama, dua test contoh bawaan, perintah console inspirasi bawaan, dan PDF contoh hasil generasi.
-- Membersihkan import/deklarasi yang tidak dipakai dan mengaktifkan pemeriksaan TypeScript agar masalah tersebut terdeteksi kembali.
-- Memperbarui fixture dan ekspektasi test render agar mengikuti kontrak antrean, menu, label, dan aksi nonaktif saat ini, termasuk memeriksa bahwa aksi terlindungi tetap tidak dapat digunakan.
-- Memperbarui Vite dari 8.3.2 ke 8.3.5 dengan persetujuan pengguna; audit npm setelah pembaruan melaporkan 0 kerentanan.
-- Menambahkan audit foreign key yang tidak mengubah data dan empat indeks lookup dengan bukti perubahan query plan dari `SCAN` menjadi `SEARCH ... USING INDEX` pada SQLite lokal.
-- Memperbaiki rollback konteks audit kepesertaan: hapus indeks sebelum menghapus kolom pada SQLite, dengan test rollback dan penerapan ulang.
+### Deployment produksi
 
-| Pemeriksaan akhir | Hasil |
-| --- | --- |
-| Backend PHPUnit | 444 test lolos, 8.506 assertion |
-| Frontend render | 236 test lolos, tanpa test dilewati |
-| TypeScript | Lolos, termasuk deklarasi dan parameter tidak terpakai |
-| Build produksi | Lolos pada Vite 8.3.5 |
-| Pint dan git diff --check | Lolos |
-| Validasi Composer | Valid; peringatan constraint Inertia yang dikunci tepat tetap dipertahankan |
-| Audit npm | 0 kerentanan pada hasil registry saat audit |
-| Audit keamanan Composer | Belum terverifikasi: Packagist gagal diakses karena reset koneksi/timeout |
-| Database lokal | Integritas fisik ok; 8 pelanggaran foreign key yang telah ada tetap dipertahankan |
+Deployment Compose terdiri dari PostgreSQL, aplikasi PHP-FPM, scheduler, dan Caddy. Atur `.env` produksi—termasuk `APP_KEY`, `APP_URL`, `APP_ENV=production`, `APP_DEBUG=false`, `DB_HOST=postgres`, dan kredensial database—sebelum menjalankan container. Caddy menggunakan domain yang dikonfigurasi di `Caddyfile`.
 
-Build pada pemeriksaan 3 November menampilkan peringatan fitur font fallback optimal yang membutuhkan paket opsional fontaine.
+Migrasi dijalankan oleh entrypoint container. Pastikan backup dan prosedur pemulihan sudah siap sebelum deployment yang mengubah skema atau data.
 
-## Status verifikasi lokal 15 November 2026
+## Struktur Folder
 
-- Persiapan instalasi pada checkout bersih membuat SQLite dan application key. Pengulangan tidak mengubah `.env`. Folder runtime Laravel disiapkan dari Git tanpa menyimpan log, sesi, atau hasil kompilasi.
-- Migrasi penghapusan kasir, katalog alat kesehatan, dan lab internal dapat diterapkan ulang setelah rollback pada SQLite sintetis. Data historis modul yang masih terisi perlu diarsipkan terlebih dahulu sesuai penjagaan migrasi; rollback skema tidak mengembalikan data yang sudah diarsipkan atau status historis kasir.
-- Pemeriksaan sebelum commit: 485 tes backend (9.036 assertion), 278 tes render frontend, TypeScript, build produksi, Pint seluruh proyek, cache route, dan audit dependensi lolos. Composer masih memberi peringatan untuk constraint Inertia yang dikunci tepat.
-- Uji browser pada aset hasil build memastikan fokus pemeriksaan fisik ketika penyelesaian kedua poli tertahan, koreksi serta penyimpanan temuan PSA, dan pengiriman pengkajian awal Poli Gigi ke antrean dokter. Setelah login dari browser dengan enam peran, 73 tautan menu lolos pemeriksaan akses HTTP sesuai sesi masing-masing.
-- Uji penyerahan parsial farmasi mencakup validasi jumlah, penyimpanan draf dan alasan tindak lanjut, satu mutasi stok, serta pembukaan kembali hasil penyerahan tanpa formulir edit atau stok saat ini.
-- Delapan pelanggaran FK kunjungan pada SQLite lokal telah dibersihkan setelah pencadangan. Audit FK bersih. Salinan pemulihan SQLite lolos pemeriksaan integritas dan ketiga lampiran terdaftar tersedia di disk privat sumber.
-- Edge dengan data sintetis memverifikasi pengkajian gigi hingga masuk antrean dokter, tambah jadwal, penyerahan parsial, finalisasi dan cetak A4 RME kedua poli, serta penanganan fokus pada formulir terkait.
-- Uji dua proses server pada SQLite sintetis menghasilkan satu jadwal untuk dua pengiriman bertumpuk, satu versi final per kunjungan saat tanda tangan dikirim dua kali, dan satu mutasi persediaan saat penyerahan resep dikirim dua kali.
-- Verifikasi produksi memerlukan lingkungan target untuk mengulang migrasi, uji konkurensi dan pemulihan database beserta lampiran. Pemilik layanan klinis perlu memvalidasi SOP yang berlaku, termasuk cakupan pemeriksaan dan kewenangan bantuan Admin.
+```text
+app/
+  Console/       Perintah Artisan
+  Exports/       Ekspor data
+  Http/          Controller, middleware, request, dan endpoint
+  Imports/       Impor data
+  Models/        Model dan relasi Eloquent
+  Policies/      Aturan otorisasi
+  Rules/         Validasi domain
+  *.php          Layanan dan query domain bersama
+bootstrap/       Bootstrap aplikasi Laravel
+config/          Konfigurasi aplikasi dan layanan
+database/
+  factories/     Factory untuk data pengujian
+  migrations/    Perubahan skema database
+  seeders/       Seeder pengembangan dan pengujian
+docker/          Entry point dan konfigurasi container
+docs/            Dokumentasi teknis dan operasional
+public/          Entry point HTTP dan aset publik
+resources/
+  css/           Stylesheet
+  js/
+    components/  Komponen antarmuka
+    layouts/     Layout dan navigasi
+    pages/       Halaman Inertia
+    types/       Tipe TypeScript
+  views/         Template server-side
+routes/          Route web dan console
+scripts/         Skrip pengembangan dan pemeliharaan
+storage/         File runtime, log, dan penyimpanan aplikasi
+tests/
+  Feature/       Pengujian fitur aplikasi
+  Postgres/      Pengujian integrasi PostgreSQL
+```
+
+## Kontribusi dan Lisensi
+
+### Kontribusi
+
+Untuk menjaga kualitas perubahan, disarankan:
+
+1. Bahas perubahan besar atau perubahan alur klinis sebelum implementasi.
+2. Sertakan pengujian untuk perilaku yang berubah.
+3. Gunakan data sintetis; jangan sertakan data pasien atau kredensial dalam pengujian, dokumentasi, atau tangkapan layar.
+4. Jalankan pemeriksaan yang relevan sebelum mengajukan perubahan:
+
+   ```powershell
+   composer run test
+   npm run test:frontend
+   npm run types:check
+   npm run build
+   php vendor/bin/pint --test
+   git diff --check
+   ```
+
+5. Sertakan ringkasan perubahan, dampak terhadap database atau migrasi, dan hasil validasi saat mengajukan pull request.
+
+README ini diperbarui bersama perubahan fitur, dependensi, konfigurasi, dan prosedur operasional.
+
+### Lisensi
+
+Lisensi proyek dinyatakan sebagai MIT di `composer.json`.

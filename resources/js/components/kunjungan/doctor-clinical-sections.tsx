@@ -1,6 +1,6 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -90,33 +90,73 @@ export function NurseReferenceCallout({
     title,
     description,
     items,
+    extraSections = [],
+    onClose,
+    closeLabel,
 }: {
     title: string;
     description?: string;
     items: Array<[string, string]>;
+    extraSections?: Array<{ title: string; ariaLabel?: string; items: Array<[string, string]> }>;
+    onClose?: () => void;
+    closeLabel?: string;
 }) {
-    if (items.length === 0) return null;
+    const activeExtraSections = extraSections.filter((section) => section.items.length > 0);
+    if (items.length === 0 && activeExtraSections.length === 0) return null;
 
     return (
         <section
             aria-label={title}
             className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/80 p-4"
         >
-            <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-sm font-semibold text-neutral-900">{title}</h4>
-                    <Badge variant="default">Acuan perawat</Badge>
-                </div>
-                {description && <p className="mt-0.5 text-xs text-neutral-500">{description}</p>}
-            </div>
-            <dl className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map(([label, val]) => (
-                    <div className="min-w-0" key={label}>
-                        <dt className="text-xs font-medium text-neutral-500">{label}</dt>
-                        <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-neutral-800">{val}</dd>
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-semibold text-neutral-900">{title}</h4>
+                        <Badge variant="default">Acuan perawat</Badge>
                     </div>
-                ))}
-            </dl>
+                    {description && <p className="mt-0.5 text-xs text-neutral-500">{description}</p>}
+                </div>
+                {onClose && (
+                    <Button
+                        aria-label={closeLabel ?? `Tutup ${title.toLocaleLowerCase('id')}`}
+                        className="size-8 shrink-0"
+                        onClick={onClose}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                    >
+                        <X className="size-4" />
+                    </Button>
+                )}
+            </div>
+            {items.length > 0 && (
+                <dl className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map(([label, val]) => (
+                        <div className="min-w-0" key={label}>
+                            <dt className="text-xs font-medium text-neutral-500">{label}</dt>
+                            <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-neutral-800">{val}</dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
+            {activeExtraSections.map((section) => (
+                <section
+                    aria-label={section.ariaLabel ?? section.title}
+                    className="space-y-2.5 border-t border-neutral-200 pt-3"
+                    key={section.title}
+                >
+                    <h5 className="text-xs font-semibold text-neutral-800">{section.title}</h5>
+                    <dl className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                        {section.items.map(([label, val]) => (
+                            <div className="min-w-0" key={label}>
+                                <dt className="text-xs font-medium text-neutral-500">{label}</dt>
+                                <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-neutral-800">{val}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </section>
+            ))}
         </section>
     );
 }

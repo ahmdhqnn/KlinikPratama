@@ -59,13 +59,14 @@ class InternalClinicFlowTest extends TestCase
         );
         $download = $this->get(route('kepesertaan.template'));
         $download->assertDownload('template-kepesertaan-internal.xlsx');
-        $downloadedSheet = IOFactory::load($download->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $downloadedBook = IOFactory::load($download->baseResponse->getFile()->getPathname());
+        $downloadedSheet = $downloadedBook->getSheetByName('Data');
         $this->assertSame('alamat', $downloadedSheet->getCell('N1')->getValue());
         $this->assertNull($downloadedSheet->getCell('O1')->getValue());
-        $this->assertSame('0000000000000001', $downloadedSheet->getCell('B2')->getValue());
-        $this->assertSame('000000000000000001', $downloadedSheet->getCell('C2')->getValue());
-        $this->assertSame('staf', $downloadedSheet->getCell('E4')->getValue());
-        $this->assertSame('Tenaga pendukung', $downloadedSheet->getCell('E5')->getValue());
+        $this->assertNull($downloadedSheet->getCell('B2')->getValue());
+        $this->assertNull($downloadedSheet->getCell('C2')->getValue());
+        $this->assertSame('0000000000000001', $downloadedBook->getSheetByName('Panduan')->getCell('D5')->getValue());
+        $this->assertSame('000000000000000001', $downloadedBook->getSheetByName('Panduan')->getCell('D6')->getValue());
         $this->assertCount(14, (new KepesertaanTemplateExport)->headings());
         $this->assertNotContains('rt', (new KepesertaanTemplateExport)->headings());
     }

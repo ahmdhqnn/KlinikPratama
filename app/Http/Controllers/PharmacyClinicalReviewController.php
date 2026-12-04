@@ -68,7 +68,7 @@ class PharmacyClinicalReviewController extends Controller
             'source_hash' => ['required', 'string', 'size:64'], 'current_id' => ['nullable', 'integer'],
             'decision' => ['required', Rule::in(['approved', 'hold', 'follow_up'])],
             'administrative_review' => ['required', 'accepted'], 'pharmaceutical_review' => ['required', 'accepted'], 'clinical_review' => ['required', 'accepted'],
-            'notes' => ['required', 'string', 'min:10', 'max:3000'],
+            'notes' => ['nullable', 'string', 'max:3000'],
             'clarification' => ['required', Rule::in(['not_needed', 'pending', 'resolved'])],
             'clarification_reference' => ['required_unless:clarification,not_needed', 'nullable', 'string', 'min:10', 'max:2000'],
             'signature_password' => ['required', new ClinicalSigningCredential],
@@ -89,13 +89,14 @@ class PharmacyClinicalReviewController extends Controller
             if ($data['decision'] === 'approved' && $data['clarification'] === 'pending') {
                 throw ValidationException::withMessages(['decision' => 'Selesaikan klarifikasi dokter sebelum menyetujui resep.']);
             }
-            if (mb_strlen(trim($data['notes'])) < 10) {
-                throw ValidationException::withMessages(['notes' => 'Catat hasil review secara memadai.']);
+            if (in_array($data['decision'], ['hold', 'follow_up'], true) && mb_strlen(trim($data['notes'] ?? '')) < 10) {
+                throw ValidationException::withMessages(['notes' => 'Catat alasan penahanan atau tindak lanjut secara memadai.']);
             }
             $review = PharmacyClinicalReview::create(['kunjungan_id' => $visit->id, 'credential_id' => $credential->id,
                 'actor_id' => $request->user()->id, 'source_hash' => $data['source_hash'], 'decision' => $data['decision'],
                 'data' => ['administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
-                    'notes' => trim($data['notes']), 'clarification' => $data['clarification'], 'clarification_reference' => $data['clarification_reference'] ?? null,
+                    'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
+                    'clarification' => $data['clarification'], 'clarification_reference' => $data['clarification_reference'] ?? null,
                     'source' => $service->source($visit)], 'recorded_at' => now()]);
             app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.review_recorded', $visit->pasien_id, $visit->id,
                 ['review_id' => $review->id, 'decision' => $review->decision]);

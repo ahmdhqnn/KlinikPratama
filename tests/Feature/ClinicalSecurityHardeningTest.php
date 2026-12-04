@@ -6,9 +6,9 @@ use App\Models\Kunjungan;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -123,18 +123,15 @@ class ClinicalSecurityHardeningTest extends TestCase
     {
         $visit = $this->visit();
         $id = DB::table('clinical_audit_events')->insertGetId(['actor_id' => null, 'action' => 'security.test', 'occurred_at' => now()]);
+        // PostgreSQL aborts the enclosing transaction on the first rejected
+        // statement, so each mutation runs in a savepoint to observe its own error.
         foreach ([
             fn () => DB::table('clinical_audit_events')->where('id', $id)->update(['action' => 'rewritten']),
             fn () => DB::table('clinical_audit_events')->where('id', $id)->delete(),
             fn () => DB::table('kunjungan')->where('id', $visit->id)->delete(),
             fn () => DB::table('pasien')->where('id', $visit->pasien_id)->delete(),
         ] as $mutation) {
-            try {
-                $mutation();
-                $this->fail('Mutasi bukti klinis seharusnya ditolak database.');
-            } catch (QueryException $exception) {
-                $this->assertStringContainsString('Catatan klinis dilindungi', $exception->getMessage());
-            }
+            $this->assertDatabaseRejects($mutation, 'Catatan klinis dilindungi');
         }
         $this->assertModelExists($visit);
         $this->assertDatabaseHas('clinical_audit_events', ['id' => $id, 'action' => 'security.test']);
@@ -143,6 +140,13 @@ class ClinicalSecurityHardeningTest extends TestCase
     public function test_security_check_verifies_guards_after_all_schema_upgrades(): void
     {
         $this->artisan('clinic:security-check', ['--json' => true])->assertSuccessful();
+    }
+
+    public function test_security_check_fails_if_the_handover_migration_has_not_been_applied(): void
+    {
+        Schema::table('farmasi', fn ($table) => $table->dropColumn('counseling_notes'));
+
+        $this->artisan('clinic:security-check', ['--json' => true])->assertFailed();
     }
 
     public function test_admin_audit_exports_preserve_filters_and_never_export_raw_clinical_metadata(): void
@@ -156,7 +160,11 @@ class ClinicalSecurityHardeningTest extends TestCase
         $this->assertSame('s', $sheet->getCell('D2')->getDataType());
         $this->assertStringNotContainsString('PRIVATE-SYNTHETIC-CONTENT', json_encode($sheet->toArray()));
         $print = $this->get(route('admin.log-aktivitas.print', ['aksi' => 'synthetic.export']))->assertOk();
-        $print->assertDontSee('PRIVATE-SYNTHETIC-CONTENT')->assertSee('Cetak / Simpan PDF');
+        $print->assertDontSee('PRIVATE-SYNTHETIC-CONTENT')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/log-aktivitas-print')
+                ->has('events', 1)
+                ->has('clinic.name'));
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'audit.export', 'actor_id' => $admin->id]);
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'audit.print', 'actor_id' => $admin->id]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);

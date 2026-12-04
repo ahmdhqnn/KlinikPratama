@@ -26,9 +26,13 @@ class ClinicalWorkflowSettings
             'umum_anthropometry_mode' => 'ringkas',
             'gigi_pain_details' => 'nonaktif',
             'gigi_mucosa_observation' => 'perawat',
+            'gigi_dental_history' => 'perawat',
             'gigi_additional_assessment' => 'perawat',
+            'gigi_anthropometry_mode' => 'ringkas',
+            'gigi_ohis' => false,
             'dokter_soap_tab' => false,
             'dokter_repeat_vitals' => true,
+            'dokter_acuan_perawat_terbuka' => false,
         ];
     }
 
@@ -46,7 +50,9 @@ class ClinicalWorkflowSettings
             'umum_anthropometry_mode' => ['ringkas', 'lengkap'],
             'gigi_pain_details' => ['nonaktif', 'perawat'],
             'gigi_mucosa_observation' => ['perawat', 'dokter', 'keduanya', 'nonaktif'],
+            'gigi_dental_history' => ['perawat', 'nonaktif'],
             'gigi_additional_assessment' => ['perawat', 'nonaktif'],
+            'gigi_anthropometry_mode' => ['ringkas', 'lengkap'],
         ];
     }
 
@@ -78,7 +84,7 @@ class ClinicalWorkflowSettings
             }
         }
 
-        foreach (['dokter_soap_tab', 'dokter_repeat_vitals'] as $boolKey) {
+        foreach (['gigi_ohis', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka'] as $boolKey) {
             if (array_key_exists($boolKey, $stored) && is_bool($stored[$boolKey])) {
                 $resolved[$boolKey] = $stored[$boolKey];
             }
@@ -104,15 +110,19 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
+        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],
+            'clinical_workflow.gigi_ohis' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_soap_tab' => ['required', 'boolean'],
+            'clinical_workflow.dokter_acuan_perawat_terbuka' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_repeat_vitals' => ['required', 'boolean'],
         ];
 
         foreach (self::allowedValues() as $key => $allowed) {
-            $rules['clinical_workflow.'.$key] = ['required', 'string', Rule::in($allowed)];
+            $presence = in_array($key, $optionalKeys, true) ? 'sometimes' : 'required';
+            $rules['clinical_workflow.'.$key] = [$presence, 'string', Rule::in($allowed)];
         }
 
         return $rules;

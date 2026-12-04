@@ -20,18 +20,20 @@ class ClinicalSigningCredential implements ValidationRule
             return;
         }
 
-        if ($user->must_setup_signing_pin) {
-            $fail('Atur PIN/Passphrase tanda tangan klinis pribadi terlebih dahulu di menu Profil saya sebelum mengesahkan dokumen medis.');
+        if ($user->supportsSigningPin()) {
+            if ($user->must_setup_signing_pin) {
+                $fail('Atur PIN/Passphrase tanda tangan klinis pribadi terlebih dahulu di menu Profil saya sebelum mengesahkan dokumen medis.');
 
-            return;
-        }
-
-        if (filled($user->signing_pin_hash)) {
-            if (! Hash::check((string) $value, $user->signing_pin_hash)) {
-                $fail('PIN/Passphrase tanda tangan klinis tidak sesuai; pengesahan dibatalkan.');
+                return;
             }
 
-            return;
+            if (filled($user->signing_pin_hash)) {
+                if (! Hash::check((string) $value, $user->signing_pin_hash)) {
+                    $fail('PIN/Passphrase tanda tangan klinis tidak sesuai; pengesahan dibatalkan.');
+                }
+
+                return;
+            }
         }
 
         if (! Hash::check((string) $value, $user->password)) {

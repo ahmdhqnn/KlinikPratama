@@ -7,9 +7,11 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Search, ShieldCheck } from 'lucide-react';
-import { handleBackNavigation } from '@/lib/navigation';
+
+import { signingCredentialFieldConfig } from '@/lib/signing-credential';
+import type { SharedProps } from '@/types';
 import { useEffect, useState, type FormEvent } from 'react';
 
 interface Diagnosis { key: number; code: string | null; name: string; type: string; tooth: string | null; status: string; }
@@ -22,6 +24,7 @@ interface Props {
 }
 
 export default function DiagnosisCorrection({ visit, diagnoses, history, baseHash, requestId, storeUrl, searchUrl, backUrl }: Props) {
+    const credential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const form = useForm({ base_hash: baseHash, request_id: requestId, diagnosis_key: diagnoses[0]?.key ?? -1, terminology_id: '', reason: '', review_clinical_impact: false, signature_password: '' });
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<Term[]>([]);
@@ -48,13 +51,13 @@ export default function DiagnosisCorrection({ visit, diagnoses, history, baseHas
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.post(storeUrl, { preserveScroll: true, onSuccess: () => window.location.assign(backUrl), onFinish: () => form.reset('signature_password') });
+        form.post(storeUrl, { preserveScroll: true, onSuccess: () => router.visit(backUrl), onFinish: () => form.reset('signature_password') });
     }
 
     return <>
         <Head title="Koreksi coding diagnosis" />
         <div className="space-y-6">
-            <header className="flex flex-wrap items-end justify-between gap-4"><div className="min-w-0 flex-1"><p className="text-sm font-medium text-neutral-700">Dokumentasi klinis</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Koreksi coding diagnosis</h2><p className="mt-1 max-w-3xl text-sm text-neutral-500">{visit.patient} · {visit.number}</p></div><div className="flex flex-wrap items-center gap-2"><Button asChild size="sm" variant="secondary"><Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}><ArrowLeft className="size-4" />Kembali ke pemeriksaan</Link></Button></div></header>
+            <header className="flex flex-wrap items-end justify-between gap-4"><div className="min-w-0 flex-1"><p className="text-sm font-medium text-neutral-700">Dokumentasi klinis</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Koreksi coding diagnosis</h2><p className="mt-1 max-w-3xl text-sm text-neutral-500">{visit.patient} · {visit.number}</p></div><div className="flex flex-wrap items-center gap-2"><Button asChild size="sm" variant="secondary"><Link href={backUrl}><ArrowLeft className="size-4" />Kembali ke pemeriksaan</Link></Button></div></header>
             <Alert dismissible={false} variant="default"><ShieldCheck aria-hidden="true" className="size-4" /><AlertTitle>Addendum coding</AlertTitle><AlertDescription>Tinjau kesesuaian diagnosis dengan pelayanan yang sudah diberikan. Koreksi ini menyimpan versi baru beserta alasan; resep, pelaksanaan tindakan, dan stok tetap mengikuti catatan layanan masing-masing.</AlertDescription></Alert>
             <Card><CardHeader><CardTitle>Pemetaan ICD-10 WHO</CardTitle><CardDescription>Pilih diagnosis dari catatan final, lalu kode dan rilis katalog yang sesuai.</CardDescription></CardHeader><CardContent>
                 <form className="space-y-5" onSubmit={submit}><fieldset className="space-y-5" disabled={form.processing}>
@@ -71,7 +74,7 @@ export default function DiagnosisCorrection({ visit, diagnoses, history, baseHas
                     <Field htmlFor="correction-reason" label="Alasan koreksi dan hasil tinjauan klinis" required error={form.errors.reason}><Textarea id="correction-reason" required minLength={10} maxLength={2000} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} rows={4} /></Field>
                     <label className="flex items-start gap-2 text-sm leading-6"><Checkbox checked={form.data.review_clinical_impact} onCheckedChange={(checked) => form.setData('review_clinical_impact', checked === true)} /><span>Saya telah memeriksa kesesuaian diagnosis, dampaknya pada terapi dan rujukan, serta kebutuhan tindak lanjut atau komunikasi kepada petugas terkait.</span></label>
                     {form.errors.review_clinical_impact && <p role="alert" className="text-sm text-red-700">{form.errors.review_clinical_impact}</p>}
-                    <Field htmlFor="correction-password" label="Kata sandi akun" required error={form.errors.signature_password}><Input id="correction-password" type="password" autoComplete="current-password" required value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
+                    <Field htmlFor="correction-password" label={credential.label} required error={form.errors.signature_password}><Input id="correction-password" type="password" autoComplete={credential.autoComplete} placeholder={credential.placeholder} required value={form.data.signature_password} onChange={(event) => form.setData('signature_password', event.target.value)} /></Field>
                     {form.errors.base_hash && <Alert action={<Button size="sm" type="button" variant="secondary" onClick={() => window.location.reload()}>Muat ulang catatan</Button>} dismissible={false} variant="default"><AlertTriangle aria-hidden="true" className="size-4" /><AlertTitle>Catatan berubah</AlertTitle><AlertDescription>{form.errors.base_hash}</AlertDescription></Alert>}
                     <div className="flex justify-end"><Button type="submit" disabled={!selected || !form.data.review_clinical_impact || form.data.reason.trim().length < 10 || form.processing}>Simpan addendum coding</Button></div>
                 </fieldset></form>

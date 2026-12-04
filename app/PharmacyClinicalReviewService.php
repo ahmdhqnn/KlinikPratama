@@ -53,13 +53,19 @@ class PharmacyClinicalReviewService
         $credential = $reviewer ? app(PharmacyStaffAccess::class)->current($reviewer) : null;
         if (! $review || $review->decision !== 'approved' || ! hash_equals($review->source_hash, $this->hash($visit))
             || $credential?->qualification !== 'apoteker' || $credential->id !== $review->credential_id) {
-            throw ValidationException::withMessages(['pharmacy_review' => 'Review apoteker belum tersedia, ditahan atau tidak sesuai data terbaru. Simpan rencana penyerahan dan lakukan review kembali.']);
+            throw ValidationException::withMessages(['pharmacy_review' => 'Penyerahan memerlukan review apoteker yang disetujui untuk resep dan rencana terbaru. Simpan perubahan, lalu lakukan telaah ulang.']);
+        }
+        if (! $request->filled('counseling_notes') && $request->filled('catatan')) {
+            $request->merge(['counseling_notes' => $request->input('catatan')]);
         }
         $data = $request->validate([
             'recipient_name' => ['required', 'string', 'max:200'], 'recipient_relationship' => ['required', 'string', 'max:200'],
             'recipient_verified' => ['required', 'accepted'], 'counseling_completed' => ['required', 'accepted'],
             'counseling_notes' => ['required', 'string', 'min:10', 'max:2000'],
         ]);
+        $data['recipient_name'] = trim($data['recipient_name']);
+        $data['recipient_relationship'] = trim($data['recipient_relationship']);
+        $data['counseling_notes'] = trim($data['counseling_notes']);
         PharmacyClinicalReview::create(['kunjungan_id' => $visit->id, 'credential_id' => $staff->id, 'actor_id' => $request->user()->id,
             'source_hash' => $review->source_hash, 'decision' => 'delivered', 'recorded_at' => now(),
             'data' => ['review_id' => $review->id, 'recipient' => $data, 'qualification' => $staff->qualification]]);

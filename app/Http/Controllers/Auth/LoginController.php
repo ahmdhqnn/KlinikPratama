@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\ClinicalAuditRecorder;
 use App\Http\Controllers\Controller;
+use App\Models\KlinikSetting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,12 +18,15 @@ class LoginController extends Controller
     {
         $email = $request->old('email');
 
-        return Inertia::render('auth/login', ['email' => is_string($email) ? $email : '']);
+        return Inertia::render('auth/login', [
+            'email' => is_string($email) ? $email : '',
+            'supportContact' => $this->supportContact(),
+        ]);
     }
 
     public function assistance(): Response
     {
-        return Inertia::render('auth/bantuan-akses');
+        return Inertia::render('auth/bantuan-akses', ['supportContact' => $this->supportContact()]);
     }
 
     public function login(Request $request): RedirectResponse
@@ -82,5 +86,28 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * Official clinic contact from Settings, shown to signed-out staff who need access help.
+     *
+     * @return array{name: string, phone: ?string, email: ?string, address: ?string, website: ?string}
+     */
+    private function supportContact(): array
+    {
+        $setting = KlinikSetting::query()->first(['nama_klinik', 'telepon', 'email', 'alamat', 'website']);
+        $email = trim((string) $setting?->email);
+        $website = trim((string) $setting?->website);
+        if ($website !== '' && ! preg_match('~^https?://~i', $website)) {
+            $website = 'https://'.$website;
+        }
+
+        return [
+            'name' => trim((string) $setting?->nama_klinik) ?: 'Klinik Pratama',
+            'phone' => trim((string) $setting?->telepon) ?: null,
+            'email' => filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
+            'address' => trim((string) $setting?->alamat) ?: null,
+            'website' => filter_var($website, FILTER_VALIDATE_URL) ? $website : null,
+        ];
     }
 }
