@@ -103,7 +103,7 @@ class ScreeningController extends Controller
                 'screeningUrl' => route('pelayanan.screening.show', $visit),
                 'canUpdateScreening' => $visit->canUpdateScreening(),
                 'visitUrl' => route('pelayanan.kunjungan.show', $visit),
-                'recordUrl' => $visit->pasien_id ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
+                'recordUrl' => $isNurse && $visit->pasien_id ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
                 'actionUrl' => $visit->canUpdateScreening() ? route('pelayanan.screening.show', $visit)
                     : ($showVisitDetails ? route('pelayanan.kunjungan.show', $visit) : route('pelayanan.pasien.rekam-medis', $visit->pasien_id)),
                 'actionLabel' => $visit->status === 'pemeriksaan' && $visit->canUpdateScreening() ? 'Perbarui pengkajian'
@@ -504,7 +504,7 @@ class ScreeningController extends Controller
 
                 'generalConsent' => app(GeneralConsentService::class)->summary($kunjungan),
                 'signatureWitnessQueue' => $request->user()->role === 'perawat'
-                    ? ProcedureSignatureSession::pending()->whereNotNull('signed_at')
+                    ? ProcedureSignatureSession::pending()->when(! in_array(ClinicalWorkflowSettings::current()['procedure_signature_method'], ['nurse_device', 'keduanya'], true), fn ($query) => $query->whereNotNull('signed_at'))
                         ->whereHas('procedure', fn ($query) => $query->where('kunjungan_id', $kunjungan->id)->whereNull('voided_at'))
                         ->latest()->get()->map(fn (ProcedureSignatureSession $item): array => [
                             'name' => $item->snapshot['plan']['name'],

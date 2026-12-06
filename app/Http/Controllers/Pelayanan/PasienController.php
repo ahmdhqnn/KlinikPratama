@@ -775,8 +775,8 @@ class PasienController extends Controller
             ->get(['id', 'nama']);
         $visits = $visitQuery->with([
             'poliklinik:id,nama,jenis',
-            'dokter:id,nama',
-            'screening.recordedBy', 'screening.petugas',
+            'dokter:id,nama,no_sip,no_str',
+            'screening.recordedBy', 'screening.petugas.user',
             'pemeriksaan.diagnosa',
             'pemeriksaan.signedBy',
             'pemeriksaan.clinicalNoteVersions.actor',
@@ -784,7 +784,7 @@ class PasienController extends Controller
             'resep.resepObat',
             'tindakanKunjungan.tindakan:id,nama',
             'tindakanKunjungan.performedBy:id,name',
-            'screening.submittedBy', 'suratMedis', 'rujukanInternal',
+            'screening.submittedBy', 'suratMedis', 'rujukanInternal', 'patientDocuments', 'stockMovements.obat',
         ])->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
         $openedVisitId = isset($filters['kunjungan_id']) ? $visits->getCollection()->first()?->id : null;
         $auditRecorder->record($request, 'medical_record.view', $pasien->id, $openedVisitId);
@@ -885,16 +885,23 @@ class PasienController extends Controller
                         'detailSummary' => DentalAssessment::detailSummary($finding->details),
                     ])->all());
 
+                $issuedDocuments = [
+                    ...$visit->suratMedis->map(fn ($letter): array => ['name' => $letter->nomor_surat ?? 'Surat medis', 'type' => 'Surat medis', 'printUrl' => route('persuratan.surat.cetak', $letter).'?asal=rme'])->all(),
+                    ...$visit->rujukanInternal->map(fn ($referral): array => ['name' => $referral->nomor_surat ?? 'Rujukan internal', 'type' => 'Rujukan internal', 'printUrl' => route('persuratan.rujukan.cetak', $referral).'?asal=rme'])->all(),
+                ];
+
                 return [
-                    'documents' => in_array(auth()->user()->role, ['admin', 'dokter'], true) ? [
-                        ...$visit->suratMedis->map(fn ($letter): array => ['name' => $letter->nomor_surat ?? 'Surat medis', 'type' => 'Surat medis', 'printUrl' => route('persuratan.surat.cetak', $letter).'?asal=rme'])->all(),
-                        ...$visit->rujukanInternal->map(fn ($referral): array => ['name' => $referral->nomor_surat ?? 'Rujukan internal', 'type' => 'Rujukan internal', 'printUrl' => route('persuratan.rujukan.cetak', $referral).'?asal=rme'])->all(),
-                    ] : [],
+                    'documents' => in_array(auth()->user()->role, ['admin', 'dokter'], true) ? $issuedDocuments : [],
+                    'issuedDocuments' => array_map(fn (array $document): array => ['name' => $document['name'], 'type' => $document['type']], $issuedDocuments),
                     'id' => $visit->id,
                     'number' => $visit->no_kunjungan,
                     'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
                     'clinicType' => $visit->poliklinik?->jenis,
                     'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
+                    'doctorSip' => $effectiveNote['doctor']['sip'] ?? $visit->dokter?->no_sip,
+                    'doctorStr' => $effectiveNote['doctor']['str'] ?? $visit->dokter?->no_str,
+                    'linkedDocuments' => $visit->patientDocuments->map(fn ($document) => ['name' => $document->title, 'type' => $document->category])->all(),
+                    'supplyUsage' => $visit->stockMovements->where('referensi_type', 'TindakanBhp')->map(fn ($movement) => ['name' => $movement->obat?->nama ?? 'BHP', 'quantity' => (float) $movement->jumlah, 'unit' => $movement->obat?->satuan_kecil])->values()->all(),
                     'date' => $visit->tanggal?->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'status' => $visit->status,
                     'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
@@ -913,12 +920,16 @@ class PasienController extends Controller
                         'weight' => $visit->screening->berat_badan,
                         'height' => $visit->screening->tinggi_badan,
                         'bmi' => $visit->screening->imt,
+                        'waist' => $visit->screening->lingkar_perut,
+                        'bmiCategory' => $visit->screening->imt_category,
+                        'historyConfirmed' => (bool) $visit->screening->konfirmasi_riwayat,
+                        'signatureDataUrl' => $visit->screening->submitted_at && ($visit->screening->recorded_by_user_id === null || $visit->screening->recorded_by_user_id === $visit->screening->petugas?->user_id) ? $correspondence->signatureDataUrl($visit->screening->petugas?->user, $visit->screening->signature_path_snapshot) : null,
                         'respiration' => $visit->screening->respirasi,
                         'complaint' => $clinicalAnswer($visit->screening->keluhan, 'Belum dicatat'),
                         'medicalHistory' => $clinicalAnswer($visit->screening->reportedMedicalHistory(), 'Belum dicatat'),
                         'familyHistory' => $clinicalAnswer($visit->screening->riwayat_penyakit_keluarga, 'Belum dicatat'),
                         'allergyHistory' => $clinicalAnswer($visit->screening->riwayat_alergi ?: $visit->pasien?->riwayat_alergi, 'Belum dicatat'),
-                        'fallRisk' => $visit->screening->risiko_jatuh,
+                        'fallRisk' => filled($visit->screening->risiko_jatuh) ? ucfirst(str_replace('_', ' ', $visit->screening->risiko_jatuh)) : null,
                         'painScale' => $visit->screening->skala_nyeri,
                         'dentalPainLocation' => $clinicalAnswer($visit->screening->lokasi_nyeri_gigi, 'Belum dicatat'),
                         'dentalPainTriggers' => $visit->screening->pemicu_nyeri_gigi ?? [],
@@ -939,6 +950,10 @@ class PasienController extends Controller
                         'physicalExamination' => is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_fisik'] ?? null) : $visit->pemeriksaan->pemeriksaan_fisik,
                         'odontogramSummary' => is_array($effectiveNote) ? ($effectiveNote['ringkasan_odontogram'] ?? null) : $visit->pemeriksaan->ringkasan_odontogram,
                         'generalClinicalSummary' => $this->recordedGeneralClinicalSummary($effectiveNote ?? [
+                            'td_sistole_ulang' => $visit->pemeriksaan->td_sistole_ulang,
+                            'td_diastole_ulang' => $visit->pemeriksaan->td_diastole_ulang,
+                            'nadi_ulang' => $visit->pemeriksaan->nadi_ulang,
+                            'suhu_ulang' => $visit->pemeriksaan->suhu_ulang,
                             'supporting_exams' => $visit->pemeriksaan->supporting_exams,
                             'review_of_systems' => $visit->pemeriksaan->review_of_systems,
                             'clinical_assessment' => $visit->pemeriksaan->clinical_assessment,
@@ -1012,6 +1027,9 @@ class PasienController extends Controller
                         'quantity' => is_array($item) ? $item['quantity'] : $item->jumlah,
                         'unit' => is_array($item) ? $item['unit'] : $item->satuan,
                         'instructions' => is_array($item) ? $item['instructions'] : $item->aturan_pakai,
+                        'note' => is_array($item) ? ($item['note'] ?? null) : $item->catatan,
+                        'external' => is_array($item) ? ($item['external'] ?? false) : $item->is_resep_luar,
+                        'allergyOverrideReason' => is_array($item) ? ($item['allergy_override_reason'] ?? null) : $item->allergy_override_reason,
                     ])->all(),
                     'procedureExecutions' => $integrityValid === false ? [] : $visit->tindakanKunjungan->map(fn ($item): array => [
                         'id' => $item->id, 'name' => $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama,
@@ -1027,6 +1045,7 @@ class PasienController extends Controller
                         'codeRelease' => is_array($item) ? ($item['code_release'] ?? null) : $item->code_release,
                         'quantity' => is_array($item) ? $item['quantity'] : $item->jumlah,
                         'toothFdi' => is_array($item) ? ($item['tooth_fdi'] ?? null) : $item->tooth_fdi,
+                        'surfaces' => is_array($item) ? ($item['surfaces'] ?? null) : $item->surfaces,
                         'note' => is_array($item) ? ($item['note'] ?? null) : $item->catatan,
                     ])->all(),
                     'odontogram' => collect($odontogram)->map(fn (array $finding): array => [
@@ -1052,6 +1071,10 @@ class PasienController extends Controller
             ...ClinicalWorkflowSettings::summarizeDoctorAssessment($note['clinical_assessment'] ?? null),
             ...collect($note['supporting_exams'] ?? [])->mapWithKeys(fn ($value, $key): array => ['Penunjang - '.($supportingLabels[$key] ?? $key) => $value])->all(),
             ...GeneralAssessment::systemSummary($systems, $labels, includeUnassessed: false),
+            'TD sistole ulang dokter' => isset($note['td_sistole_ulang']) ? $note['td_sistole_ulang'].' mmHg' : null,
+            'TD diastole ulang dokter' => isset($note['td_diastole_ulang']) ? $note['td_diastole_ulang'].' mmHg' : null,
+            'Nadi ulang dokter' => isset($note['nadi_ulang']) ? $note['nadi_ulang'].' kali/menit' : null,
+            'Suhu ulang dokter' => isset($note['suhu_ulang']) ? $note['suhu_ulang'].' °C' : null,
             'Riwayat sosial' => $note['riwayat_sosial'] ?? null,
             'Kondisi akhir' => $note['kondisi_akhir'] ?? null,
             'Status akhir' => $note['disposisi'] ?? null,

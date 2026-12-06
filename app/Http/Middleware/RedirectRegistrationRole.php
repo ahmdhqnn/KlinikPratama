@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\ClinicalWorkflowSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -69,6 +70,8 @@ class RedirectRegistrationRole
             'procedure-consent.*',
             'procedure-signature.show',
             'procedure-signature.witness',
+            'procedure-signature.nurse-sign',
+            'general-consent.*',
             'pelayanan.kunjungan.show',
             'pelayanan.kunjungan.index',
             'pelayanan.kunjungan.screening.store',
@@ -108,6 +111,10 @@ class RedirectRegistrationRole
 
     private function isAllowedForPharmacy(Request $request): bool
     {
+        if ($request->routeIs('master.obat.*')) {
+            return ClinicalWorkflowSettings::canManageMedicines($request->user());
+        }
+
         return $request->routeIs('farmasi.*', 'pelayanan.farmasi.*', 'pelayanan.pasien.index', 'pelayanan.pasien.show', 'stok.persediaan.*', 'stok.batch.*', 'stok.mutasi.*', 'logout');
     }
 }

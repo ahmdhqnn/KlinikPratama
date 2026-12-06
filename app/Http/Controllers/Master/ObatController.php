@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Master;
 
+use App\ClinicalAuditRecorder;
 use App\Exports\ImportTemplateWorkbook;
 use App\Exports\ObatExport;
 use App\FarmasiClinicResolver;
@@ -9,8 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Stok\PersediaanController;
 use App\Imports\ObatImport;
 use App\Models\Obat;
+use App\Models\ResepObat;
 use App\Models\StokMutasi;
 use App\PersediaanRecorder;
+use App\Rules\UniqueMedicineName;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +41,7 @@ class ObatController extends Controller
                 ->orWhere('kode_kfa', 'like', "%{$search}%")))
             ->when($filters['jenis'] ?? null, fn ($query, string $type) => $query->where('jenis', $type))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('is_active', $status === 'aktif'))
-            ->when(filter_var($filters['stok_rendah'] ?? false, FILTER_VALIDATE_BOOL), fn ($query) => $query->whereColumn('stok', '<=', 'stok_minimum'))
+            ->when(filter_var($filters['stok_rendah'] ?? false, FILTER_VALIDATE_BOOL), fn ($query) => $query->lowUsableStock())
             ->orderBy('nama')
             ->paginate(10)
             ->withQueryString();
@@ -47,7 +51,7 @@ class ObatController extends Controller
                 'total' => Obat::count(),
                 'obat' => Obat::where('jenis', 'obat')->count(),
                 'bhp' => Obat::where('jenis', 'bhp')->count(),
-                'lowStock' => Obat::where('is_active', true)->whereColumn('stok', '<=', 'stok_minimum')->count(),
+                'lowStock' => Obat::where('is_active', true)->lowUsableStock()->count(),
             ],
             'medicines' => [
                 'data' => $obat->getCollection()->map(fn (Obat $medicine): array => [
@@ -102,7 +106,7 @@ class ObatController extends Controller
             'nama_kfa' => ['nullable', 'string', 'max:255'],
             'kode_bentuk_sediaan' => ['nullable', 'string', 'max:32'],
             'nama_bentuk_sediaan' => ['nullable', 'string', 'max:100'],
-            'nama' => ['required', 'string', 'max:200'],
+            'nama' => ['required', 'string', 'max:200', new UniqueMedicineName(isset($obat) ? $obat->id : null)],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
             'satuan_kecil' => ['nullable', 'string', 'max:50'],
             'konversi_satuan' => ['required', 'numeric', 'min:1'],
@@ -122,7 +126,15 @@ class ObatController extends Controller
         $data['boleh_diberikan_langsung'] = $request->boolean('boleh_diberikan_langsung') && $data['jenis'] === 'obat';
         $data['is_high_alert'] = $request->boolean('is_high_alert') && $data['jenis'] === 'obat';
         $data['is_lasa'] = $request->boolean('is_lasa') && $data['jenis'] === 'obat';
-        Obat::create($data);
+        $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
+        try {
+            DB::transaction(function () use ($request, $data): void {
+                $medicine = Obat::create($data);
+                app(ClinicalAuditRecorder::class)->record($request, 'medicine.created', metadata: ['medicine_id' => $medicine->id]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['nama' => 'Kode atau nama obat/BHP sudah digunakan. Muat ulang dan gunakan item yang ada.']);
+        }
 
         return back()->with('success', 'Item obat/BHP berhasil ditambahkan.');
     }
@@ -137,7 +149,7 @@ class ObatController extends Controller
             'nama_kfa' => ['nullable', 'string', 'max:255'],
             'kode_bentuk_sediaan' => ['nullable', 'string', 'max:32'],
             'nama_bentuk_sediaan' => ['nullable', 'string', 'max:100'],
-            'nama' => ['required', 'string', 'max:200'],
+            'nama' => ['required', 'string', 'max:200', new UniqueMedicineName(isset($obat) ? $obat->id : null)],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
             'satuan_kecil' => ['nullable', 'string', 'max:50'],
             'konversi_satuan' => ['required', 'numeric', 'min:1'],
@@ -156,20 +168,41 @@ class ObatController extends Controller
         $data['boleh_diberikan_langsung'] = $request->boolean('boleh_diberikan_langsung') && $data['jenis'] === 'obat';
         $data['is_high_alert'] = $request->boolean('is_high_alert') && $data['jenis'] === 'obat';
         $data['is_lasa'] = $request->boolean('is_lasa') && $data['jenis'] === 'obat';
-        $obat->update($data);
+        $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
+        try {
+            DB::transaction(function () use ($request, $obat, $data): void {
+                $obat->update($data);
+                app(ClinicalAuditRecorder::class)->record($request, 'medicine.updated', metadata: ['medicine_id' => $obat->id]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['nama' => 'Kode atau nama obat/BHP sudah digunakan. Muat ulang dan gunakan item yang ada.']);
+        }
 
         return back()->with('success', 'Item obat/BHP berhasil diperbarui.');
     }
 
-    public function destroy(Obat $obat): RedirectResponse
+    public function destroy(Request $request, Obat $obat): RedirectResponse
     {
-        $obat->delete();
+        DB::transaction(function () use ($request, $obat): void {
+            $obat = Obat::whereKey($obat->id)->lockForUpdate()->firstOrFail();
+            if ((float) $obat->stok > 0 || $obat->batches()->where('stok', '>', 0)->exists()
+                || $obat->stokMutasi()->exists() || $obat->tindakanBhp()->exists()
+                || ResepObat::withoutGlobalScope('active_clinical_entries')->where('obat_id', $obat->id)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['obat' => 'Item memiliki stok atau riwayat pelayanan/persediaan. Nonaktifkan item untuk mempertahankan jejak klinis.']);
+            }
+            $obat->delete();
+            app(ClinicalAuditRecorder::class)->record($request, 'medicine.deleted', metadata: ['medicine_id' => $obat->id]);
+        });
 
         return back()->with('success', 'Item obat/BHP berhasil dihapus.');
     }
 
     public function stok(Obat $obat): Response
     {
+        if (request()->user()->role === 'farmasi') {
+            return app(PersediaanController::class)->show(request(), $obat, app(FarmasiClinicResolver::class));
+        }
+
         $mutasi = StokMutasi::where('obat_id', $obat->id)
             ->latest('id')
             ->paginate(10)
@@ -231,7 +264,12 @@ class ObatController extends Controller
 
         try {
             $import = new ObatImport;
-            DB::transaction(fn () => Excel::import($import, $request->file('file')));
+            DB::transaction(function () use ($import, $request): void {
+                Excel::import($import, $request->file('file'));
+                if ($import->count > 0) {
+                    app(ClinicalAuditRecorder::class)->record($request, 'medicine.imported', metadata: ['count' => $import->count]);
+                }
+            });
             if ($import->count === 0) {
                 return back()->with('error', 'Berkas belum berisi data obat/BHP. Isi lembar Data mulai baris 2 pada template.');
             }
@@ -247,7 +285,7 @@ class ObatController extends Controller
         } catch (\Throwable $exception) {
             report($exception);
 
-            return back()->with('error', 'Gagal mengimpor data: periksa keunikan kode obat dan kesesuaian format template.');
+            return back()->with('error', 'Gagal mengimpor data: periksa keunikan kode/nama obat dan kesesuaian format template.');
         }
     }
 

@@ -35,6 +35,8 @@ class VisitAttachmentTest extends TestCase
             ->has('visits.0.attachments', 1)->missing('visits.0.attachments.0.path'));
         $this->get(route('pelayanan.kunjungan.attachments.show', [$visit, $document['id']]))
             ->assertOk()->assertDownload('hasil-lab.pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get(route('pelayanan.kunjungan.attachments.show', [$visit, $document['id'], 'preview' => 1]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'attachment.upload', 'kunjungan_id' => $visit->id]);
     }
 

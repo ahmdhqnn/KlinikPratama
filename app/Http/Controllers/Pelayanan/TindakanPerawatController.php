@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pelayanan;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
+use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
 use App\DateRangeFilter;
 use App\Exports\NursingProcedureExport;
@@ -11,6 +12,7 @@ use App\GeneralConsentService;
 use App\Http\Controllers\Controller;
 use App\Models\InformedConsent;
 use App\Models\Kunjungan;
+use App\Models\ProcedureSignatureSession;
 use App\Models\TindakanKunjungan;
 use App\NursingProcedureReportQuery;
 use App\PerawatClinicResolver;
@@ -177,7 +179,7 @@ class TindakanPerawatController extends Controller
                 'education' => $payload['edukasi'] ?? null, 'nonPharmacological' => $payload['non_farmakologis'] ?? null,
                 'diagnoses' => collect($payload['diagnoses'] ?? [])->pluck('name')->all(),
                 'hasMedication' => $kunjungan->resep?->resepObat()->where('is_resep_luar', false)->exists() ?? false,
-                'recordUrl' => route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id),
+                'recordUrl' => $isNurse ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id) : null,
                 'adminAssistance' => $request->user()->isAdmin(),
                 'isEmergencyVisit' => $isEmergencyVisit,
                 'delegation' => [
@@ -196,6 +198,8 @@ class TindakanPerawatController extends Controller
                         'result' => $item->execution_result, 'performedBy' => $item->performedBy?->name,
                         'performedAt' => $item->performed_at?->format('d/m/Y H:i'),
                         'consent' => $consent->summary($item),
+                        'signatureUrl' => $isNurse && in_array(ClinicalWorkflowSettings::current()['procedure_signature_method'], ['nurse_device', 'keduanya'], true)
+                            ? (($session = ProcedureSignatureSession::pending()->where('procedure_id', $item->id)->latest()->first()) ? route('procedure-signature.show', $session) : null) : null,
                         'completeUrl' => route('pelayanan.tindakan.complete', [$kunjungan, $item]),
                         'refuseUrl' => $isNurse ? route('pelayanan.tindakan.refuse', [$kunjungan, $item]) : null,
                         'emergencyUrl' => $isNurse ? route('pelayanan.tindakan.emergency', [$kunjungan, $item]) : null,

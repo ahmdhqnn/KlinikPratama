@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\ClinicalWorkflowSettings;
 use App\DoctorAccessService;
 use App\FarmasiClinicResolver;
 use App\Models\Kunjungan;
@@ -73,6 +74,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user ? [
                     ...$user->only('id', 'name', 'email', 'role'),
                     'roleLabel' => $user->role_label,
+                    'canManageMedicines' => ClinicalWorkflowSettings::canManageMedicines($user),
                     'clinicType' => $practiceClinic?->is_active ? $practiceClinic->jenis : null,
                     'clinicName' => $practiceClinic?->is_active ? $practiceClinic->nama : null,
                     'photoUrl' => $user->photo_path ? route('profile.photo', ['v' => basename($user->photo_path)]) : null,
@@ -131,7 +133,7 @@ class HandleInertiaRequests extends Middleware
 
         $witnessSessions = ProcedureSignatureSession::pending()
             ->where('doctor_id', '!=', $user->id)
-            ->whereNotNull('signed_at')
+            ->when(! in_array(ClinicalWorkflowSettings::current()['procedure_signature_method'], ['nurse_device', 'keduanya'], true), fn ($query) => $query->whereNotNull('signed_at'))
             ->whereHas('procedure', fn ($query) => $query->whereNull('voided_at')->whereNull('performed_at')
                 ->where('execution_status', 'pending')
                 ->whereHas('kunjungan', fn ($visits) => $visits

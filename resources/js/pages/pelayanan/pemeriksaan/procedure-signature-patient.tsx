@@ -11,7 +11,7 @@ interface Point {
     y: number;
 }
 
-interface SnapshotData {
+export interface SnapshotData {
     patient: string;
     medical_record_number: string;
     signer_name: string;
@@ -35,6 +35,7 @@ interface Props {
     pairUrl: string | null;
     signUrl: string | null;
     submitted: boolean;
+    nurseDevice?: boolean;
 }
 
 const EXPLANATION_FIELDS: ReadonlyArray<readonly [string, string]> = [
@@ -53,10 +54,11 @@ const DECISION_LABELS: Record<SnapshotData['decision'], string> = {
     withdrawn: 'mencabut persetujuan',
 };
 
-export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, submitted }: Props) {
+export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, submitted, nurseDevice = false }: Props) {
     const pageErrors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
     const pairForm = useForm({ pair_code: '' });
     const [confirmed, setConfirmed] = useState(false);
+    const [witnessed, setWitnessed] = useState(false);
     const [localSignatureError, setLocalSignatureError] = useState('');
     const [submittingSignature, setSubmittingSignature] = useState(false);
 
@@ -139,6 +141,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
             signUrl,
             {
                 confirmed: confirmed ? '1' : '',
+                ...(nurseDevice ? { witnessed: witnessed ? '1' : '' } : {}),
                 signature: JSON.stringify(lines),
             },
             {
@@ -152,7 +155,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
 
     return (
         <>
-            <Head title="Keputusan tindakan pasien" />
+            {!nurseDevice && <Head title="Keputusan tindakan pasien" />}
             <div className="min-h-screen bg-canvas px-4 py-8 text-neutral-950">
                 <main className="mx-auto w-full max-w-3xl space-y-6 rounded-2xl border border-neutral-200 bg-surface p-5 shadow-xs sm:p-8">
                     <header className="flex items-center gap-3.5 border-b border-neutral-100 pb-4">
@@ -247,6 +250,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
                                 )}
                             </div>
 
+                            {nurseDevice && <Field htmlFor="nurse-signature-witness" label="Konfirmasi perawat saksi" error={pageErrors.witnessed}><label className="flex items-start gap-2 text-sm"><Checkbox id="nurse-signature-witness" checked={witnessed} onCheckedChange={(value) => setWitnessed(value === true)} /><span>Saya hadir, memeriksa identitas pasien atau wakil, dan menyaksikan keputusan serta tanda tangan di perangkat ini.</span></label></Field>}
                             <form className="space-y-4 border-t border-neutral-100 pt-5" id="signature-form" onSubmit={submitSignature}>
                                 <div className="space-y-1">
                                     <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-6 text-neutral-800" htmlFor="patient-consent-confirmed">
@@ -291,7 +295,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
                                     <Button id="clear-signature" onClick={clearSignature} type="button" variant="secondary">
                                         Hapus goresan
                                     </Button>
-                                    <Button disabled={!confirmed || submittingSignature} type="submit">
+                                    <Button disabled={!confirmed || (nurseDevice && !witnessed) || submittingSignature} type="submit">
                                         {submittingSignature ? 'Mengirim…' : 'Kirim keputusan'}
                                     </Button>
                                 </div>

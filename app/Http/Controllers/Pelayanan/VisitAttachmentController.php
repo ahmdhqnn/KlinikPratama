@@ -11,6 +11,7 @@ use App\VisitSchedulingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -82,6 +83,10 @@ class VisitAttachmentController extends Controller
         }
         $this->audit->record($request, 'attachment.download', $kunjungan->pasien_id, $kunjungan->id, ['attachment_id' => $attachment, 'archived' => ! empty($document['voided_at'])]);
 
+        if ($request->boolean('preview')) {
+            return Storage::disk('local')->response($document['path'], $document['name'], ['Content-Type' => $document['mime'], 'Cache-Control' => 'private, no-store'], 'inline');
+        }
+
         return Storage::disk('local')->download($document['path'], $document['name'], [
             'Content-Type' => $document['mime'], 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
         ]);
@@ -148,7 +153,7 @@ class VisitAttachmentController extends Controller
         }
         if ($user->role === 'dokter') {
             abort_if($editing, 403);
-            abort_unless($this->doctors->visibleVisits($user, today()->toDateString())->whereKey($visit->id)->exists(), 404);
+            Gate::authorize('viewClinical', $visit);
         }
         if ($editing) {
             $this->scheduling->ensureServiceDate($visit);

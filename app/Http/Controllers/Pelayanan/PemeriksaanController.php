@@ -100,7 +100,7 @@ class PemeriksaanController extends Controller
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'canExamine' => $visit->canOpenExamination(),
             'diagnosisCount' => $visit->pemeriksaan?->diagnosa->count() ?? 0,
-            'recordUrl' => ($request->user()->isAdmin() || ($doctorId !== null && in_array((int) $visit->pasien_id, $recordPatientIds, true))) ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
+            'recordUrl' => ($doctorId !== null && in_array((int) $visit->pasien_id, $recordPatientIds, true)) ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
             'letterUrl' => $doctorId !== null && in_array($visit->status, Kunjungan::POST_EXAMINATION_STATUSES, true)
                 && $visit->pemeriksaan?->signed_at && $noteRecorder->verify($visit->pemeriksaan)
                 ? route('persuratan.surat.create', $visit)
@@ -168,7 +168,7 @@ class PemeriksaanController extends Controller
         $visitDepoId = $kunjungan->poliklinik?->depo_obat_id;
         $obatList = Obat::withSum(['batches as usable_stock' => fn ($query) => $query->usable()->forDepo($visitDepoId)], 'stok')
             ->withMin(['batches as earliest_usable_expiry' => fn ($query) => $query->usable()->forDepo($visitDepoId)], 'expired_at')
-            ->where('is_active', true)->where('jenis', 'obat')->orderBy('nama')->get();
+            ->where('is_active', true)->where('jenis', 'obat')->forClinicType($kunjungan->poliklinik?->jenis)->orderBy('nama')->get();
         $poliklinikList = Poliklinik::registrable()->orderBy('nama')->get();
         $latestNote = $kunjungan->pemeriksaan?->clinicalNoteVersions->sortBy('version')->last();
         $noteIntegrityValid = $kunjungan->pemeriksaan?->signed_at ? $noteRecorder->verify($kunjungan->pemeriksaan) : null;
@@ -275,7 +275,7 @@ class PemeriksaanController extends Controller
                 'doctorId' => $kunjungan->dokter_id,
                 'canClaim' => auth()->user()->role === 'dokter' && $kunjungan->dokter_id === null,
                 'isReservation' => $kunjungan->status === 'menunggu' && $kunjungan->tanggal?->isAfter(today()),
-                'recordUrl' => (auth()->user()->isAdmin() || ($kunjungan->dokter_id !== null && auth()->user()->role === 'dokter' && (int) $kunjungan->dokter_id === $this->doctorAccess->doctorId(auth()->user()))) ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id) : null,
+                'recordUrl' => ($kunjungan->dokter_id !== null && auth()->user()->role === 'dokter' && (int) $kunjungan->dokter_id === $this->doctorAccess->doctorId(auth()->user())) ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id) : null,
                 'clinicId' => $kunjungan->poliklinik_id,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi',
@@ -942,10 +942,14 @@ class PemeriksaanController extends Controller
 
                 abort_unless($resep->status === 'menunggu', 422, 'Resep yang sudah diproses tidak dapat diubah.');
 
-                $obat = ! empty($data['obat_id']) ? Obat::whereKey($data['obat_id'])->lockForUpdate()->firstOrFail() : null;
+                $obat = ! empty($data['obat_id']) ? Obat::whereKey($data['obat_id'])->forClinicType($kunjungan->poliklinik?->jenis)->lockForUpdate()->firstOrFail() : null;
                 $isResepLuar = (bool) ($data['is_resep_luar'] ?? false);
                 if (! $isResepLuar && (! $obat || ! $obat->is_active || $obat->jenis !== 'obat')) {
                     throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif dari persediaan klinik.']);
+                }
+
+                if ($obat && $resep->resepObat()->where('obat_id', $obat->id)->where('is_resep_luar', false)->exists()) {
+                    throw ValidationException::withMessages(['obat_id' => 'Obat ini sudah ada dalam resep. Ubah atau hapus item yang sudah tercatat.']);
                 }
 
                 if ($obat) {
@@ -1116,6 +1120,17 @@ class PemeriksaanController extends Controller
             }
 
             foreach ($toothFdis->isNotEmpty() ? $toothFdis : collect([null]) as $toothFdi) {
+                $duplicate = $kunjungan->tindakanKunjungan()->where('tooth_fdi', $toothFdi);
+                if ($tindakanId !== null) {
+                    $duplicate->where('tindakan_id', $tindakanId);
+                } elseif ($terminology !== null) {
+                    $duplicate->where('kode_icd9cm', $terminology->code);
+                } else {
+                    $duplicate->whereRaw('LOWER(TRIM(nama_tindakan_manual)) = ?', [mb_strtolower($manualName)]);
+                }
+                if ($duplicate->exists()) {
+                    throw ValidationException::withMessages(['tindakan_id' => 'Tindakan yang sama pada lokasi ini sudah tercatat. Ubah jumlah pada item yang sudah ada.']);
+                }
                 $kunjungan->tindakanKunjungan()->create([
                     'tindakan_id' => $tindakanId,
                     'nama_tindakan_manual' => $manualName,

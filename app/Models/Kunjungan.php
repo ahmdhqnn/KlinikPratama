@@ -11,6 +11,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Kunjungan extends Model
 {
+    public function patientDocuments(): HasMany
+    {
+        return $this->hasMany(PatientDocument::class)->whereNull('archived_at');
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StokMutasi::class);
+    }
+
     public const POST_EXAMINATION_STATUSES = ['tindakan', 'farmasi', 'selesai'];
 
     public const STATUSES = ['menunggu', 'screening', 'pemeriksaan', ...self::POST_EXAMINATION_STATUSES, 'batal'];

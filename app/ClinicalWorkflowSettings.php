@@ -4,6 +4,7 @@ namespace App;
 
 use App\Models\KlinikSetting;
 use App\Models\Screening;
+use App\Models\User;
 use Illuminate\Validation\Rule;
 
 class ClinicalWorkflowSettings
@@ -20,6 +21,11 @@ class ClinicalWorkflowSettings
     public static function defaults(): array
     {
         return [
+            'medicine_catalog_access' => 'nonaktif',
+            'procedure_signature_method' => 'patient_qr',
+            'registration_membership_manage' => 'nonaktif',
+            'practice_schedule_manage' => 'admin',
+            'nurse_general_consent' => 'nonaktif',
             'umum_complaint_details' => 'nonaktif',
             'umum_system_review' => 'dokter',
             'umum_nutrition_needs' => 'perawat',
@@ -44,6 +50,11 @@ class ClinicalWorkflowSettings
     public static function allowedValues(): array
     {
         return [
+            'medicine_catalog_access' => ['nonaktif', 'apoteker', 'semua_farmasi'],
+            'procedure_signature_method' => ['patient_qr', 'nurse_device', 'keduanya'],
+            'registration_membership_manage' => ['nonaktif', 'aktif'],
+            'practice_schedule_manage' => ['admin', 'pendaftaran', 'perawat', 'keduanya'],
+            'nurse_general_consent' => ['nonaktif', 'aktif'],
             'umum_complaint_details' => ['nonaktif', 'perawat'],
             'umum_system_review' => ['dokter', 'perawat', 'keduanya', 'nonaktif'],
             'umum_nutrition_needs' => ['perawat', 'nonaktif'],
@@ -96,6 +107,33 @@ class ClinicalWorkflowSettings
     /**
      * @return array<string, string|bool>
      */
+    public static function canManageMedicines(User $user): bool
+    {
+        if (! $user->is_active) {
+            return false;
+        }
+        if ($user->role === 'admin') {
+            return true;
+        }
+        if ($user->role !== 'farmasi') {
+            return false;
+        }
+        $mode = self::current()['medicine_catalog_access'];
+
+        return $mode === 'semua_farmasi' || ($mode === 'apoteker' && app(PharmacyStaffAccess::class)->current($user)?->qualification === 'apoteker');
+    }
+
+    public static function canManageMembership(User $user): bool
+    {
+        return $user->is_active && ($user->role === 'admin' || ($user->role === 'pendaftaran' && self::current()['registration_membership_manage'] === 'aktif'));
+    }
+
+    public static function canRecordGeneralConsent(User $user): bool
+    {
+        return $user->is_active && (in_array($user->role, ['admin', 'pendaftaran'], true)
+            || ($user->role === 'perawat' && self::current()['nurse_general_consent'] === 'aktif'));
+    }
+
     public static function current(): array
     {
         $setting = KlinikSetting::query()->select(['clinical_workflow'])->first();
@@ -110,7 +148,7 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
-        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode'];
+        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],

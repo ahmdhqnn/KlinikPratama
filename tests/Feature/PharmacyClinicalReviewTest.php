@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\ClinicalNoteRecorder;
 use App\Models\Farmasi;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
@@ -61,7 +62,8 @@ class PharmacyClinicalReviewTest extends TestCase
         [$staff, $visit] = $this->context();
         $this->credential($staff, 'apoteker');
         $this->actingAs($staff)->post(route('pelayanan.farmasi.review.store', $visit), [...$this->review($visit), 'clarification' => 'pending',
-            'clarification_reference' => 'Konfirmasi kepada dokter sedang ditunggu.'])->assertSessionHasErrors('decision');
+            'clarification_reference' => 'Konfirmasi kepada dokter sedang ditunggu.', 'notes' => 'Menunggu klarifikasi dokter.'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('pharmacy_clinical_reviews', ['kunjungan_id' => $visit->id, 'decision' => 'hold']);
         $payload = $this->review($visit);
         $visit->resep->resepObat()->first()->update(['aturan_pakai' => 'Aturan pakai direvisi dokter']);
         $this->post(route('pelayanan.farmasi.review.store', $visit), $payload)->assertSessionHasErrors('source_hash');
@@ -187,6 +189,20 @@ class PharmacyClinicalReviewTest extends TestCase
         $this->assertDatabaseMissing('pharmacy_clinical_reviews', ['decision' => 'delivered']);
     }
 
+    public function test_only_current_verified_apoteker_gets_catalog_in_apoteker_mode(): void
+    {
+        [$staff] = $this->context();
+        KlinikSetting::create(['nama_klinik' => 'Klinik Sintetis', 'clinical_workflow' => ['medicine_catalog_access' => 'apoteker']]);
+        $url = route('master.obat.index');
+        $this->actingAs($staff)->get($url)->assertForbidden();
+        $this->credential($staff, 'ttk');
+        $this->get($url)->assertForbidden();
+        $this->credential($staff, 'apoteker');
+        $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.canManageMedicines', true));
+        $staff->nakes->update(['no_sip' => 'SIP-DIGANTI']);
+        $this->get($url)->assertForbidden();
+    }
+
     private function context(bool $withPharmacy = true): array
     {
         $staff = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
@@ -219,7 +235,7 @@ class PharmacyClinicalReviewTest extends TestCase
 
     private function review(Kunjungan $visit): array
     {
-        return ['source_hash' => app(PharmacyClinicalReviewService::class)->hash($visit->fresh()), 'current_id' => null,
+        return ['source_hash' => app(PharmacyClinicalReviewService::class)->hash($visit->fresh()), 'current_id' => app(PharmacyClinicalReviewService::class)->latest($visit)?->id,
             'decision' => 'approved', 'administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
             'notes' => 'Review resep sintetis selesai dan layak diteruskan.', 'clarification' => 'not_needed', 'signature_password' => 'password'];
     }

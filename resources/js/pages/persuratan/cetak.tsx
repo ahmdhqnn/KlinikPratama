@@ -126,7 +126,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
         <div className="letter-title"><h1>{titleOf(doc)}</h1>{doc.number && <p>Nomor: {doc.number}</p>}</div>
         {doc.replacementNumber && <p className="letter-box">Dokumen ini menggantikan dokumen nomor {doc.replacementNumber}.</p>}
         {doc.verification && doc.verification.status !== 'valid' && <p className="letter-box" role="alert"><strong>{doc.verification.status === 'void' ? 'DOKUMEN DIBATALKAN — ARSIP' : 'INTEGRITAS DOKUMEN PERLU DIPERIKSA'}</strong></p>}
-        {referral && <><p>Kepada TS Yth.<br />{doc.kind === 'rujukan_internal' ? doc.toClinic : details.recipient || '-'}<br />di {doc.kind === 'rujukan_internal' ? 'Klinik Pratama Kementerian Pariwisata' : details.recipient_address || '-'}</p><p>Mohon pemeriksaan dan penanganan lebih lanjut atas pasien:</p></>}
+        {referral && <><p>Kepada TS Yth.<br />{doc.kind === 'rujukan_internal' ? doc.toClinic : details.recipient || '-'}<br />di {doc.kind === 'rujukan_internal' ? doc.clinic.name : details.recipient_address || '-'}</p><p>Mohon pemeriksaan dan penanganan lebih lanjut atas pasien:</p></>}
         {doc.type === 'sakit' && <p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p>}
         {doc.type === 'sehat' && <p>Yang bertanda tangan di bawah ini menerangkan:</p>}
         <table className="letter-data"><tbody>
@@ -187,7 +187,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             <table className="letter-grid"><thead><tr>{['Tanggal','Anamnesis & Pemeriksaan','Diagnosis & Tindakan','Terapi','Edukasi & Tindak Lanjut'].map((label) => <th key={label} style={label === 'Tanggal' ? {width:'13%'} : undefined}>{label}</th>)}</tr></thead><tbody><tr><td>{doc.clinical?.date || '-'}</td><td>{[doc.clinical?.anamnesis, doc.clinical?.bloodPressure ? `TD: ${doc.clinical.bloodPressure} mmHg` : null, doc.clinical?.physicalExamination ? `Fisik: ${doc.clinical.physicalExamination}` : null].filter(Boolean).join('\n') || '-'}</td><td>{[doc.clinical?.diagnoses.join('\n'), doc.clinical?.procedures?.length ? `Tindakan:\n${doc.clinical.procedures.join('\n')}` : null].filter(Boolean).join('\n\n') || '-'}</td><td>{doc.clinical?.therapy || '-'}</td><td>{[doc.clinical?.finalCondition ? `Kondisi akhir: ${doc.clinical.finalCondition}` : null, doc.clinical?.disposition ? `Status pulang: ${doc.clinical.disposition}` : null, doc.clinical?.followUpDate ? `Kontrol: ${doc.clinical.followUpDate}` : null, doc.clinical?.education, doc.clinical?.notes].filter(Boolean).join('\n') || '-'}</td></tr></tbody></table>
         </>}
         {doc.kind === 'resep_luar' && <>
-            <p style={{textAlign:'right'}}>Jakarta, {printDate}</p>
+            <p style={{textAlign:'right'}}>{printDate}</p>
             {doc.items?.map((item, i) => <div className="letter-rx" key={i}><div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:'12px'}}><strong>R/ {item.name}</strong><span>No. {item.quantity} {item.unit}</span></div><p>S. {item.instructions || '-'}{item.type === 'racikan' ? '\nRacikan' : ''}{item.note ? `\n${item.note}` : ''}</p></div>)}
             <p className="letter-small"><em>Obat tidak boleh diganti tanpa sepengetahuan dokter.</em></p>
         </>}

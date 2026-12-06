@@ -4,11 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Policies\KunjunganPolicy;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class KunjunganPolicyTest extends TestCase
 {
+    use RefreshDatabase;
+
     #[TestWith(['admin', ['consent_read', 'consent_write']])]
     #[TestWith(['pendaftaran', ['consent_read', 'consent_write']])]
     #[TestWith(['perawat', ['screening', 'nursing', 'history', 'attachment', 'consent_read']])]

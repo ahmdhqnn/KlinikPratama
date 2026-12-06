@@ -66,7 +66,6 @@ class PharmacyClinicalReviewController extends Controller
         app(FarmasiClinicResolver::class)->authorizeVisit($request->user(), $kunjungan);
         $data = $request->validate([
             'source_hash' => ['required', 'string', 'size:64'], 'current_id' => ['nullable', 'integer'],
-            'decision' => ['required', Rule::in(['approved', 'hold', 'follow_up'])],
             'administrative_review' => ['required', 'accepted'], 'pharmaceutical_review' => ['required', 'accepted'], 'clinical_review' => ['required', 'accepted'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'clarification' => ['required', Rule::in(['not_needed', 'pending', 'resolved'])],
@@ -77,17 +76,12 @@ class PharmacyClinicalReviewController extends Controller
             $visit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             $dispensed = $visit->farmasi?->status === 'selesai';
             abort_unless($visit->status === 'farmasi' || $dispensed, 422);
-            if (($dispensed && $data['decision'] !== 'follow_up') || (! $dispensed && $data['decision'] === 'follow_up')) {
-                throw ValidationException::withMessages(['decision' => 'Gunakan tindak lanjut pasca-penyerahan untuk layanan yang sudah selesai.']);
-            }
+            $data['decision'] = $dispensed ? 'follow_up' : ($data['clarification'] === 'pending' ? 'hold' : 'approved');
             abort_unless($visit->pemeriksaan?->signed_at && app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan), 422, 'Catatan dokter final terverifikasi diperlukan sebelum review resep.');
             $credential = app(PharmacyStaffAccess::class)->current($request->user());
             abort_unless($credential?->qualification === 'apoteker', 403, 'Review klinis memerlukan apoteker terverifikasi.');
             if ((int) ($service->latest($visit)?->id ?? 0) !== (int) ($data['current_id'] ?? 0) || ! hash_equals($service->hash($visit), $data['source_hash'])) {
                 throw ValidationException::withMessages(['source_hash' => 'Resep, pengkajian atau rencana penyerahan berubah. Muat ulang dan periksa kembali.']);
-            }
-            if ($data['decision'] === 'approved' && $data['clarification'] === 'pending') {
-                throw ValidationException::withMessages(['decision' => 'Selesaikan klarifikasi dokter sebelum menyetujui resep.']);
             }
             if (in_array($data['decision'], ['hold', 'follow_up'], true) && mb_strlen(trim($data['notes'] ?? '')) < 10) {
                 throw ValidationException::withMessages(['notes' => 'Catat alasan penahanan atau tindak lanjut secara memadai.']);

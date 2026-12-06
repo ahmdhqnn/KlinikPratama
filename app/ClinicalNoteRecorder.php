@@ -18,6 +18,7 @@ class ClinicalNoteRecorder
         $visit->loadMissing(['tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'resep.resepObat', 'rujukanInternal', 'odontogramFindings']);
 
         return [
+            'doctor' => ['name' => $visit->dokter?->nama, 'sip' => $visit->dokter?->no_sip, 'str' => $visit->dokter?->no_str],
             'supporting_exams' => $examination->supporting_exams,
             'review_of_systems' => $examination->review_of_systems,
             'clinical_assessment' => $examination->clinical_assessment,
@@ -84,6 +85,7 @@ class ClinicalNoteRecorder
                     'coding_reviewed_at' => $treatment->coding_reviewed_at?->toIso8601String(),
                     'quantity' => $treatment->jumlah,
                     'tooth_fdi' => $treatment->tooth_fdi,
+                    'surfaces' => $treatment->surfaces,
                     'note' => $treatment->catatan,
                     'execution_role' => $treatment->execution_role,
                     'execution_status' => $treatment->execution_status,
@@ -104,6 +106,8 @@ class ClinicalNoteRecorder
                 'unit' => $item->satuan,
                 'instructions' => $item->aturan_pakai,
                 'external' => $item->is_resep_luar,
+                'note' => $item->catatan,
+                'allergy_override_reason' => $item->allergy_override_reason,
             ])->values()->all() ?? [],
             'referrals' => $visit->rujukanInternal->sortBy('id')->map(fn ($referral): array => [
                 'from_clinic_id' => $referral->dari_poli_id,

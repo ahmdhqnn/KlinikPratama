@@ -77,7 +77,7 @@ class LaporanController extends Controller
         $obat = (clone $items)->paginate(10)->withQueryString();
         $totalItem = (clone $items)->count();
         $stokRendahCount = $this->stockQuery([...$filters, 'stok_rendah' => true])->count();
-        $stokHabisCount = (clone $items)->whereRaw("COALESCE((SELECT SUM(stok) FROM obat_batch WHERE obat_batch.obat_id = obat.id AND status = 'aktif' AND stok > 0 AND (expired_at IS NULL OR expired_at >= ?)), 0) <= 0", [today()->toDateString()])->count();
+        $stokHabisCount = (clone $items)->withoutUsableStock()->count();
         $mendekatiEdCount = (clone $items)->whereHas('batches', fn (Builder $batch) => $batch->usable()->whereBetween('expired_at', [today()->addDay()->toDateString(), today()->addDays(90)->toDateString()]))->count();
 
         return Inertia::render('laporan/stok', [

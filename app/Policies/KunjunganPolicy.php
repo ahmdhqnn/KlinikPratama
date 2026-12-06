@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\ClinicalWorkflowSettings;
 use App\DoctorAccessService;
 use App\Models\Kunjungan;
 use App\Models\User;
@@ -19,7 +20,7 @@ class KunjunganPolicy
             'history', 'attachment' => in_array($user->role, ['dokter', 'perawat'], true),
             'patient_document' => in_array($user->role, ['admin', 'pendaftaran', 'dokter', 'perawat'], true),
             'consent_read' => in_array($user->role, ['admin', 'pendaftaran', 'dokter', 'perawat'], true),
-            'consent_write' => in_array($user->role, ['admin', 'pendaftaran'], true),
+            'consent_write' => ClinicalWorkflowSettings::canRecordGeneralConsent($user),
             'procedure_consent_read' => in_array($user->role, ['dokter', 'perawat'], true),
             'procedure_consent_write' => $user->role === 'dokter',
             'information_release' => in_array($user->role, ['dokter', 'pendaftaran'], true),

@@ -323,6 +323,31 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </div>
                                 </CardHeader>
                                 <CardContent className="p-5 sm:p-6">
+                                    <WorkflowSettingRow htmlFor="wf-medicine_catalog_access" title="Akses Master Obat & BHP" description="Tentukan staf yang boleh mengelola katalog. Pilihan apoteker memerlukan kredensial terverifikasi yang masih berlaku." error={wfErrors['clinical_workflow.medicine_catalog_access']}>
+                                        <Select id="wf-medicine_catalog_access" value={workflowForm.data.clinical_workflow.medicine_catalog_access} onChange={(event) => updateWorkflowKey('medicine_catalog_access', event.target.value as NonNullable<ClinicalWorkflowConfig['medicine_catalog_access']>)}>
+                                            <option value="nonaktif">Hanya Admin</option><option value="apoteker">Apoteker terverifikasi</option><option value="semua_farmasi">Semua staf Farmasi aktif</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow htmlFor="wf-procedure_signature_method" title="Metode tanda tangan tindakan" description="Aktifkan kanvas pasien di perangkat Perawat tanpa kode pendamping. QR pasien dan tombol pada perangkat Dokter tetap tersedia." error={wfErrors['clinical_workflow.procedure_signature_method']}>
+                                        <Select id="wf-procedure_signature_method" value={workflowForm.data.clinical_workflow.procedure_signature_method} onChange={(event) => updateWorkflowKey('procedure_signature_method', event.target.value as NonNullable<ClinicalWorkflowConfig['procedure_signature_method']>)}>
+                                            <option value="patient_qr">QR pasien</option><option value="nurse_device">Perangkat perawat</option><option value="keduanya">Keduanya</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow htmlFor="wf-registration_membership_manage" title="Pendaftaran mengelola kepesertaan" description="Izinkan Pendaftaran menambah, memperbarui, dan mengimpor peserta. Penghapusan tetap oleh Admin." error={wfErrors['clinical_workflow.registration_membership_manage']}>
+                                        <Select id="wf-registration_membership_manage" value={workflowForm.data.clinical_workflow.registration_membership_manage} onChange={(event) => updateWorkflowKey('registration_membership_manage', event.target.value as NonNullable<ClinicalWorkflowConfig['registration_membership_manage']>)}>
+                                            <option value="nonaktif">Nonaktif</option><option value="aktif">Aktif</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow htmlFor="wf-practice_schedule_manage" title="Hak kelola jadwal praktik" description="Perawat hanya mengelola jadwal dan pengecualian dokter di polinya. Hari libur global tetap dikelola Admin." error={wfErrors['clinical_workflow.practice_schedule_manage']}>
+                                        <Select id="wf-practice_schedule_manage" value={workflowForm.data.clinical_workflow.practice_schedule_manage} onChange={(event) => updateWorkflowKey('practice_schedule_manage', event.target.value as NonNullable<ClinicalWorkflowConfig['practice_schedule_manage']>)}>
+                                            <option value="admin">Hanya Admin</option><option value="pendaftaran">Admin dan Pendaftaran</option><option value="perawat">Admin dan Perawat sesuai poli</option><option value="keduanya">Admin, Pendaftaran, dan Perawat sesuai poli</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow htmlFor="wf-nurse_general_consent" title="Perawat mencatat General Consent tatap muka" description="Perawat dapat melengkapi persetujuan tatap muka yang belum tercatat. Perubahan keputusan yang sudah ada melalui Pendaftaran atau Admin." error={wfErrors['clinical_workflow.nurse_general_consent']}>
+                                        <Select id="wf-nurse_general_consent" value={workflowForm.data.clinical_workflow.nurse_general_consent} onChange={(event) => updateWorkflowKey('nurse_general_consent', event.target.value as NonNullable<ClinicalWorkflowConfig['nurse_general_consent']>)}>
+                                            <option value="nonaktif">Nonaktif</option><option value="aktif">Aktif</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
                                     <WorkflowSettingRow
                                         description="Menentukan peran pelaksana pengukuran tanda vital (TTV) setelah kunjungan didaftarkan."
                                         error={workflowForm.errors.pelaksana_ttv}

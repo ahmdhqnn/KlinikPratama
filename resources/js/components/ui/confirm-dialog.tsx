@@ -18,6 +18,7 @@ interface ConfirmationRequest {
     action: () => void;
     actionLabel: string;
     reasonAction?: (reason: string) => void;
+    minimumReasonLength?: number;
 }
 
 let activeRequest: ConfirmationRequest | null = null;
@@ -30,9 +31,9 @@ export function confirmAction(description: string, action: () => void, actionLab
     notifyProvider?.();
 }
 
-export function confirmReason(description: string, action: (reason: string) => void, actionLabel = 'Batalkan', title = 'Alasan pembatalan'): void {
+export function confirmReason(description: string, action: (reason: string) => void, actionLabel = 'Batalkan', title = 'Alasan pembatalan', minimumReasonLength = 5): void {
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    activeRequest = { title, description, action: () => undefined, actionLabel, reasonAction: action };
+    activeRequest = { title, description, action: () => undefined, actionLabel, reasonAction: action, minimumReasonLength };
     notifyProvider?.();
 }
 
@@ -55,7 +56,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     }
 
     function confirm(): void {
-        if (activeRequest?.reasonAction && reason.trim().length < 5) return;
+        if (activeRequest?.reasonAction && reason.trim().length < (activeRequest.minimumReasonLength ?? 5)) return;
         const action = activeRequest?.action;
         const reasonAction = activeRequest?.reasonAction;
         close();
@@ -76,12 +77,12 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
                         <AlertDialogTitle>{request?.title ?? 'Konfirmasi tindakan'}</AlertDialogTitle>
                         <AlertDialogDescription>{request?.description}</AlertDialogDescription>
                     </AlertDialogHeader>
-                    {request?.reasonAction && <Field htmlFor="confirmation-reason" label="Alasan" required><Textarea autoFocus id="confirmation-reason" value={reason} onChange={(event) => setReason(event.target.value)} minLength={5} maxLength={1000} placeholder="Tuliskan alasan pembatalan, minimal 5 karakter." /></Field>}
+                    {request?.reasonAction && <Field htmlFor="confirmation-reason" label="Alasan" required><Textarea autoFocus id="confirmation-reason" value={reason} onChange={(event) => setReason(event.target.value)} minLength={request.minimumReasonLength ?? 5} maxLength={1000} placeholder={`Tuliskan alasan pembatalan, minimal ${request.minimumReasonLength ?? 5} karakter.`} /></Field>}
                     <AlertDialogFooter>
                         <AlertDialogCancel asChild onClick={close}>
                             <Button variant="secondary">Batal</Button>
                         </AlertDialogCancel>
-                        <Button disabled={!!request?.reasonAction && reason.trim().length < 5} onClick={confirm} variant={/^(hapus|batalkan|kosongkan|tolak|nonaktifkan)\b/i.test(request?.actionLabel ?? '') ? 'destructiveOutline' : 'default'}>
+                        <Button disabled={!!request?.reasonAction && reason.trim().length < (request.minimumReasonLength ?? 5)} onClick={confirm} variant={/^(hapus|batalkan|kosongkan|tolak|nonaktifkan)\b/i.test(request?.actionLabel ?? '') ? 'destructiveOutline' : 'default'}>
                             {request?.actionLabel ?? 'Lanjutkan'}
                         </Button>
                     </AlertDialogFooter>

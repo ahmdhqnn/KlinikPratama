@@ -1635,6 +1635,41 @@ test('date controls preserve partial periods and exclude disabled fields from na
     assert.match(until, /Sampai 24 Okt 2026/);
 });
 
+test('dental medical record prints repeat vitals, subjective pain, supplies and prescription safety notes', async () => {
+    const examination = {
+        signedAt: '06/12/2026 10:00', integrityValid: true, versions: [], diagnoses: [], physicalSystems: {},
+        anamnesis: 'Keluhan sintetis', generalClinicalSummary: {
+            'Nyeri gigi (dokter) - Lokasi': 'Area gigi 36 sintetis',
+            'TD sistole ulang dokter': '123 mmHg',
+            'Observasi mukosa (dokter) - Lidah': 'Temuan mukosa sintetis',
+        },
+    };
+    const html = await renderPage('pelayanan/pasien/rekam-medis', {
+        patient: { id: 7, name: 'Pasien Sintetis', medicalRecordNumber: 'RM-007', nik: null, gender: 'P', age: 30, bloodType: null, allergies: null },
+        visits: [{
+            id: 1, number: 'K-SINTETIS', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Sintetis', doctorSip: 'SIP-SINTETIS',
+            date: '06/12/2026', status: 'selesai', screening: null, examination, odontogram: [], attachments: [],
+            prescriptions: [{ id: 1, name: 'Obat Sintetis', quantity: 2, unit: 'tablet', instructions: 'Aturan sintetis', external: true, note: 'Catatan resep sintetis', allergyOverrideReason: 'Pertimbangan alergi sintetis' }],
+            treatments: [{ id: 1, name: 'Tindakan sintetis', code: null, codeSystem: null, codeRelease: null, quantity: 1, toothFdi: '36', surfaces: 'MOD', note: null }],
+            supplyUsage: [{ name: 'Kasa sintetis', quantity: 2, unit: 'lembar' }], procedureExecutions: [],
+            documents: [], issuedDocuments: [{ name: 'RUJ-SINTETIS', type: 'Rujukan internal' }],
+            linkedDocuments: [{ name: 'Lampiran RME sintetis', type: 'rme_lama' }],
+        }],
+        focusedVisitId: 1, backUrl: '/pelayanan/pasien/7', canSelectClinic: false,
+        filters: { search: '', poliklinik_id: '', status: '', dari: '', sampai: '' }, clinics: [],
+        pagination: { currentPage: 1, lastPage: 1, perPage: 10, total: 1, from: 1, to: 1, previousUrl: null, nextUrl: null },
+    });
+    const print = html.match(/<article[^>]*class="print-only rme-print-document"[\s\S]*?<\/article>/)?.[0] ?? '';
+    const subjective = print.split('S · Subjektif')[1]?.split('O · Objektif')[0] ?? '';
+    const objective = print.split('O · Objektif')[1]?.split('A · Asesmen')[0] ?? '';
+    assert.match(subjective, /Area gigi 36 sintetis/);
+    assert.doesNotMatch(subjective, /123 mmHg|Temuan mukosa sintetis/);
+    assert.match(objective, /123 mmHg/);
+    assert.match(objective, /Temuan mukosa sintetis/);
+    for (const value of ['Catatan resep sintetis', 'Pertimbangan alergi sintetis', 'Resep luar', 'Permukaan: MOD', 'Kasa sintetis', 'RUJ-SINTETIS', 'Lampiran RME sintetis', 'SIP-SINTETIS']) assert.ok(print.includes(value), `Cetak harus memuat ${value}`);
+    assert.match(html.slice(html.indexOf('</article>')), /Area gigi 36 sintetis/);
+});
+
 test('medical record shows all visits and prints only verified collapsed visit content', async () => {
     const screening = { systolic: 120, diastolic: 80, pulse: 80, temperature: 36.5, oxygenSaturation: 98, weight: 60, height: 160, bmi: 23.44, respiration: 18, complaint: 'Nyeri gigi', medicalHistory: null, familyHistory: null, allergyHistory: 'Tidak ada alergi', fallRisk: null, painScale: 0, dentalPainLocation: 'Geraham', dentalPainTriggers: [], dentalPainDuration: null, dentalMedicalRisks: ['belum_diketahui'], dentalInfectionHistory: [], dentalNotes: null };
     const visit = { id: 1, number: 'K-001', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Gigi', date: '24/10/2026', status: 'screening', screening, examination: null, prescriptions: [], treatments: [], odontogram: [{ toothFdi: '46', surface: 'O', findingCode: 'caries', notes: null }, { toothFdi: '55', surface: 'O', findingCode: 'restored', notes: null }], attachments: [] };
@@ -1659,7 +1694,9 @@ test('medical record shows all visits and prints only verified collapsed visit c
     assert.match(print, /K-004/);
     assert.doesNotMatch(print, /K-001|K-002|K-003/);
     assert.match(html.match(/<button[^>]*aria-label="Cetak rekam medis kunjungan K-001"[^>]*>/)?.[0] ?? '', /disabled=""/);
-    assert.match(html.match(/<button[^>]*title="Cetak tersedia jika seluruh catatan pada halaman ini final dan terverifikasi."[^>]*>/)?.[0] ?? '', /disabled=""/);
+    const pagePrintButton = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?Cetak kunjungan final pada halaman ini<\/button>/)?.[0];
+    assert.ok(pagePrintButton, 'Tombol cetak kunjungan final harus tersedia');
+    assert.doesNotMatch(pagePrintButton, /disabled=""/);
     assert.doesNotMatch(html, /bg-emerald-50|xl:col-span-4|lg:grid-cols-2/);
 });
 
@@ -1997,10 +2034,10 @@ test('signed dental corrections follow the same clinical groups and omit OHIS', 
     assert.doesNotMatch(html, /id="addendum-ohis"|id="ohis"|OHIS/);
 });
 
-async function renderRoleNavigation(role, url, clinicType = null) {
+async function renderRoleNavigation(role, url, clinicType = null, permissions = {}) {
     const { default: Layout } = await server.ssrLoadModule('/resources/js/layouts/app-layout.tsx');
     const result = await createInertiaApp({
-        page: { component: 'dashboard/index', props: { errors: {}, flash: {}, auth: { user: { id: 1, name: 'Staf Uji', role, roleLabel: role, clinicType } } }, url, version: null, clearHistory: false, encryptHistory: false },
+        page: { component: 'dashboard/index', props: { errors: {}, flash: {}, auth: { user: { id: 1, name: 'Staf Uji', role, roleLabel: role, clinicType, ...permissions } } }, url, version: null, clearHistory: false, encryptHistory: false },
         resolve: () => () => createElement(Layout, null, createElement('p', null, 'Halaman uji')),
         render: renderToString, setup: ({ App, props }) => createElement(App, props),
     });
@@ -2039,6 +2076,41 @@ for (const [role, clinicType, dashboard, primary, categories, linkCount] of [
         const activeLinks = navigation.match(/<a\b[^>]*aria-current="page"[^>]*>/g) ?? [];
         assert.equal(activeLinks.length, 1);
         assert.ok(activeLinks[0].includes('href="' + primary + '"'));
+        for (const href of links) {
+            const selectedPage = await renderRoleNavigation(role, `${href}${href === '/' ? '' : '/'}?menu=1#top`, clinicType);
+            const selectedNavigation = selectedPage.match(/<nav\b[^>]*aria-label="Navigasi utama"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+            const selected = selectedNavigation.match(/<a\b[^>]*aria-current="page"[^>]*>/g) ?? [];
+            assert.equal(selected.length, 1, `${role}: exactly one active menu for ${href}`);
+            assert.ok(selected[0].includes(`href="${href}"`), `${role}: correct active menu for ${href}`);
+        }
+    });
+}
+
+for (const canManageMedicines of [undefined, false, true]) {
+    test(`pharmacy navigation keeps dashboard first and scopes its catalog (access: ${canManageMedicines})`, async () => {
+        for (const [path, selected] of [
+            ['/farmasi/dashboard', '/farmasi/dashboard'],
+            ['/pelayanan/farmasi/7', '/pelayanan/farmasi'],
+            ['/stok/persediaan/7?tab=mutasi', '/stok/persediaan'],
+            ...(canManageMedicines ? [['/master/obat/7/edit', '/master/obat']] : []),
+        ]) {
+            const html = await renderRoleNavigation('farmasi', path, null, { canManageMedicines });
+            const navigation = html.match(/<nav\b[^>]*aria-label="Navigasi utama"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+            assert.ok(navigation);
+            const links = [...navigation.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((match) => match[1]);
+            assert.deepEqual(links.slice(0, 2), ['/farmasi/dashboard', '/pelayanan/farmasi']);
+            assert.equal(new Set(links).size, links.length);
+            assert.equal(links.includes('/master/obat'), Boolean(canManageMedicines));
+            assert.doesNotMatch(navigation, /Katalog klinik/);
+            if (canManageMedicines) {
+                assert.ok(navigation.indexOf('Pengelolaan obat') < navigation.indexOf('href="/master/obat"'));
+                assert.ok(navigation.indexOf('href="/master/obat"') < navigation.indexOf('href="/stok/persediaan"'));
+                assert.match(navigation, /aria-label="Master obat &amp; BHP"/);
+            }
+            const active = navigation.match(/<a\b[^>]*aria-current="page"[^>]*>/g) ?? [];
+            assert.equal(active.length, 1);
+            assert.ok(active[0].includes(`href="${selected}"`));
+        }
     });
 }
 

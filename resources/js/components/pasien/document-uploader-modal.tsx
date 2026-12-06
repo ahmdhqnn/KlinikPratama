@@ -1,3 +1,4 @@
+import { FilePreview } from '@/components/ui/file-preview';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Attachment } from '@/components/ui/attachment';
 import { Badge } from '@/components/ui/badge';
@@ -222,7 +223,7 @@ export function DocumentUploadModal({ open, onOpenChange, permissions, defaultCa
                         <Field error={form.errors.issuer_facility} htmlFor={`${idPrefix}-issuer`} label="Fasilitas / instansi penerbit">
                             <Input
                                 id={`${idPrefix}-issuer`}
-                                maxLength={160}
+                                maxLength={150}
                                 onChange={(event) => form.setData('issuer_facility', event.target.value)}
                                 placeholder={copy.issuerPlaceholder}
                                 value={form.data.issuer_facility}
@@ -300,7 +301,7 @@ export function DocumentPreviewModal({ document, onOpenChange }: PreviewModalPro
         return null;
     }
 
-    const isPdf = document.mimeType === 'application/pdf';
+
 
     return (
         <Dialog onOpenChange={onOpenChange} open={Boolean(document)}>
@@ -320,21 +321,7 @@ export function DocumentPreviewModal({ document, onOpenChange }: PreviewModalPro
                     </DialogDescription>
                 </DialogHeader>
                 <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-neutral-50">
-                    {isPdf ? (
-                        <iframe
-                            className="h-[65vh] w-full"
-                            src={document.previewUrl}
-                            title={`Pratinjau ${document.title}`}
-                        />
-                    ) : (
-                        <div className="flex min-h-[20rem] items-center justify-center p-4">
-                            <img
-                                alt={document.title}
-                                className="max-h-[65vh] max-w-full rounded object-contain"
-                                src={document.previewUrl}
-                            />
-                        </div>
-                    )}
+                    <FilePreview key={document.previewUrl} url={document.previewUrl} title={document.title} />
                 </div>
                 {document.notes && (
                     <p className="rounded-lg border border-neutral-200 bg-surface px-3 py-2 text-xs text-neutral-700">

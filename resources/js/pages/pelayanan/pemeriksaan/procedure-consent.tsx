@@ -1,3 +1,4 @@
+import { FilePreviewButton } from '@/components/ui/file-preview';
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
 
 import { signingCredentialFieldConfig } from "@/lib/signing-credential";
@@ -937,7 +938,7 @@ export default function ProcedureConsent({
                                                         : ""}
                                                 </p>
                                             </div>
-                                            {item.evidenceUrl && (
+                                            {item.evidenceUrl && <FilePreviewButton url={item.evidenceUrl} />}{item.evidenceUrl && (
                                                 <Button
                                                     asChild
                                                     variant="secondary"

@@ -33,8 +33,8 @@ class ProtectClinicalInformation
                 default => null,
             };
             // Pharmacists may print their prescription projection, never a letter or full RME.
-            if ($controller === 'PersuratanController' && $method === 'printPrescription' && $request->user()->role === 'farmasi') {
-                $service = 'pharmacy';
+            if ($controller === 'PersuratanController' && $method === 'printPrescription' && in_array($request->user()->role, ['admin', 'farmasi'], true) && $request->routeIs('farmasi.resep-luar.cetak')) {
+                $service = $request->user()->role === 'admin' ? null : 'pharmacy';
             }
             if ($service !== null) {
                 try {
@@ -55,7 +55,10 @@ class ProtectClinicalInformation
             $response->headers->set('Cache-Control', 'private, no-store');
             $response->headers->set('Pragma', 'no-cache');
             $response->headers->set('X-Content-Type-Options', 'nosniff');
-            $response->headers->set('X-Frame-Options', 'DENY');
+            $inline = str_starts_with($response->headers->get('Content-Disposition', ''), 'inline')
+                && in_array($response->headers->get('Content-Type'), ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true);
+            $response->headers->set('X-Frame-Options', $inline ? 'SAMEORIGIN' : 'DENY');
+            $response->headers->set('Content-Security-Policy', $inline ? "frame-ancestors 'self'" : "frame-ancestors 'none'");
             $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
             $response->headers->set('Referrer-Policy', 'same-origin');
             if ($request->isSecure()) {

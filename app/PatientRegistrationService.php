@@ -92,6 +92,12 @@ class PatientRegistrationService
     {
         return DB::transaction(function () use ($data): Pasien {
             $medicalRecordNumber = app(ClinicDocumentNumber::class)->next('pasien', 'RM-', 6, 'pasien', 'no_rm');
+            $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
+            if (empty($data['nik']) && filled($data['tanggal_lahir'] ?? null) && filled($data['jenis_kelamin'] ?? null)
+                && Pasien::withTrashed()->whereDate('tanggal_lahir', $data['tanggal_lahir'])->where('jenis_kelamin', $data['jenis_kelamin'])
+                    ->get(['nama'])->contains(fn (Pasien $patient) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($patient->nama))) === mb_strtolower($data['nama']))) {
+                throw ValidationException::withMessages(['nama' => 'Pasien dengan nama, tanggal lahir, dan jenis kelamin yang sama sudah terdaftar. Cari data pasien sebelum membuat rekam medis baru.']);
+            }
             if (! empty($data['nik']) && Pasien::withTrashed()->where('nik', $data['nik'])->exists()) {
                 throw ValidationException::withMessages(['nik' => 'NIK sudah terdaftar. Cari data pasien sebelum membuat rekam medis baru.']);
             }

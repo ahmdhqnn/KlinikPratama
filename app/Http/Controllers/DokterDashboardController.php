@@ -386,25 +386,22 @@ class DokterDashboardController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
             'kondisi' => ['nullable', 'in:rendah,habis'],
         ]);
-        $doctor = Nakes::with('poliklinik:id,depo_obat_id')->find($this->dokterId());
+        $doctor = Nakes::with('poliklinik:id,depo_obat_id,jenis')->find($this->dokterId());
         $depoId = $doctor?->poliklinik?->depo_obat_id;
-        $baseMedicines = Obat::query()->where('is_active', true)->where('jenis', 'obat');
-        $outOfStockSql = 'COALESCE((SELECT SUM(stok) FROM obat_batch WHERE obat_batch.obat_id = obat.id AND status = \'aktif\' AND stok > 0 AND (expired_at IS NULL OR expired_at >= ?)'
-            .($depoId !== null ? ' AND depo_id = '.(int) $depoId : '')
-            .'), 0) <= 0';
+        $baseMedicines = Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($doctor?->poliklinik?->jenis);
         $totalMedicines = (clone $baseMedicines)->count();
         $lowStockCount = (clone $baseMedicines)->lowUsableStock($depoId)->count();
-        $outOfStockCount = (clone $baseMedicines)->whereRaw($outOfStockSql, [today()->toDateString()])->count();
+        $outOfStockCount = (clone $baseMedicines)->withoutUsableStock($depoId)->count();
 
-        $obat = Obat::withSum(['batches as usable_stock' => fn ($query) => $query->usable()->forDepo($depoId)], 'stok')
+        $obat = Obat::withSum(['batches as usable_stock' => fn ($query) => $query->usable()->forDepo($depoId)], 'stok')->forClinicType($doctor?->poliklinik?->jenis)
             ->where('is_active', true)
             ->where('jenis', 'obat')
             ->when($filters['search'] ?? null, fn ($q, string $search) => $q->where(fn ($sub) => $sub
                 ->where('nama', 'like', "%{$search}%")
                 ->orWhere('kode', 'like', "%{$search}%")
-                ->orWhere('kandungan_aktif', 'like', "%{$search}%")))
+                ->orWhere('kandungan', 'like', "%{$search}%")))
             ->when(($filters['kondisi'] ?? null) === 'rendah', fn ($q) => $q->lowUsableStock($depoId))
-            ->when(($filters['kondisi'] ?? null) === 'habis', fn ($q) => $q->whereRaw($outOfStockSql, [today()->toDateString()]))
+            ->when(($filters['kondisi'] ?? null) === 'habis', fn ($q) => $q->withoutUsableStock($depoId))
             ->orderBy('nama')
             ->paginate(10)
             ->withQueryString();

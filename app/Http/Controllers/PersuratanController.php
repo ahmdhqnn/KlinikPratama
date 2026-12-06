@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -281,8 +282,13 @@ class PersuratanController extends Controller
         $items = $kunjungan->resep->resepObat->filter(fn ($item): bool => $item->is_resep_luar || $item->farmasiResepLuar !== null)->values();
         abort_unless($items->isNotEmpty(), 404, 'Resep luar belum tersedia untuk dicetak.');
 
+        $document = $this->baseDocument($kunjungan, 'resep_luar', $kunjungan->resep->dokter_id ? $kunjungan->resep->dokter : $kunjungan->dokter);
+        $exam = $kunjungan->pemeriksaan;
+        $document['doctor']['signatureDataUrl'] = $exam?->signed_at && $exam->signature_path_snapshot
+            ? app(CorrespondenceService::class)->signatureDataUrl($exam->signedBy, $exam->signature_path_snapshot) : null;
+
         return Inertia::render('persuratan/cetak', [
-            'document' => $this->baseDocument($kunjungan, 'resep_luar', $kunjungan->resep->dokter_id ? $kunjungan->resep->dokter : $kunjungan->dokter) + [
+            'document' => $document + [
                 'number' => $kunjungan->resep->no_resep,
                 'date' => $kunjungan->tanggal?->locale('id')->isoFormat('D MMMM Y'),
                 'items' => $items->map(fn ($item): array => [
@@ -399,10 +405,6 @@ class PersuratanController extends Controller
             return ['backUrl' => route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => $section]), 'backLabel' => 'Kembali ke profil pasien'];
         }
         if ($request->query('asal') === 'pemeriksaan') {
-            if ($tab === 'surat') {
-                return ['backUrl' => route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'surat']), 'backLabel' => 'Kembali ke surat medis pasien'];
-            }
-
             return [
                 'backUrl' => route('pelayanan.pemeriksaan.show', $visit).'?tab='.$tab,
                 'backLabel' => $label,
@@ -436,6 +438,7 @@ class PersuratanController extends Controller
 
     private function authorizeVisitDocument(User $user, Kunjungan $visit): void
     {
-        abort_unless($user->role === 'dokter' && $visit->dokter_id === $this->doctorId($user), 404);
+        abort_unless($user->role === 'dokter', 404);
+        Gate::authorize('viewClinical', $visit);
     }
 }

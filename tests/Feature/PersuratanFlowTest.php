@@ -133,7 +133,7 @@ class PersuratanFlowTest extends TestCase
         $this->get(route('persuratan.surat.cetak', $letter))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.kind', 'surat')->where('document.doctor.signatureDataUrl', $signature)->where('document.number', $letter->nomor_surat)->where('document.backUrl', route('persuratan.index')));
         $this->get(route('persuratan.surat.cetak', $letter).'?asal=pemeriksaan')->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.backUrl', route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat']))->where('document.backLabel', 'Kembali ke surat medis pasien'));
+            ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.backUrl', route('pelayanan.pemeriksaan.show', $visit).'?tab=surat')->where('document.backLabel', 'Kembali ke surat medis'));
         $this->get(route('persuratan.rujukan.cetak', $referral))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.kind', 'rujukan_internal')->where('document.doctor.signatureDataUrl', $signature)->where('document.toClinic', $target->nama)->where('document.backUrl', route('persuratan.index')));
         $this->get(route('persuratan.rujukan.cetak', $referral).'?asal=pemeriksaan')->assertOk()
@@ -209,7 +209,7 @@ class PersuratanFlowTest extends TestCase
         Screening::create(['kunjungan_id' => $destinationVisit->id, 'submitted_at' => now()]);
         $this->actingAs($recipient)->get(route('pelayanan.pemeriksaan.show', $destinationVisit))->assertInertia(fn (Assert $page) => $page
             ->where('visit.incomingReferral.note', 'Evaluasi lanjutan')->where('visit.incomingReferral.originVisit', $origin->no_kunjungan));
-        $this->get(route('persuratan.rujukan.cetak', $referral))->assertNotFound();
+        $this->get(route('persuratan.rujukan.cetak', $referral))->assertOk();
         $this->actingAs($sourceDoctor)->get(route('pelayanan.pemeriksaan.show', $destinationVisit))->assertForbidden();
         $this->get(route('persuratan.index'))->assertInertia(fn (Assert $page) => $page->where('referrals.data.0.status', 'dilayani')
             ->where('referrals.data.0.destinationUrl', null));
@@ -246,6 +246,7 @@ class PersuratanFlowTest extends TestCase
         [$issuer, $doctor, $visit] = $this->visitFixture();
         $signaturePath = UploadedFile::fake()->image('issuer.png', 80, 30)->store('signatures', 'local');
         $issuer->update(['signature_path' => $signaturePath]);
+        Pemeriksaan::create(['kunjungan_id' => $visit->id, 'dokter_id' => $doctor->id, 'signed_at' => now(), 'signed_by_user_id' => $issuer->id, 'signature_path_snapshot' => $signaturePath]);
         $signature = 'data:image/png;base64,'.base64_encode(Storage::disk('local')->get($signaturePath));
         $viewer = User::factory()->create([
             'role' => 'admin', 'is_active' => true,
@@ -268,6 +269,9 @@ class PersuratanFlowTest extends TestCase
             'resep_id' => $prescription->id, 'nama_obat' => 'Paracetamol', 'jumlah' => 5,
             'satuan' => 'tablet', 'jenis' => 'jadi', 'is_resep_luar' => true, 'stok_dikurangi' => false,
         ]);
+        $visit->refresh();
+        $notes = app(ClinicalNoteRecorder::class);
+        $notes->recordFinal($visit->pemeriksaan, $notes->snapshot($visit, $visit->pemeriksaan), $issuer->id);
         $visit->update(['dokter_id' => $replacementDoctor->id]);
 
         $this->actingAs($replacementUser);
@@ -277,6 +281,9 @@ class PersuratanFlowTest extends TestCase
                 ->where('document.doctor.signatureDataUrl', $signature));
         }
 
+        $issuer->update(['signature_path' => $viewer->signature_path]);
+        $this->get(route('persuratan.resep.cetak', $visit))->assertOk()->assertInertia(fn (Assert $page) => $page->where('document.doctor.signatureDataUrl', $signature));
+        $issuer->update(['signature_path' => $signaturePath]);
         Storage::disk('local')->delete($signaturePath);
         $this->get(route('persuratan.surat.cetak', $letter))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('document.doctor.signatureDataUrl', null));

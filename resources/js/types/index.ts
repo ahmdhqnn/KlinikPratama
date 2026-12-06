@@ -7,6 +7,7 @@ export interface AppUser {
     email: string;
     role: string;
     roleLabel: string;
+    canManageMedicines?: boolean;
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;

@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\Obat;
+use App\Rules\UniqueMedicineName;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -38,12 +39,21 @@ class ObatImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithMultipl
         ]);
     }
 
+    public function prepareForValidation(array $data, int $index): array
+    {
+        if (is_string($data['nama'] ?? null)) {
+            $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
+        }
+
+        return $data;
+    }
+
     public function rules(): array
     {
         return [
-            'kode' => ['required', 'string', 'max:30', 'unique:obat,kode'],
+            'kode' => ['required', 'string', 'max:30', 'distinct', 'unique:obat,kode'],
             'kode_kfa' => ['nullable', 'string', 'max:30'],
-            'nama' => ['required', 'string', 'max:200'],
+            'nama' => ['required', 'string', 'max:200', 'distinct:ignore_case', new UniqueMedicineName],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
             'satuan_kecil' => ['nullable', 'string', 'max:50'],
             'jenis' => ['nullable', 'in:obat,bhp'],

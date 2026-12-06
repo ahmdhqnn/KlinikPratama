@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\PracticeScheduleAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +18,12 @@ class EnsureRegistrationRole
         if ($request->user()->role === 'perawat'
             && $request->isMethod('GET')
             && $request->is('pendaftaran/database-pasien', 'pendaftaran/kunjungan-per-poli', 'pendaftaran/laporan-top-diagnosa', 'pendaftaran/jadwal-praktik')) {
+            return $next($request);
+        }
+
+        if ($request->user()->role === 'perawat'
+            && $request->routeIs('pendaftaran.store-jadwal-praktik', 'pendaftaran.update-jadwal-praktik', 'pendaftaran.destroy-jadwal-praktik', 'pendaftaran.jadwal-praktik.*')
+            && app(PracticeScheduleAccess::class)->canManage($request->user())) {
             return $next($request);
         }
 

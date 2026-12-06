@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\ClinicalAuditRecorder;
 use App\Models\ClinicalTerminology;
 use App\Models\InformedConsent;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
@@ -143,6 +144,7 @@ class ProcedureConsentFlowTest extends TestCase
         $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($record->evidence_path));
         $this->assertSame($record->evidence_sha256, hash('sha256', Storage::disk('local')->get($record->evidence_path)));
         $this->get(route('procedure-consent.evidence', [$visit, $procedure, $record]))->assertDownload();
+        $this->get(route('procedure-consent.evidence', [$visit, $procedure, $record, 'preview' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $this->post($witness, ['witnessed' => true])->assertStatus(409);
         $start = route('pelayanan.pemeriksaan.tindakan.start', [$visit, $procedure]);
         $this->post($start, ['consent_id' => $record->id, 'confirmed' => true])->assertForbidden();
@@ -464,6 +466,30 @@ class ProcedureConsentFlowTest extends TestCase
     }
 
     /** @return array{User, User, Kunjungan, TindakanKunjungan} */
+    public function test_nurse_device_requires_setting_and_witness_and_archives_verified_pdf_without_pairing(): void
+    {
+        [$doctor, $nurse, $visit, $procedure] = $this->context();
+        $data = [...$this->decision($procedure), 'start_signature' => true, 'identity_verified' => true];
+        unset($data['evidence'], $data['witness_name']);
+        $this->actingAs($doctor)->post(route('procedure-consent.store', [$visit, $procedure]), $data)->assertSessionHasNoErrors();
+        $session = ProcedureSignatureSession::sole();
+        $url = route('procedure-signature.nurse-sign', $session);
+        $payload = ['confirmed' => true, 'witnessed' => true, 'signature' => json_encode([[['x' => 10, 'y' => 30], ['x' => 40, 'y' => 60], ['x' => 70, 'y' => 90], ['x' => 100, 'y' => 40]]])];
+        $this->actingAs($nurse)->post($url, $payload)->assertForbidden();
+        KlinikSetting::create(['nama_klinik' => 'Klinik Sintetis', 'clinical_workflow' => ['procedure_signature_method' => 'nurse_device']]);
+        $this->actingAs($doctor)->post($url, $payload)->assertForbidden();
+        $this->actingAs($nurse)->get(route('procedure-signature.show', $session))->assertInertia(fn (Assert $page) => $page->where('nurseSnapshot.patient', $visit->pasien->nama)->where('code', null));
+        $this->post($url, [...$payload, 'witnessed' => false])->assertSessionHasErrors('witnessed');
+        $this->assertNull($session->fresh()->signed_at);
+        $this->post($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $consent = InformedConsent::sole();
+        $this->assertSame($nurse->id, $session->fresh()->witness_id);
+        $this->assertSame(hash('sha256', Storage::disk('local')->get($consent->evidence_path)), $consent->evidence_sha256);
+        $this->assertNull($session->fresh()->credentials);
+        $this->post($url, $payload)->assertConflict();
+        $this->assertDatabaseCount('informed_consent', 1);
+    }
+
     private function context(): array
     {
         Storage::fake('local');

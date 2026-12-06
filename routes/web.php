@@ -47,6 +47,7 @@ use App\Http\Middleware\EnforceClinicalSession;
 use App\Http\Middleware\EnsureAdminRole;
 use App\Http\Middleware\EnsureRegistrationRole;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureWorkflowAccess;
 use App\Http\Middleware\RedirectRegistrationRole;
 use Illuminate\Support\Facades\Route;
 
@@ -87,6 +88,7 @@ Route::middleware(['auth', EnsureRole::class.':admin,dokter,perawat,farmasi,pend
     Route::prefix('persetujuan-tindakan/sesi/{signing}')->name('procedure-signature.')
         ->middleware(EnsureRole::class.':dokter,perawat')->group(function (): void {
             Route::get('/', [ProcedureSignatureController::class, 'show'])->name('show');
+            Route::post('/perangkat-perawat', [ProcedureSignatureController::class, 'nurseSign'])->middleware(EnsureRole::class.':perawat')->name('nurse-sign');
             Route::post('/saksi', [ProcedureSignatureController::class, 'witness'])->middleware(EnsureRole::class.':perawat')->name('witness');
             Route::post('/batal', [ProcedureSignatureController::class, 'cancel'])->middleware(EnsureRole::class.':dokter')->name('cancel');
         });
@@ -199,11 +201,11 @@ Route::middleware(['auth', EnsureRole::class.':admin,dokter,perawat,farmasi,pend
         Route::get('search', [KepesertaanController::class, 'search'])->name('search');
         Route::get('template', [KepesertaanController::class, 'template'])->name('template');
         Route::get('{kepesertaan}', [KepesertaanController::class, 'show'])->name('show');
-        Route::middleware(EnsureRole::class.':admin')->group(function (): void {
+        Route::middleware(EnsureWorkflowAccess::class.':membership')->group(function (): void {
             Route::post('import', [KepesertaanController::class, 'import'])->name('import');
             Route::post('/', [KepesertaanController::class, 'store'])->name('store');
             Route::put('{kepesertaan}', [KepesertaanController::class, 'update'])->name('update');
-            Route::delete('{kepesertaan}', [KepesertaanController::class, 'destroy'])->name('destroy');
+            Route::delete('{kepesertaan}', [KepesertaanController::class, 'destroy'])->middleware(EnsureAdminRole::class)->name('destroy');
         });
     });
     Route::prefix('stok')->name('stok.')->middleware(EnsureRole::class.':admin,farmasi')->group(function (): void {
@@ -245,13 +247,15 @@ Route::middleware(['auth', EnsureRole::class.':admin,dokter,perawat,farmasi,pend
         Route::get('nakes/{nakes}/kualifikasi-farmasi', [PharmacyCredentialController::class, 'show'])->name('nakes.pharmacy-credential.show');
         Route::post('nakes/{nakes}/kualifikasi-farmasi', [PharmacyCredentialController::class, 'store'])->name('nakes.pharmacy-credential.store');
 
+    });
+
+    Route::prefix('master')->name('master.')->middleware(EnsureWorkflowAccess::class.':medicine')->group(function (): void {
         Route::resource('obat', ObatController::class)->except(['create', 'show', 'edit']);
         Route::get('obat-export', [ObatController::class, 'export'])->name('obat.export');
         Route::post('obat-import', [ObatController::class, 'import'])->name('obat.import');
         Route::get('obat-template', [ObatController::class, 'template'])->name('obat.template');
         Route::get('obat/{obat}/stok', [ObatController::class, 'stok'])->name('obat.stok');
         Route::post('obat/{obat}/tambah-stok', [ObatController::class, 'tambahStok'])->name('obat.tambah-stok');
-
     });
 
     // Pelayanan
@@ -434,13 +438,13 @@ Route::middleware(['auth', EnsureRole::class.':admin,dokter,perawat,farmasi,pend
         Route::get('laporan-top-diagnosa', [RegistrationController::class, 'laporanTopDiagnosa'])->name('laporan-top-diagnosa');
 
         Route::get('jadwal-praktik', [RegistrationController::class, 'jadwalPraktik'])->name('jadwal-praktik');
-        Route::middleware(EnsureAdminRole::class)->group(function (): void {
+        Route::middleware(EnsureWorkflowAccess::class.':schedule')->group(function (): void {
             Route::post('jadwal-praktik', [RegistrationController::class, 'storeJadwalPraktik'])->name('store-jadwal-praktik');
             Route::put('jadwal-praktik/{jadwal}', [RegistrationController::class, 'updateJadwalPraktik'])->name('update-jadwal-praktik');
             Route::delete('jadwal-praktik/{jadwal}', [RegistrationController::class, 'destroyJadwalPraktik'])->name('destroy-jadwal-praktik');
             Route::post('jadwal-praktik/asn', [RegistrationController::class, 'applyAsnSchedule'])->name('jadwal-praktik.asn');
-            Route::post('jadwal-praktik/libur', [RegistrationController::class, 'storeHoliday'])->name('jadwal-praktik.libur.store');
-            Route::delete('jadwal-praktik/libur/{holiday}', [RegistrationController::class, 'destroyHoliday'])->name('jadwal-praktik.libur.destroy');
+            Route::post('jadwal-praktik/libur', [RegistrationController::class, 'storeHoliday'])->middleware(EnsureAdminRole::class)->name('jadwal-praktik.libur.store');
+            Route::delete('jadwal-praktik/libur/{holiday}', [RegistrationController::class, 'destroyHoliday'])->middleware(EnsureAdminRole::class)->name('jadwal-praktik.libur.destroy');
             Route::post('jadwal-praktik/pengecualian', [RegistrationController::class, 'storeScheduleException'])->name('jadwal-praktik.pengecualian.store');
             Route::delete('jadwal-praktik/pengecualian/{exception}', [RegistrationController::class, 'destroyScheduleException'])->name('jadwal-praktik.pengecualian.destroy');
         });

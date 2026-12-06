@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
 use App\DoctorAccessService;
 use App\DocumentVerificationQr;
@@ -29,7 +30,7 @@ class GeneralConsentController extends Controller
     private function authorizeVisit(Request $request, Kunjungan $visit, bool $write = false): void
     {
         $user = $request->user();
-        abort_unless($user?->is_active && in_array($user->role, $write ? ['admin', 'pendaftaran'] : ['admin', 'pendaftaran', 'dokter', 'perawat'], true), 403);
+        abort_unless($user?->is_active && ($write ? ClinicalWorkflowSettings::canRecordGeneralConsent($user) : in_array($user->role, ['admin', 'pendaftaran', 'dokter', 'perawat'], true)), 403);
         if (in_array($user->role, ['dokter', 'perawat'], true)) {
             Gate::authorize('viewClinical', $visit);
         }
@@ -45,7 +46,8 @@ class GeneralConsentController extends Controller
             'summary' => $service->summary($kunjungan),
             'text' => GeneralConsentService::TEXT,
             'textVersion' => GeneralConsentService::VERSION,
-            'canWrite' => in_array($request->user()->role, ['admin', 'pendaftaran'], true),
+            'canWrite' => ClinicalWorkflowSettings::canRecordGeneralConsent($request->user())
+                && ($request->user()->role !== 'perawat' || $service->latest($kunjungan) === null),
             'releaseUrl' => in_array($request->user()->role, ['dokter', 'pendaftaran'], true) ? route('information-release.show', $kunjungan) : null,
             'storeUrl' => route('general-consent.store', $kunjungan),
             'requestId' => (string) Str::uuid(),
@@ -67,6 +69,7 @@ class GeneralConsentController extends Controller
     {
         $this->authorizeVisit($request, $kunjungan, true);
         $inPerson = $request->boolean('in_person');
+        abort_if($request->user()->role === 'perawat' && ! $inPerson, 403);
         $data = $request->validate([
             'in_person' => ['sometimes', 'boolean'],
             'request_id' => ['required', 'uuid'], 'current_id' => ['nullable', 'integer'],
@@ -101,6 +104,7 @@ class GeneralConsentController extends Controller
 
                     return;
                 }
+                abort_if($request->user()->role === 'perawat' && $latest !== null, 403, 'Perawat hanya dapat melengkapi persetujuan umum yang belum tercatat. Hubungi Pendaftaran untuk perubahan keputusan.');
                 if (($latest?->id ?? null) !== (isset($data['current_id']) ? (int) $data['current_id'] : null)) {
                     throw ValidationException::withMessages(['current_id' => 'Keputusan pasien telah berubah. Muat ulang dan tinjau riwayat terbaru.']);
                 }
@@ -216,6 +220,10 @@ class GeneralConsentController extends Controller
         abort_unless($consent->pasien_id === $kunjungan->pasien_id && $consent->evidence_path && Storage::disk('local')->exists($consent->evidence_path), 404);
         abort_unless(hash_equals($consent->evidence_sha256, hash_file('sha256', Storage::disk('local')->path($consent->evidence_path))), 409, 'Integritas bukti consent perlu diperiksa.');
         $audit->record($request, 'general_consent.download', $kunjungan->pasien_id, $kunjungan->id, ['consent_id' => $consent->id]);
+
+        if ($request->boolean('preview')) {
+            return Storage::disk('local')->response($consent->evidence_path, $consent->evidence_name, ['Content-Type' => $consent->evidence_mime ?: Storage::disk('local')->mimeType($consent->evidence_path), 'Cache-Control' => 'private, no-store'], 'inline');
+        }
 
         return Storage::disk('local')->download($consent->evidence_path, $consent->evidence_name, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }

@@ -14,7 +14,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
-import { confirmAction } from '@/components/ui/confirm-dialog';
+import { confirmReason } from '@/components/ui/confirm-dialog';
 import { DatePicker } from '@/components/ui/date-picker';
 
 interface Clinic {
@@ -143,7 +143,7 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                                     <ActionButton disabledReason="Tiket antrean belum tersedia untuk kunjungan ini." disabled={!visit.ticketUrl} asChild action="print" label="Cetak tiket antrean"><Link href={visit.ticketUrl ?? ''} /></ActionButton>
                                                     <ActionButton disabledReason="Kunjungan pada tahap ini belum dapat diubah." disabled={!visit.editUrl} asChild action="edit" label={visit.pendingReservation ? 'Konfirmasi reservasi' : 'Ubah kunjungan'}><Link href={visit.editUrl ?? ''} /></ActionButton>
                                                     <ActionButton disabledReason="Hanya kunjungan yang belum dilayani yang dapat dibatalkan." disabled={!visit.cancelUrl} onClick={() => {
-                                                        confirmAction('Batalkan kunjungan ini?', () => { router.post(visit.cancelUrl as string); }, 'Batalkan');
+                                                        confirmReason('Batalkan kunjungan ini?', (reason) => { router.post(visit.cancelUrl as string, { reason }); }, 'Batalkan');
                                                     }} action="cancel" label="Batalkan kunjungan" />
                                                 </div>
                                             </TableCell>

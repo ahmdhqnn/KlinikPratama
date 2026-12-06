@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\ClinicalAuditRecorder;
 use App\GeneralConsentService;
 use App\Models\GeneralConsent;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
@@ -62,6 +63,7 @@ class GeneralConsentFlowTest extends TestCase
         $this->assertNotNull($consent->recorded_at);
         Storage::disk('local')->assertExists($consent->evidence_path);
         $this->get(route('general-consent.evidence', [$visit, $consent]))->assertDownload();
+        $this->get(route('general-consent.evidence', [$visit, $consent, 'preview' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $this->post(route('general-consent.store', $visit), $payload)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('general_consents', 1);
         $this->assertCount(1, Storage::disk('local')->allFiles('consents'));
@@ -194,6 +196,23 @@ class GeneralConsentFlowTest extends TestCase
         $this->assertNull($visit->fresh()->general_consent_id);
         $this->assertDatabaseCount('general_consents', 0);
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'general_consent.emergency_deferral', 'kunjungan_id' => $visit->id, 'actor_id' => $nurse->id]);
+    }
+
+    public function test_nurse_can_record_in_person_consent_only_when_enabled_and_in_own_clinic(): void
+    {
+        [, $nurse, $visit] = $this->context();
+        $payload = [...$this->decision(), 'in_person' => true];
+        unset($payload['evidence']);
+        $url = route('general-consent.store', $visit);
+        $this->actingAs($nurse)->post($url, $payload)->assertForbidden();
+        KlinikSetting::create(['nama_klinik' => 'Klinik Sintetis', 'clinical_workflow' => ['nurse_general_consent' => 'aktif']]);
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('general_consents', ['kunjungan_id' => $visit->id, 'recorded_by' => $nurse->id, 'decision' => 'accepted']);
+        $this->post($url, [...$payload, 'request_id' => (string) Str::uuid(), 'current_id' => GeneralConsent::sole()->id, 'decision' => 'withdrawn', 'reason' => 'Permintaan perubahan keputusan sintetis.'])->assertForbidden();
+        $this->assertDatabaseCount('general_consents', 1);
+        $otherClinic = Poliklinik::create(['kode' => 'GC-OTHER', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $visit->update(['poliklinik_id' => $otherClinic->id]);
+        $this->post($url, $payload)->assertNotFound();
     }
 
     private function context(): array

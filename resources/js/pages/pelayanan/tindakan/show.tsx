@@ -55,6 +55,7 @@ interface Treatment {
     performedBy: string | null;
     performedAt: string | null;
     consent?: ConsentSummary;
+    signatureUrl?: string | null;
     completeUrl: string;
     refuseUrl?: string | null;
     emergencyUrl?: string | null;
@@ -490,6 +491,7 @@ function TreatmentForm({ item, canComplete, adminAssistance, isEmergencyVisit, p
                                 </dl>
                             )}
 
+                            {item.signatureUrl && <Button asChild size="sm" variant="secondary"><Link href={item.signatureUrl}>Buka sesi tanda tangan pasien</Link></Button>}
                             {consent.reason && (
                                 <p className="whitespace-pre-wrap border-t border-neutral-200/80 pt-2.5 text-xs leading-5 text-neutral-700">
                                     <span className="font-semibold text-neutral-800">Catatan / dasar keputusan: </span>{consent.reason}

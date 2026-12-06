@@ -1,3 +1,5 @@
+import { FilePreviewButton } from '@/components/ui/file-preview';
+import ProcedureSignaturePatient, { type SnapshotData } from './procedure-signature-patient';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, type FormEvent } from 'react';
@@ -26,9 +28,10 @@ const statusBadges: Record<keyof typeof descriptions, { label: string; variant: 
     cancelled: { label: 'Dibatalkan', variant: 'cancelled' },
 };
 
-export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, workflowUrl, evidenceUrl }: {
+export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, workflowUrl, evidenceUrl, nurseSnapshot = null }: {
     id: string; procedure: string; decision: string; signer: string; status: keyof typeof descriptions;
     patientUrl: string | null; qr: string | null; code: string | null; canWitness: boolean; canCancel: boolean;
+    nurseSnapshot?: SnapshotData | null;
     backUrl?: string; workflowUrl: string; evidenceUrl: string | null;
 }) {
     const form = useForm({ witnessed: false });
@@ -95,6 +98,7 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                             {patientUrl && <><Button asChild size="sm" variant="secondary"><a href={patientUrl} target="_blank" rel="noopener noreferrer">Tanda tangan di perangkat ini</a></Button><p className="text-xs text-neutral-500">Formulir dibuka di tab baru. Setelah selesai, tutup tab tersebut untuk kembali ke sesi ini.</p></>}
                         </div>
                     </div>}
+                    {canWitness && status === 'waiting' && nurseSnapshot && <ProcedureSignaturePatient snapshot={nurseSnapshot} token={null} pairUrl={null} signUrl={`${url}/perangkat-perawat`} submitted={false} nurseDevice />}
                     {canWitness && status === 'signed' && <form className="space-y-3" onSubmit={confirm}>
                         <Field htmlFor="confirm-signature-witness" label="Konfirmasi saksi" error={form.errors.witnessed}>
                             <label className="flex items-start gap-2 text-sm">
@@ -107,11 +111,11 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                         </FormActionFooter>
                     </form>}
                     {(evidenceUrl || (canCancel && ['waiting', 'signed'].includes(status))) && <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 pt-4">
-                        {evidenceUrl && <Button asChild size="sm"><a href={evidenceUrl}>Unduh bukti PDF</a></Button>}
+                        {evidenceUrl && <FilePreviewButton url={evidenceUrl} />}{evidenceUrl && <Button asChild size="sm"><a href={evidenceUrl}>Unduh bukti PDF</a></Button>}
                         {canCancel && ['waiting', 'signed'].includes(status) && <Button size="sm" variant="secondary" onClick={() => confirmReason(
                             'Jelaskan alasan membatalkan sesi ini.',
                             (reason) => router.post(`${url}/batal`, { reason }),
-                            'Batalkan sesi',
+                            'Batalkan sesi', 'Alasan pembatalan', 10,
                         )}>Batalkan sesi</Button>}
                     </div>}
                 </CardContent>

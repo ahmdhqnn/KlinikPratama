@@ -2,7 +2,7 @@ import { ServiceReportLinks } from '@/components/reports/service-report-links';
 import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Boxes, Download, FileUp, Package, Pill, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
@@ -40,6 +40,7 @@ const emptyForm = {
 };
 
 export default function MedicineIndex({ stats, medicines, filters }: Props) {
+    const deletionError = (usePage().props.errors as Record<string, string> | undefined)?.obat;
     const [search, setSearch] = useState(filters.search);
     const [type, setType] = useState(filters.type);
     const [status, setStatus] = useState(filters.status ?? '');
@@ -91,7 +92,8 @@ export default function MedicineIndex({ stats, medicines, filters }: Props) {
                 <div><p className="text-sm font-medium text-neutral-700">Katalog farmasi</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Master obat & bahan habis pakai</h2><p className="mt-1 text-sm text-neutral-500">Kelola katalog obat dan BHP, satuan, kode KFA, serta batas stok minimum. Saldo fisik dan kedaluwarsa dicatat per batch pada modul Persediaan.</p></div>
                 <Button onClick={create}><Plus className="size-4" />Tambah item</Button>
             </div>
-            <SummaryStatGrid ariaLabel="Ringkasan master obat dan BHP" columns={4}>
+            {deletionError && <p role="alert" className="text-sm text-red-700">{deletionError}</p>}
+                <SummaryStatGrid ariaLabel="Ringkasan master obat dan BHP" columns={4}>
                 <StatCard label="Total katalog" value={stats?.total ?? medicines.total} description="Seluruh obat & BHP terdaftar" icon={<Package className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 <StatCard label="Item obat" value={stats?.obat ?? medicines.data.filter((m) => m.type === 'obat').length} description="Sediaan obat klinik" icon={<Pill className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 <StatCard label="Item BHP" value={stats?.bhp ?? medicines.data.filter((m) => m.type === 'bhp').length} description="Bahan medis habis pakai" icon={<Boxes className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />

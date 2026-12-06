@@ -107,7 +107,9 @@ class PatientDocumentTest extends TestCase
         // Doctor & Nurse CAN preview and download clinical lab doc
         $this->actingAs($dokter)->get(route('pelayanan.pasien.documents.preview', [$patient, $labDoc]))
             ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private');
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('Content-Security-Policy', "frame-ancestors 'self'");
         $this->actingAs($perawat)->get(route('pelayanan.pasien.documents.download', [$patient, $labDoc]))->assertOk();
 
         // 6. SHA-256 tamper detection returns 409 Conflict

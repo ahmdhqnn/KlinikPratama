@@ -234,7 +234,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
             ['Pemicu keluhan', displayDentalValues(visit.screening.dentalPainTriggers)],
             ['Karakter dan penjalaran nyeri', visit.screening.summary?.['Karakter dan penjalaran nyeri']],
             ['Faktor pereda nyeri', visit.screening.summary?.['Hal yang mengurangi nyeri']],
-            ['Dampak nyeri', visit.screening.summary?.['Dampak nyeri pada aktivitas/tidur']],
+            ['Dampak nyeri', visit.screening.summary?.['Dampak nyeri pada aktivitas atau tidur']],
             ['Perkembangan keluhan', visit.screening.summary?.['Perkembangan keluhan']],
             ['Rincian perkembangan keluhan', visit.screening.summary?.['Rincian perkembangan keluhan']],
         ];
@@ -410,6 +410,10 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
         riwayat_sosial: visit.examination?.socialHistory ?? '',
         kondisi_akhir: visit.examination?.finalCondition ?? '',
         disposisi: visit.examination?.disposition ?? '',
+        td_sistole_ulang: visit.examination?.repeatVitals?.systolic != null ? String(visit.examination.repeatVitals.systolic) : '',
+        td_diastole_ulang: visit.examination?.repeatVitals?.diastolic != null ? String(visit.examination.repeatVitals.diastolic) : '',
+        nadi_ulang: visit.examination?.repeatVitals?.pulse != null ? String(visit.examination.repeatVitals.pulse) : '',
+        suhu_ulang: visit.examination?.repeatVitals?.temperature != null ? String(visit.examination.repeatVitals.temperature) : '',
         reason: '',
         late_correction_acknowledged: false,
         riwayat_obat: visit.examination?.riwayat_obat ?? '',
@@ -1513,6 +1517,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             <div><h4 className="font-semibold text-neutral-900" id="addendum-plan-title">Perbarui rencana tindak lanjut</h4><p className="mt-1 text-sm text-neutral-500">Koreksi setiap bagian secara terpisah; isian baru disimpan sebagai addendum.</p></div>
                             <div className="grid items-start gap-4 xl:grid-cols-2">
                                 <section aria-labelledby="addendum-non-pharmacological-title" className="min-w-0 space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4"><h5 className="text-sm font-semibold text-neutral-900" id="addendum-non-pharmacological-title">Nonfarmakologis & edukasi pasien</h5><div className="grid gap-4 md:grid-cols-2"><Field error={addendumForm.errors.non_farmakologis} htmlFor="addendum-non-farmakologis" label="Koreksi terapi nonfarmakologis"><Textarea id="addendum-non-farmakologis" onChange={(event) => addendumForm.setData('non_farmakologis', event.target.value)} rows={4} value={addendumForm.data.non_farmakologis} /></Field><Field error={addendumForm.errors.edukasi} htmlFor="addendum-edukasi" label="Edukasi / anjuran"><Textarea id="addendum-edukasi" placeholder="Anjuran atau edukasi yang diberikan" onChange={(event) => addendumForm.setData('edukasi', event.target.value)} rows={4} value={addendumForm.data.edukasi} /></Field></div></section>
+<section className="grid gap-4 sm:grid-cols-2"><Field htmlFor="addendum-td_sistole_ulang" label="TD sistole ulang (mmHg)" error={addendumForm.errors.td_sistole_ulang}><Input id="addendum-td_sistole_ulang" type="number" min={50} max={300} step="1" value={addendumForm.data.td_sistole_ulang} onChange={event => addendumForm.setData('td_sistole_ulang', event.target.value)} /></Field><Field htmlFor="addendum-td_diastole_ulang" label="TD diastole ulang (mmHg)" error={addendumForm.errors.td_diastole_ulang}><Input id="addendum-td_diastole_ulang" type="number" min={30} max={200} step="1" value={addendumForm.data.td_diastole_ulang} onChange={event => addendumForm.setData('td_diastole_ulang', event.target.value)} /></Field><Field htmlFor="addendum-nadi_ulang" label="Nadi ulang (kali/menit)" error={addendumForm.errors.nadi_ulang}><Input id="addendum-nadi_ulang" type="number" min={30} max={250} step="1" value={addendumForm.data.nadi_ulang} onChange={event => addendumForm.setData('nadi_ulang', event.target.value)} /></Field><Field htmlFor="addendum-suhu_ulang" label="Suhu ulang (°C)" error={addendumForm.errors.suhu_ulang}><Input id="addendum-suhu_ulang" type="number" min={32} max={43} step="0.1" value={addendumForm.data.suhu_ulang} onChange={event => addendumForm.setData('suhu_ulang', event.target.value)} /></Field></section>
                                 <section aria-labelledby="addendum-follow-up-title" className="min-w-0 space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4"><h5 className="text-sm font-semibold text-neutral-900" id="addendum-follow-up-title">Kontrol & catatan dokter</h5><Field error={addendumForm.errors.kontrol_berikutnya} htmlFor="addendum-kontrol" label="Kontrol berikutnya"><DatePicker id="addendum-kontrol" onChange={(event) => addendumForm.setData('kontrol_berikutnya', event.target.value)} value={addendumForm.data.kontrol_berikutnya} /></Field><Field error={addendumForm.errors.catatan} htmlFor="addendum-catatan" label="Catatan dokter"><Textarea id="addendum-catatan" placeholder="Catatan klinis tambahan" onChange={(event) => addendumForm.setData('catatan', event.target.value)} rows={3} value={addendumForm.data.catatan} /></Field></section>
                             </div>
                         </section>

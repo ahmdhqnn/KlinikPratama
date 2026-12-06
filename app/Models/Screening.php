@@ -290,7 +290,6 @@ class Screening extends Model
             'Status penggunaan obat' => $choice($this->status_riwayat_obat),
             ...$this->mucosaSiteSummary(),
             (in_array('abnormal', $this->mukosa_mulut ?? [], true) ? 'Kelainan mukosa yang ditemukan' : 'Observasi mukosa - Catatan tambahan') => $this->kelainan_mukosa,
-            'Kebiasaan gigi dan mulut yang dilaporkan' => $this->kebiasaan_gigi_opsi ? implode(', ', array_map(fn (string $value): string => self::ORAL_HABITS[$value] ?? $value, $this->kebiasaan_gigi_opsi)) : null,
             'Keluhan tambahan' => $this->keluhan_tambahan,
             'Lama keluhan' => $this->lama_keluhan,
             'Sumber informasi' => $choice($this->sumber_informasi),

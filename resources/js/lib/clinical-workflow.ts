@@ -3,6 +3,12 @@ export type NurseOptionalAssignment = 'perawat' | 'nonaktif';
 export type AnthropometryMode = 'ringkas' | 'lengkap';
 
 export interface ClinicalWorkflowConfig {
+    medicine_catalog_access?: 'nonaktif' | 'apoteker' | 'semua_farmasi';
+    procedure_signature_method?: 'patient_qr' | 'nurse_device' | 'keduanya';
+    registration_membership_manage?: 'nonaktif' | 'aktif';
+    practice_schedule_manage?: 'admin' | 'pendaftaran' | 'perawat' | 'keduanya';
+    nurse_general_consent?: 'nonaktif' | 'aktif';
+
     umum_complaint_details: NurseOptionalAssignment;
     umum_system_review: RoleAssignment;
     umum_nutrition_needs: NurseOptionalAssignment;
@@ -20,6 +26,11 @@ export interface ClinicalWorkflowConfig {
 
 /** Recommended clinic defaults (matches App\ClinicalWorkflowSettings::defaults()). */
 export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
+    medicine_catalog_access: 'nonaktif',
+    procedure_signature_method: 'patient_qr',
+    registration_membership_manage: 'nonaktif',
+    practice_schedule_manage: 'admin',
+    nurse_general_consent: 'nonaktif',
     umum_complaint_details: 'nonaktif',
     umum_system_review: 'dokter',
     umum_nutrition_needs: 'perawat',
@@ -67,6 +78,11 @@ export function resolveClinicalWorkflow(
     if (!config) return fallback;
 
     return {
+        medicine_catalog_access: config.medicine_catalog_access as ClinicalWorkflowConfig['medicine_catalog_access'] ?? defaultClinicalWorkflow.medicine_catalog_access,
+        procedure_signature_method: config.procedure_signature_method as ClinicalWorkflowConfig['procedure_signature_method'] ?? defaultClinicalWorkflow.procedure_signature_method,
+        registration_membership_manage: config.registration_membership_manage as ClinicalWorkflowConfig['registration_membership_manage'] ?? defaultClinicalWorkflow.registration_membership_manage,
+        practice_schedule_manage: config.practice_schedule_manage as ClinicalWorkflowConfig['practice_schedule_manage'] ?? defaultClinicalWorkflow.practice_schedule_manage,
+        nurse_general_consent: config.nurse_general_consent as ClinicalWorkflowConfig['nurse_general_consent'] ?? defaultClinicalWorkflow.nurse_general_consent,
         umum_complaint_details: normalizeNurseHelper(config.umum_complaint_details, fallback.umum_complaint_details),
         umum_system_review: (config.umum_system_review as RoleAssignment | undefined) ?? fallback.umum_system_review,
         umum_nutrition_needs: (config.umum_nutrition_needs as NurseOptionalAssignment | undefined) ?? fallback.umum_nutrition_needs,

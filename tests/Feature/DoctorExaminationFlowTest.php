@@ -707,6 +707,22 @@ class DoctorExaminationFlowTest extends TestCase
         $this->assertSame(1, $visit->pemeriksaan()->count());
     }
 
+    public function test_duplicate_prescription_and_same_tooth_treatment_are_rejected(): void
+    {
+        [$user, $visit] = $this->examinationWithSections('gigi');
+        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.start', $visit))->assertSessionHasNoErrors();
+        $medicine = Obat::create(['kode' => 'DUP-MED', 'nama' => 'Obat Sintetis Duplikasi', 'jenis' => 'obat', 'is_active' => true]);
+        $payload = ['obat_id' => $medicine->id, 'jenis' => 'jadi', 'jumlah' => 1, 'aturan_pakai' => 'Aturan sintetis'];
+        $this->post(route('pelayanan.pemeriksaan.resep.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.resep.store', $visit), $payload)->assertSessionHasErrors('obat_id');
+        $this->assertDatabaseCount('resep_obat', 1);
+        OdontogramFinding::factory()->create(['kunjungan_id' => $visit->id, 'tooth_fdi' => '46', 'surface' => 'W', 'finding_code' => 'sound']);
+        $procedure = ['nama_tindakan_manual' => 'Tindakan sintetis', 'jumlah' => 1, 'tooth_fdi' => '46'];
+        $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), $procedure)->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), $procedure)->assertSessionHasErrors('tindakan_id');
+        $this->assertDatabaseCount('tindakan_kunjungan', 1);
+    }
+
     /**
      * @return array{User, Kunjungan, Pemeriksaan}
      */

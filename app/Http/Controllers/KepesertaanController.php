@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalWorkflowSettings;
 use App\Exports\ImportTemplateWorkbook;
 use App\HakLayananVerifier;
 use App\Imports\KepesertaanImport;
@@ -56,7 +57,8 @@ class KepesertaanController extends Controller
             'otherTypes' => Kepesertaan::OTHER_TYPES,
             'filterCategory' => $filters['kategori'] ?? '',
             'filterStatus' => $filters['status_kepegawaian'] ?? '',
-            'canManage' => $request->user()->role === 'admin',
+            'canManage' => ClinicalWorkflowSettings::canManageMembership($request->user()),
+            'canDelete' => $request->user()->isAdmin(),
             'urls' => ['index' => route('kepesertaan.index'), 'import' => route('kepesertaan.import'), 'template' => route('kepesertaan.template')],
         ]);
     }

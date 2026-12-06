@@ -1,0 +1,956 @@
+{
+  "source": "UC_PER018_Laporan_Rincian_Persediaan (2).xlsx",
+  "sha256": "50def0780464cc5c0c6f247f5dbcf7795500ea8b0265a96657b2d51a48f9a18e",
+  "items": [
+    {
+      "kode": "KLINIS-001",
+      "nama": "ABVASK 10",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-002",
+      "nama": "ABVASK 5",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-003",
+      "nama": "ACETYLSISTEIN 200 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-004",
+      "nama": "ACLAM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-005",
+      "nama": "ACLAM (umum)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-006",
+      "nama": "ACYCLOVIR 5GR SATUAN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-007",
+      "nama": "ACYCLOVIR BOX",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-008",
+      "nama": "ACYCLOVIR TAB 200 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-009",
+      "nama": "ALERFED",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-010",
+      "nama": "ALLOPURINOL 300",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-011",
+      "nama": "AMLODIPIN 10 MG Gen Imedco",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-012",
+      "nama": "ANADIUM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-013",
+      "nama": "ANALTRAM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-014",
+      "nama": "ANCEFA",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-015",
+      "nama": "ANTIMO",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-016",
+      "nama": "ARCAPEC",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-017",
+      "nama": "ASAM TRANEXAMAT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-018",
+      "nama": "ATORVASTATIN 20MG LAPI",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-019",
+      "nama": "AZITHROMICYN 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-020",
+      "nama": "AZTERCON",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-021",
+      "nama": "BETAMETHASON CR 5GR",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-022",
+      "nama": "BETAVER",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-023",
+      "nama": "BLOCAND 16",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-024",
+      "nama": "BLOCAND 8",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-025",
+      "nama": "BORRAGINOL N SUPP",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-026",
+      "nama": "BUFADOL 650 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-027",
+      "nama": "BUFAMOXY 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-028",
+      "nama": "BUFAMOXY 500 MG (gigi)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-029",
+      "nama": "CANDESARTAN 16 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-030",
+      "nama": "CANDESARTAN 8MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-031",
+      "nama": "CATAFLAM 50",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-032",
+      "nama": "CATAFLAM FAST",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-033",
+      "nama": "CEDOCARD 5 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-034",
+      "nama": "CEFADROXYL 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-035",
+      "nama": "CEFILA 200 MG (gigi)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-036",
+      "nama": "CEFILA 200 MG (umum)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-037",
+      "nama": "CEFIXIME 200 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-038",
+      "nama": "CENDO LYTERS MINIDOSE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-039",
+      "nama": "CERATIF LOTION",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-040",
+      "nama": "CETIRIZINE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-041",
+      "nama": "CHOLECALCIFEROL 5000 IU",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-042",
+      "nama": "CIPROFLOXACIN 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-043",
+      "nama": "CLINDAMICYN 300 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-044",
+      "nama": "CLINIUM 300MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-045",
+      "nama": "CLINJOS 300 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-046",
+      "nama": "COUNTERPAIN 5 GR",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-047",
+      "nama": "COUNTERPAIN COOL 15 GR",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-048",
+      "nama": "CYLOWAM 500MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-049",
+      "nama": "D3 1000",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-050",
+      "nama": "DARYANTULE",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-051",
+      "nama": "DEGIROL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-052",
+      "nama": "DENTAL FLOSS ORAL B",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-053",
+      "nama": "DENTAL FLOSS TOOTPICK",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-054",
+      "nama": "DERMAFIX FOAM DRESS 20X10",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-055",
+      "nama": "DESLORATADINE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-056",
+      "nama": "DESTAVEL 5 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-057",
+      "nama": "DIFLAM 50 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-058",
+      "nama": "DIPROSTA",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-059",
+      "nama": "DOHIXAT 100 mg",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-060",
+      "nama": "DOM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-061",
+      "nama": "DOMPERIDON",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-062",
+      "nama": "EMIBION",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-063",
+      "nama": "EPERISONE 50 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-064",
+      "nama": "ESOMEPRAZOL 20 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-065",
+      "nama": "ETORICOXIB 60 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-066",
+      "nama": "EXAFLAM 25MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-067",
+      "nama": "EZOCON 20MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-068",
+      "nama": "FLOXA MINIDOSE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-069",
+      "nama": "FLUTAB",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-070",
+      "nama": "FORDONTIS 150 ML",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-071",
+      "nama": "FORELAX",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-072",
+      "nama": "FUNGASOL TAB",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-073",
+      "nama": "GABAPENTIN 300 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-074",
+      "nama": "GASTRINAL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-075",
+      "nama": "GASTULEN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-076",
+      "nama": "GENGIGEL SACHET",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-077",
+      "nama": "GENTALEX KRIM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-078",
+      "nama": "GORALGIN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-079",
+      "nama": "GORALGIN GIGI",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-080",
+      "nama": "GP FIT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-081",
+      "nama": "HANSAPLAST PLESTER",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-082",
+      "nama": "HELTISKIN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-083",
+      "nama": "INDANOX 300 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-084",
+      "nama": "INTERLAC PRO",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-085",
+      "nama": "INTUNAL FORTE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-086",
+      "nama": "IRA HAND SANITIZER 100ML",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-087",
+      "nama": "IREMAX umum",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-088",
+      "nama": "KALNEX 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-089",
+      "nama": "KASSA GAUZE ONEMED 5X5",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-090",
+      "nama": "KASSA GULUNG 4X10",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-091",
+      "nama": "KASSA STERIL 16X16",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-092",
+      "nama": "KEFENTECH",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-093",
+      "nama": "KIN B5 MOUTHWASH",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-094",
+      "nama": "KIN GEL TUBE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-095",
+      "nama": "KONI E",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-096",
+      "nama": "KONI E STRIP",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-097",
+      "nama": "KONIBAL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-098",
+      "nama": "KONIC Z",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-099",
+      "nama": "KONIGEN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-100",
+      "nama": "KONIPID 10 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-101",
+      "nama": "KONIPID 5 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-102",
+      "nama": "LACOSIB 60 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-103",
+      "nama": "LACTULOSE SYRUP 60 ML",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-104",
+      "nama": "L-ACYS EFF 600 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-105",
+      "nama": "L-ACYS TAB",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-106",
+      "nama": "LAFLANAC 25",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-107",
+      "nama": "LANSOPRAZOL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-108",
+      "nama": "LANSOPRAZOL INTERBAT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-109",
+      "nama": "LAPIMOX 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-110",
+      "nama": "LAPISIV T",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-111",
+      "nama": "LAPISTAN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-112",
+      "nama": "LASAL 2 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-113",
+      "nama": "LASGAN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-114",
+      "nama": "L-BIO",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-115",
+      "nama": "LEVOFLOXACIN GENERIK 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-116",
+      "nama": "LODIPAS 10",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-117",
+      "nama": "LODIPAS 5 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-118",
+      "nama": "LOPERAMID",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-119",
+      "nama": "MAGANOL 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-120",
+      "nama": "MAGANOL GIGI",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-121",
+      "nama": "MASKER DUCKBILL",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-122",
+      "nama": "MASKER KF94",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-123",
+      "nama": "MASKER KF94 (GIGI)",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-124",
+      "nama": "MASKER KF94 MOUSON",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-125",
+      "nama": "MASKER KN95 MOUSON PRO",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-126",
+      "nama": "MASKER MEDIS HIJAB ONEMED",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-127",
+      "nama": "MASKER NEBULIZER",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-128",
+      "nama": "MASKER OKSIGEN SIMPLE MASK",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-129",
+      "nama": "MASKER SENSITIVE",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-130",
+      "nama": "MAXTAN 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-131",
+      "nama": "MECOBALAMIN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-132",
+      "nama": "MELOXICAM 15 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-133",
+      "nama": "MEMUCIL EFFERVESCENT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-134",
+      "nama": "MEPROCE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-135",
+      "nama": "MEPROSON",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-136",
+      "nama": "METCOVAZIN HIJAU 50 gr",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-137",
+      "nama": "METHYLPREDNISOLON 4 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-138",
+      "nama": "MEVITON FC",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-139",
+      "nama": "MINYAK KAYU PUTIH 15 ML",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-140",
+      "nama": "MOVIX 15 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-141",
+      "nama": "MUCOS",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-142",
+      "nama": "MUPIROCIN CR 5 GR",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-143",
+      "nama": "NASAL KANUL",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-144",
+      "nama": "NEUROHAX 5000",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-145",
+      "nama": "NODROF EXPECTORANT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-146",
+      "nama": "NUCEF 200",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-147",
+      "nama": "NUCEF 200 MG (GIGI)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-148",
+      "nama": "ORLISTAT 120 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-149",
+      "nama": "OXYFRESH DENTAL GEL 113 gr",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-150",
+      "nama": "OXYFRESH GARGLE LEMON MINT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-151",
+      "nama": "PERIOKIN SPRAY 40 ML",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-152",
+      "nama": "PIBAKSIN 2% CR",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-153",
+      "nama": "PLASTIK KLIP 25X16",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-154",
+      "nama": "PRIMADEX FORTE",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-155",
+      "nama": "PROBIO C",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-156",
+      "nama": "PROCELES",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-157",
+      "nama": "PYFATON TAB",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-158",
+      "nama": "RICOXA 120 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-159",
+      "nama": "ROTAVER",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-160",
+      "nama": "RYDIAN",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-161",
+      "nama": "SALBUTAMOL 2 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-162",
+      "nama": "SCOFA",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-163",
+      "nama": "SENSI GLOVE UKURAN S",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-164",
+      "nama": "SIMCOX 60",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-165",
+      "nama": "SIMCOX 90 (gigi)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-166",
+      "nama": "SIMFLAMFAS 50 MG (gigi)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-167",
+      "nama": "SIMFLAMFAS GEL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-168",
+      "nama": "SIMFLAMFAS SERBUK ORAL",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-169",
+      "nama": "SIMFLAMFAS TAB 50 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-170",
+      "nama": "SPASMOLIT",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-171",
+      "nama": "SPUIT TERUMO 3CC",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-172",
+      "nama": "SPUIT TERUMO 5CC",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-173",
+      "nama": "STENIROL 4 MG (gigi)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-174",
+      "nama": "SUCRALFAT SYRUP",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-175",
+      "nama": "SUMAGESIC TAB",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-176",
+      "nama": "SUPRAFENID SUPP",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-177",
+      "nama": "TEAMIC 500 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-178",
+      "nama": "TENSOCREPE 10CM X 4.5CM",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-179",
+      "nama": "TENSOCREPE 7.5 CMX 4.5 M",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-180",
+      "nama": "TENSOCREPE 7.5CM X 4.5CM",
+      "jenis": "bhp"
+    },
+    {
+      "kode": "KLINIS-181",
+      "nama": "THROMBOASPILET",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-182",
+      "nama": "TI ES METRONIDAZOLE GEL HITAM",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-183",
+      "nama": "TOFEDEX 25 Mg",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-184",
+      "nama": "TOFEDEX 25 Mg (GIGI)",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-185",
+      "nama": "TORDEX 25 MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-186",
+      "nama": "VENTOLIN NEBULES",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-187",
+      "nama": "VERTIFER",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-188",
+      "nama": "ZEGREN 50MG",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-189",
+      "nama": "ZENTRA",
+      "jenis": "obat"
+    },
+    {
+      "kode": "KLINIS-190",
+      "nama": "ZERGEN",
+      "jenis": "obat"
+    }
+  ]
+}

@@ -14,6 +14,16 @@ class Obat extends Model
 
     protected $table = 'obat';
 
+    protected static function booted(): void
+    {
+        static::saving(function (Obat $medicine): void {
+            if ($medicine->isDirty('nama')) {
+                $medicine->nama = preg_replace('/\s+/u', ' ', trim($medicine->nama));
+                $medicine->normalized_name = mb_strtolower($medicine->nama);
+            }
+        });
+    }
+
     protected $fillable = [
         'kode', 'kode_kfa', 'kode_kfa_poa', 'kode_kfa_pov', 'nama_kfa',
         'kode_bentuk_sediaan', 'nama_bentuk_sediaan', 'satusehat_medication_id',
@@ -30,10 +40,24 @@ class Obat extends Model
         'is_lasa' => 'boolean',
     ];
 
+    public function scopeForClinicType(Builder $query, ?string $type): Builder
+    {
+        $other = match ($type) {
+            'umum' => 'gigi', 'gigi' => 'umum', default => null
+        };
+
+        return $other === null ? $query : $query->whereRaw('LOWER(nama) NOT LIKE ?', ['%('.$other.')%'])->whereRaw('LOWER(TRIM(nama)) NOT LIKE ?', ['% '.$other]);
+    }
+
     public function scopeLowUsableStock(Builder $query, ?int $depoId = null): Builder
     {
         return $query->where(ObatBatch::query()->usable()->forDepo($depoId)->whereColumn('obat_batch.obat_id', 'obat.id')
             ->selectRaw('COALESCE(SUM(stok), 0)'), '<=', DB::raw('obat.stok_minimum'));
+    }
+
+    public function scopeWithoutUsableStock(Builder $query, ?int $depoId = null): Builder
+    {
+        return $query->whereDoesntHave('batches', fn (Builder $batch) => $batch->usable()->forDepo($depoId));
     }
 
     public function scopeWithStockAlert(Builder $query, ?int $depoId = null): Builder

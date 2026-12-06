@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
 use App\DocumentVerificationQr;
 use App\Models\InformedConsent;
@@ -42,6 +43,7 @@ class ProcedureSignatureController extends Controller
                 $signing->expires_at->isPast() => 'expired',
                 default => 'waiting',
             },
+            'nurseSnapshot' => $request->user()->role === 'perawat' && in_array(ClinicalWorkflowSettings::current()['procedure_signature_method'], ['nurse_device', 'keduanya'], true) && ! $signing->signed_at && ! $signing->cancelled_at && ! $signing->expires_at->isPast() ? [...$signing->snapshot, 'relationship_label' => ProcedureConsentService::RELATIONSHIP_LABELS[$signing->snapshot['signer_relationship'] ?? ''] ?? ''] : null,
             'patientUrl' => $url, 'qr' => $url ? $qr->dataUrl($url) : null,
             'code' => $canPair ? $signing->credentials['code'] : null,
             'canWitness' => $request->user()->role === 'perawat' && ! $doctor,
@@ -105,18 +107,7 @@ class ProcedureSignatureController extends Controller
     {
         $signing = $this->patientSession($request, $token);
         abort_unless($request->session()->get('procedure_signature.paired') === $signing->id, 403);
-        $payload = $request->validate(['confirmed' => ['accepted'], 'signature' => ['required', 'json', 'max:65000']]);
-        $strokes = validator(['strokes' => json_decode($payload['signature'], true)], [
-            'strokes' => ['required', 'array', 'list', 'max:40'],
-            'strokes.*' => ['required', 'array', 'list', 'min:2', 'max:250'],
-            'strokes.*.*' => ['required', 'array:x,y'],
-            'strokes.*.*.x' => ['required', 'integer', 'between:0,599'],
-            'strokes.*.*.y' => ['required', 'integer', 'between:0,199'],
-        ])->validate()['strokes'];
-        $points = collect($strokes)->collapse()->unique(fn (array $point): string => $point['x'].':'.$point['y']);
-        if ($points->count() < 4) {
-            throw ValidationException::withMessages(['signature' => 'Bubuhkan tanda tangan terlebih dahulu.']);
-        }
+        $strokes = $this->signatureStrokes($request);
 
         DB::transaction(function () use ($request, $audit, $signing, $strokes): void {
             [$row, $procedure, $visit] = $this->lockSession($signing);
@@ -130,6 +121,32 @@ class ProcedureSignatureController extends Controller
         return redirect()->route('procedure-signature.complete', status: 303);
     }
 
+    private function signatureStrokes(Request $request): array
+    {
+        $payload = $request->validate(['confirmed' => ['accepted'], 'signature' => ['required', 'json', 'max:65000']]);
+        $strokes = validator(['strokes' => json_decode($payload['signature'], true)], [
+            'strokes' => ['required', 'array', 'list', 'max:40'],
+            'strokes.*' => ['required', 'array', 'list', 'min:2', 'max:250'],
+            'strokes.*.*' => ['required', 'array:x,y'],
+            'strokes.*.*.x' => ['required', 'integer', 'between:0,599'],
+            'strokes.*.*.y' => ['required', 'integer', 'between:0,199'],
+        ])->validate()['strokes'];
+        $points = collect($strokes)->collapse()->unique(fn (array $point): string => $point['x'].':'.$point['y']);
+        if ($points->count() < 4) {
+            throw ValidationException::withMessages(['signature' => 'Bubuhkan tanda tangan terlebih dahulu.']);
+        }
+
+        return $strokes;
+    }
+
+    public function nurseSign(Request $request, ProcedureSignatureSession $signing, ClinicalAuditRecorder $audit): RedirectResponse
+    {
+        $request->validate(['witnessed' => ['accepted']]);
+        $strokes = $this->signatureStrokes($request);
+
+        return $this->witness($request, $signing, $audit, $strokes);
+    }
+
     public function complete(Request $request): \Symfony\Component\HttpFoundation\Response
     {
         return $this->patientView($request, [
@@ -141,15 +158,22 @@ class ProcedureSignatureController extends Controller
         ]);
     }
 
-    public function witness(Request $request, ProcedureSignatureSession $signing, ClinicalAuditRecorder $audit): RedirectResponse
+    public function witness(Request $request, ProcedureSignatureSession $signing, ClinicalAuditRecorder $audit, ?array $deviceStrokes = null): RedirectResponse
     {
         $request->validate(['witnessed' => ['accepted']]);
         $path = null;
         try {
-            DB::transaction(function () use ($request, $signing, $audit, &$path): void {
+            DB::transaction(function () use ($request, $signing, $audit, $deviceStrokes, &$path): void {
                 [$row, $procedure, $visit] = $this->lockSession($signing);
                 Gate::authorize('viewClinical', $visit);
                 abort_unless($request->user()->role === 'perawat' && $request->user()->id !== $row->doctor_id, 403);
+                if ($deviceStrokes !== null) {
+                    abort_unless(in_array(ClinicalWorkflowSettings::current()['procedure_signature_method'], ['nurse_device', 'keduanya'], true), 403);
+                    abort_if($row->expires_at->isPast() || $row->signed_at || $row->cancelled_at || $row->consent_id, 409);
+                    $this->ensureCurrent($row, $procedure, $visit);
+                    $row->forceFill(['signature' => $deviceStrokes, 'signed_at' => now(), 'credentials' => null])->save();
+                    $audit->record($request, 'procedure_signature.captured', $visit->pasien_id, $visit->id, ['session_id' => $row->id, 'method' => 'nurse_device']);
+                }
                 abort_unless($row->signed_at && ! $row->cancelled_at && ! $row->consent_id, 409);
                 abort_unless($row->signed_at->isToday(), 409, 'Konfirmasi saksi harus dicatat pada hari yang sama.');
                 $this->ensureCurrent($row, $procedure, $visit);

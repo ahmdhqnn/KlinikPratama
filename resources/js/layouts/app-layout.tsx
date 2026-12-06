@@ -50,6 +50,7 @@ interface AppUser {
     email: string;
     role: string;
     roleLabel: string;
+    canManageMedicines?: boolean;
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;
@@ -200,6 +201,7 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
             { label: 'Riwayat farmasi pasien', href: '/farmasi/pasien', icon: UsersRound },
         ] },
         { label: 'Pengelolaan obat', items: [
+            { label: 'Master obat & BHP', href: '/master/obat', icon: Pill },
             { label: 'Mutasi & stok farmasi', href: '/stok/persediaan', icon: Boxes },
         ] },
         { label: 'Laporan', items: [
@@ -465,7 +467,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const groups: NavigationGroup[] = [
         ...(navigationByRole[user?.role ?? ''] ?? []).map((group) => ({
             ...group,
-            items: group.items.map((item) => {
+            items: group.items.filter((item) => 'children' in item || item.href !== '/master/obat' || user?.role !== 'farmasi' || user.canManageMedicines).map((item) => {
                 const decorateLink = (item: NavigationLink): NavigationLink => {
                     const label = user?.role === 'dokter' && item.href === '/pelayanan/pemeriksaan'
                         ? user.clinicType === 'gigi' ? 'Pemeriksaan Gigi & Mulut' : user.clinicType === 'umum' ? 'Pemeriksaan Umum' : item.label

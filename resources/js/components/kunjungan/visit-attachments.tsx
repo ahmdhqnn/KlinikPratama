@@ -1,3 +1,4 @@
+import { FilePreviewButton } from '@/components/ui/file-preview';
 import { ActionButton } from '@/components/ui/action-button';
 import { useForm } from '@inertiajs/react';
 import { FileText, Upload } from 'lucide-react';
@@ -59,6 +60,7 @@ export function VisitAttachments({ attachments = [], archive = [], uploadUrl, di
                     </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
+                    <FilePreviewButton url={document.downloadUrl} title={document.name} />
                     <ActionButton asChild action="download" label={`Unduh ${document.name}`}><a href={document.downloadUrl} /></ActionButton>
                     {uploadUrl && <ActionButton disabled={busy} onClick={() => confirmReason(`Batalkan lampiran “${document.name}”? Bukti asli tetap tersimpan.`, (reason) => { removal.transform(() => ({ reason })); removal.delete(document.deleteUrl, { preserveScroll: true }); }, 'Batalkan lampiran')} type="button" action="cancel" label={`Batalkan ${document.name}`} />}
                 </div>

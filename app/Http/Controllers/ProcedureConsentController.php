@@ -287,6 +287,10 @@ class ProcedureConsentController extends Controller
         abort_unless(is_string($actualHash) && hash_equals((string) $consent->evidence_sha256, $actualHash), 409, 'Integritas bukti tindakan perlu diperiksa.');
         $audit->record($request, 'procedure_consent.download', $kunjungan->pasien_id, $kunjungan->id, ['consent_id' => $consent->id]);
 
+        if ($request->boolean('preview')) {
+            return Storage::disk('local')->response($consent->evidence_path, $consent->evidence_name, ['Content-Type' => Storage::disk('local')->mimeType($consent->evidence_path), 'Cache-Control' => 'private, no-store'], 'inline');
+        }
+
         return Storage::disk('local')->download($consent->evidence_path, $consent->evidence_name, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 }

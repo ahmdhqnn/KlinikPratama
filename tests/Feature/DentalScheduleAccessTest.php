@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\JadwalDokter;
+use App\Models\KlinikSetting;
 use App\Models\Nakes;
 use App\Models\Poliklinik;
 use App\Models\User;
@@ -177,6 +178,17 @@ class DentalScheduleAccessTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->has('holidays.data', 4)->where('holidays.total', 5));
         $this->get(route('pendaftaran.jadwal-praktik', ['holidays_page' => 2]))
             ->assertInertia(fn (Assert $page) => $page->has('holidays.data', 1)->where('holidays.currentPage', 2));
+    }
+
+    public function test_enabled_nurse_manages_only_own_clinic_schedule(): void
+    {
+        [$nurse, $clinic, $doctor] = $this->dentalContext();
+        KlinikSetting::create(['nama_klinik' => 'Klinik Sintetis', 'clinical_workflow' => ['practice_schedule_manage' => 'perawat']]);
+        $this->actingAs($nurse)->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $clinic))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('jadwal_dokter', ['poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id]);
+        $otherClinic = Poliklinik::create(['kode' => 'AUDIT-OTHER', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $this->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $otherClinic))->assertNotFound();
+        $this->assertDatabaseCount('jadwal_dokter', 1);
     }
 
     /** @return array{0: User, 1: Poliklinik, 2: Nakes} */
