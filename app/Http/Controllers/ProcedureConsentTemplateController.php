@@ -154,6 +154,11 @@ class ProcedureConsentTemplateController extends Controller
 
     private function ensureComplete(ProcedureConsentTemplate $template): void
     {
+        if (! ClinicalTerminology::where('code_system', 'icd9cm_procedure')->where('code', $template->code)
+            ->where('release', $template->release)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['approved' => 'Kode dan rilis SOP harus tersedia pada katalog ICD-9-CM aktif sebelum diterbitkan.']);
+        }
+
         $missingExplanation = collect(ProcedureConsentTemplate::FIELDS)
             ->contains(fn (string $field): bool => blank($template->explanation[$field] ?? null));
         if (blank($template->sop_reference) || $missingExplanation || ($template->mode === 'conditional' && blank($template->trigger_condition))) {

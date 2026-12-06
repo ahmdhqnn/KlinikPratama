@@ -1,0 +1,592 @@
+{
+    "sources": [
+        {
+            "file": "SOP_Persetujuan_Revisi_4_Template_Aktif.xlsx",
+            "sha256": "b82a4230fa33a4025cc1dc44dda4c2a89a0e616a85c836ee42b61810a49df857",
+            "rows": 4
+        },
+        {
+            "file": "SOP_Persetujuan_Tindakan_Tambahan_RME.xlsx",
+            "sha256": "96889c3441786e240f8044fc9165cdd4d62ffc05702b266a7cef7c1d0f6bdc65",
+            "rows": 28
+        }
+    ],
+    "templates": [
+        {
+            "code": "93.94",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v2",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila nebulisasi dinilai berisiko tinggi (misalnya risiko reaksi berat); pengecualian gawat darurat hanya sesuai Pasal 293 ayat (9)-(11).",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-01 - Terapi inhalasi/nebulisasi",
+            "explanation": {
+                "indication": "Bronkospasme atau kondisi saluran napas yang memerlukan obat inhalasi berdasarkan penilaian dokter. Derajat sesak, saturasi, riwayat penyakit dan kebutuhan rujukan dinilai.",
+                "method": "Obat inhalasi sesuai resep diberikan sebagai aerosol melalui nebulizer dengan masker atau mouthpiece. Respons napas, denyut, saturasi dan efek obat dipantau.",
+                "benefits": "Membantu meredakan bronkospasme dan sesak sesuai indikasi obat.",
+                "risks": "Berdebar, tremor, gelisah, pusing, iritasi tenggorokan, efek obat tertentu, alergi atau bronkospasme paradoks yang jarang; terapi dapat tidak cukup pada serangan berat.",
+                "alternatives": "Inhaler dosis terukur dengan spacer bila sesuai; terapi lain dan rujukan pada kondisi berat. Respons dapat berbeda menurut pasien.",
+                "without_procedure": "Bronkospasme dan sesak dapat menetap atau memburuk hingga gangguan oksigenasi bila tidak ditangani.",
+                "prognosis": "Umumnya membaik pada bronkospasme responsif; prognosis bergantung penyakit dasar dan derajat serangan."
+            }
+        },
+        {
+            "code": "93.57",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v2",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis jika tindakan dinilai berisiko tinggi; debridemen yang diperlukan harus memakai template terpisah sesuai jenisnya dan persetujuan tertulis bila invasif/berisiko tinggi.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-02 - Perawatan luka dan penggantian balutan",
+            "explanation": {
+                "indication": "Luka dangkal atau luka pascatindakan yang memerlukan balutan baru setelah evaluasi kebersihan, eksudat, tanda infeksi dan penyembuhan.",
+                "method": "Balutan lama dilepas bila ada, luka diperiksa dan dibersihkan sesuai kebutuhan tanpa eksisi/debridemen, kemudian dipasang balutan sesuai kondisi luka dan diberikan instruksi kontrol.",
+                "benefits": "Melindungi luka, mengelola cairan luka dan membantu penyembuhan serta deteksi dini infeksi.",
+                "risks": "Nyeri, iritasi atau alergi bahan balutan, perdarahan ringan, infeksi, luka terbuka kembali atau penyembuhan tertunda.",
+                "alternatives": "Balutan alternatif atau perawatan mandiri terarah bila layak; perawatan yang tidak tepat dapat memperburuk luka. Rujuk jika ditemukan infeksi berat atau luka kompleks.",
+                "without_procedure": "Luka dapat terkontaminasi, mengalami infeksi, tetap lembap berlebihan atau lebih lama sembuh.",
+                "prognosis": "Baik pada luka sederhana dengan perawatan dan kontrol; dipengaruhi aliran darah dan penyakit penyerta."
+            }
+        },
+        {
+            "code": "96.54",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v2",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis untuk tindakan subgingiva yang invasif, debridemen periodontal dalam, risiko perdarahan tinggi, atau risiko tinggi lain; lisan hanya untuk scaling noninvasif risiko rendah.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-03 - Scaling supragingiva dan subgingiva",
+            "explanation": {
+                "indication": "Plak/karang gigi, gingivitis atau penyakit periodontal terpilih setelah pemeriksaan periodontal, riwayat perdarahan dan kondisi sistemik.",
+                "method": "Dokter gigi menilai kondisi gusi dan menghilangkan plak/karang gigi dengan alat manual atau ultrasonik pada permukaan gigi sesuai indikasi, termasuk subgingiva bila diperlukan; area dibersihkan, lalu diberikan instruksi kebersihan mulut dan kontrol.",
+                "benefits": "Mengurangi plak dan karang gigi, membantu mengendalikan peradangan gusi dan menjaga jaringan penyangga gigi.",
+                "risks": "Ngilu, perdarahan gusi, ketidaknyamanan, iritasi jaringan, gigi tampak lebih panjang setelah karang/bengkak berkurang, risiko bakteremia atau kebutuhan terapi periodontal lanjutan.",
+                "alternatives": "Pembersihan supragingiva saja bila sesuai; kebersihan mulut membantu plak tetapi tidak mengangkat semua kalkulus. Rujukan periodontal untuk kasus lanjut.",
+                "without_procedure": "Gingivitis dapat berlanjut, penyakit periodontal dapat memburuk, menyebabkan gigi goyah atau kehilangan gigi pada kasus lanjut.",
+                "prognosis": "Baik pada gingivitis dan kasus periodontal terpilih dengan kebersihan mulut serta kontrol; kerusakan tulang yang sudah terjadi mungkin tidak pulih."
+            }
+        },
+        {
+            "code": "23.2",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v2",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-04 - Restorasi langsung gigi (komposit sinar, GIC atau sementara)",
+            "explanation": {
+                "indication": "Karies atau kerusakan struktur mahkota gigi yang dapat direstorasi langsung; kondisi pulpa, kedalaman karies, pilihan bahan dan restorabilitas dinilai dokter gigi.",
+                "method": "Gigi diperiksa dan diisolasi, anestesi diberikan bila diperlukan, jaringan karies ditangani dan kavitas disiapkan. Bahan komposit sinar, glass ionomer (GIC), atau bahan sementara dipilih sesuai indikasi, dipasang, dibentuk dan gigitan diperiksa.",
+                "benefits": "Mengembalikan bentuk serta fungsi kunyah, menutup bagian gigi yang rusak dan membantu melindungi jaringan pulpa.",
+                "risks": "Ngilu sementara, nyeri, iritasi pulpa, tambalan lepas/retak, perubahan warna, alergi bahan jarang, karies berulang atau kebutuhan perawatan saluran akar jika karies sangat dalam.",
+                "alternatives": "Restorasi sementara atau bahan restorasi lain; daya tahan dan estetika berbeda. Restorasi indirek, perawatan saluran akar atau rujukan bila kondisi gigi memerlukan.",
+                "without_procedure": "Kerusakan dapat meluas ke pulpa, menimbulkan nyeri, abses, patah gigi atau kebutuhan perawatan lebih kompleks.",
+                "prognosis": "Baik bila gigi masih restorabel, bahan dipilih tepat dan kebersihan mulut serta kontrol terjaga; tambalan dapat memerlukan perbaikan."
+            }
+        },
+        {
+            "code": "86.28",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-05 - Debridemen luka non-eksisional",
+            "explanation": {
+                "indication": "Luka dangkal dengan jaringan mati lepas atau kotoran yang menghambat penyembuhan, setelah kedalaman luka dan sirkulasi dinilai. Luka dalam, nekrosis luas, infeksi berat atau kaki diabetik berisiko dirujuk.",
+                "method": "Luka diperiksa, nyeri ditangani, dibersihkan dan jaringan mati lepas diangkat tanpa eksisi jaringan; kemudian ditutup balutan yang sesuai dan dijadwalkan kontrol.",
+                "benefits": "Mengurangi jaringan mati dan kotoran, membantu menurunkan beban infeksi dan mendukung penyembuhan.",
+                "risks": "Nyeri, perdarahan, iritasi, infeksi, luka bertambah luas, penyembuhan lambat atau perlunya debridemen lanjutan.",
+                "alternatives": "Balutan dan perawatan konservatif dapat lebih lambat; debridemen eksisional oleh tenaga kompeten atau rujukan memiliki risiko perdarahan dan prosedur tambahan.",
+                "without_procedure": "Jaringan mati dapat menetap, infeksi memburuk dan penyembuhan tertunda.",
+                "prognosis": "Umumnya baik pada luka dangkal dengan aliran darah baik dan kontrol teratur; bergantung pada penyakit penyerta."
+            }
+        },
+        {
+            "code": "86.59",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-06 - Penjahitan luka kulit sederhana",
+            "explanation": {
+                "indication": "Luka robek akut yang layak ditutup primer, setelah dinilai kontaminasi, perdarahan, waktu kejadian dan cedera struktur dalam. Tidak untuk luka kompleks di luar kompetensi klinik.",
+                "method": "Luka diperiksa, dibersihkan, diberi anestesi lokal sesuai kebutuhan, ditutup dengan jahitan dan balutan, lalu diberikan petunjuk kontrol serta jadwal lepas jahitan.",
+                "benefits": "Merapatkan tepi luka, membantu menghentikan perdarahan dan penyembuhan, serta mengurangi risiko bekas luka yang melebar.",
+                "risks": "Nyeri, perdarahan, infeksi, reaksi anestesi, jahitan lepas, bekas luka atau luka terbuka kembali.",
+                "alternatives": "Penutup perekat atau balutan bila cocok; penutupan tertunda pada luka tertentu; rujukan jika dalam/kompleks. Luka dapat lebih lama sembuh atau memerlukan prosedur lanjutan.",
+                "without_procedure": "Luka dapat tetap terbuka, berdarah, terinfeksi atau meninggalkan parut lebih lebar.",
+                "prognosis": "Baik pada luka bersih sederhana dengan perawatan dan kontrol; parut tetap dapat terjadi."
+            }
+        },
+        {
+            "code": "97.89",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila benang tertanam memerlukan insisi, tindakan invasif, atau risiko tinggi; kasus kompleks dirujuk.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-07 - Lepas jahitan kulit lokasi lain",
+            "explanation": {
+                "indication": "Luka kulit dengan jahitan yang telah mencapai waktu pelepasan berdasarkan lokasi dan penyembuhan; bukan jahitan dinding abdomen atau lokasi berkode spesifik.",
+                "method": "Luka dinilai, area dibersihkan, benang diangkat secara aseptik, luka diperiksa kembali dan ditutup bila perlu.",
+                "benefits": "Mencegah iritasi akibat benang tertinggal dan memungkinkan pemulihan kulit.",
+                "risks": "Nyeri ringan, perdarahan kecil, benang tertinggal, infeksi atau tepi luka terbuka.",
+                "alternatives": "Menunda pelepasan atau melepas sebagian bila belum siap; penundaan berlebihan dapat menyebabkan iritasi dan benang tertanam.",
+                "without_procedure": "Benang dapat menimbulkan iritasi, infeksi lokal dan bekas jahitan lebih nyata.",
+                "prognosis": "Baik bila luka telah menyatu dan dirawat dengan tepat."
+            }
+        },
+        {
+            "code": "86.04",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-08 - Insisi dan drainase abses kulit sederhana",
+            "explanation": {
+                "indication": "Abses kulit dangkal dengan kumpulan nanah yang perlu dikeluarkan dan dapat ditangani aman di klinik. Abses wajah tertentu, dalam, luas, atau disertai tanda sepsis dirujuk.",
+                "method": "Dokter menilai lokasi dan kedalaman, memberikan anestesi lokal, membuka abses untuk mengeluarkan nanah, merawat rongga luka dan menjadwalkan kontrol.",
+                "benefits": "Mengurangi tekanan, nyeri dan beban infeksi serta membantu penyembuhan.",
+                "risks": "Nyeri, perdarahan, infeksi menyebar, reaksi anestesi, parut, abses berulang atau kebutuhan drainase ulang.",
+                "alternatives": "Obat dan kompres pada kondisi terpilih; abses matang sering tidak membaik tanpa drainase. Rujukan memungkinkan penanganan lebih lengkap.",
+                "without_procedure": "Abses dapat membesar, pecah spontan, menyebar ke jaringan sekitar atau menimbulkan infeksi berat.",
+                "prognosis": "Umumnya baik bila abses dangkal terdrainase dan kontrol dilakukan; dapat kambuh."
+            }
+        },
+        {
+            "code": "86.23",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-09 - Avulsi kuku sederhana",
+            "explanation": {
+                "indication": "Kuku tumbuh ke dalam atau cedera kuku terpilih yang memerlukan pengangkatan sebagian atau seluruh lempeng kuku setelah evaluasi. Gangguan sirkulasi, infeksi berat atau cedera kompleks dirujuk.",
+                "method": "Jari diperiksa, anestesi lokal diberikan bila perlu, bagian kuku yang bermasalah diangkat, luka dirawat dan dibalut; pasien mendapat instruksi kontrol.",
+                "benefits": "Mengurangi tekanan, nyeri dan peradangan serta membantu penyembuhan.",
+                "risks": "Nyeri, perdarahan, infeksi, reaksi anestesi, perubahan bentuk kuku, pertumbuhan kembali yang tidak normal atau kekambuhan.",
+                "alternatives": "Perawatan kuku konservatif, alas kaki longgar dan obat sesuai indikasi; perbaikan dapat lebih lambat atau keluhan berulang. Rujukan bila perlu tindakan matriks kuku.",
+                "without_procedure": "Nyeri dan peradangan dapat berlanjut, infeksi meluas atau aktivitas terganggu.",
+                "prognosis": "Baik pada kasus sederhana; pertumbuhan kuku memerlukan waktu dan kekambuhan mungkin terjadi."
+            }
+        },
+        {
+            "code": "99.29",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-10 - Injeksi obat terapeutik lainnya",
+            "explanation": {
+                "indication": "Pemberian obat suntik IM, SC atau IV sesuai indikasi dokter jika rute tersebut diperlukan dan tidak tersedia kode zat yang lebih spesifik. Jenis obat, dosis dan alergi wajib dinilai per pasien.",
+                "method": "Obat, rute dan manfaat dijelaskan; identitas, alergi dan resep diperiksa. Obat diberikan secara aseptik oleh petugas berwenang, lalu pasien dipantau sesuai risiko.",
+                "benefits": "Memberikan efek obat sesuai kebutuhan klinis ketika rute lain tidak sesuai atau kurang memadai.",
+                "risks": "Nyeri, memar, perdarahan, infeksi, cedera saraf atau pembuluh darah, efek samping spesifik obat, ekstravasasi pada IV dan alergi berat hingga anafilaksis.",
+                "alternatives": "Obat oral, topikal atau rute lain bila setara; efek dapat lebih lambat atau tidak sesuai kondisi pasien. Rujukan bila obat membutuhkan pemantauan khusus.",
+                "without_procedure": "Keluhan atau penyakit dapat menetap atau memburuk bila terapi yang dibutuhkan tertunda.",
+                "prognosis": "Tergantung diagnosis, respons obat dan keadaan pasien; keberhasilan tidak dijamin."
+            }
+        },
+        {
+            "code": "99.21",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-11 - Injeksi antibiotik",
+            "explanation": {
+                "indication": "Infeksi bakteri yang memerlukan antibiotik parenteral sesuai penilaian klinis; bukan untuk infeksi virus tanpa indikasi. Riwayat alergi dan kebutuhan rujukan dievaluasi.",
+                "method": "Dokter menjelaskan antibiotik dan alasan pemilihan; petugas memeriksa alergi, menyiapkan obat sesuai resep, memberikan secara aseptik dan memantau reaksi.",
+                "benefits": "Mengendalikan infeksi bakteri yang peka terhadap antibiotik serta mencegah perburukan.",
+                "risks": "Nyeri suntikan, mual, diare, ruam, reaksi alergi berat, gangguan organ bergantung obat, infeksi lokasi suntikan dan resistensi antibiotik.",
+                "alternatives": "Antibiotik oral bila sesuai, atau obat alternatif berdasarkan alergi dan indikasi; pilihan mungkin kurang efektif untuk kasus berat. Rujukan bila perlu.",
+                "without_procedure": "Infeksi yang memang membutuhkan antibiotik dapat berkembang dan menyebabkan komplikasi.",
+                "prognosis": "Bergantung jenis infeksi, kepekaan bakteri, ketepatan terapi dan kondisi pasien."
+            }
+        },
+        {
+            "code": "99.23",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-12 - Injeksi kortikosteroid sistemik",
+            "explanation": {
+                "indication": "Kondisi inflamasi atau alergi terpilih yang memerlukan kortikosteroid parenteral menurut dokter; bukan pengganti adrenalin pada anafilaksis. Risiko diabetes, infeksi dan kontraindikasi ditinjau.",
+                "method": "Obat, tujuan dan efek samping dijelaskan; petugas memeriksa resep dan kondisi pasien, menyuntikkan obat sesuai rute yang ditentukan dan melakukan pemantauan.",
+                "benefits": "Mengurangi respons inflamasi atau alergi sesuai indikasi.",
+                "risks": "Nyeri suntikan, kenaikan gula darah, perubahan tekanan darah atau suasana hati, gangguan lambung, infeksi memburuk, alergi atau efek lain bergantung obat.",
+                "alternatives": "Terapi oral atau topikal, antihistamin atau terapi penyakit dasar sesuai diagnosis; efek dapat berbeda. Rujukan bila membutuhkan pemantauan ketat.",
+                "without_procedure": "Keluhan inflamasi atau alergi dapat menetap atau memburuk jika obat tersebut memang diperlukan.",
+                "prognosis": "Bervariasi sesuai penyebab dan respons; manfaat biasanya bukan penyembuhan semua penyakit dasar."
+            }
+        },
+        {
+            "code": "99.18",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-13 - Infus cairan elektrolit melalui vena perifer",
+            "explanation": {
+                "indication": "Dehidrasi atau kebutuhan penggantian cairan/elektrolit yang tidak cukup ditangani secara oral, atau stabilisasi awal sesuai kemampuan klinik. Kondisi berat atau membutuhkan pemantauan lanjut dirujuk.",
+                "method": "Dokter menilai kebutuhan cairan, penyakit penyerta dan tanda vital. Petugas memasang akses vena perifer bila diperlukan, mengalirkan cairan sesuai resep, memantau lokasi infus dan respons pasien.",
+                "benefits": "Mengganti cairan/elektrolit yang dibutuhkan dan membantu mempertahankan sirkulasi.",
+                "risks": "Nyeri, memar, flebitis, infiltrasi/ekstravasasi, infeksi, kelebihan cairan, gangguan elektrolit atau perburukan pada penyakit jantung/ginjal.",
+                "alternatives": "Rehidrasi oral jika aman dan cukup; dapat gagal bila muntah berat atau tidak mampu minum. Rujukan untuk terapi dan pemantauan lebih lanjut.",
+                "without_procedure": "Dehidrasi atau gangguan sirkulasi/elektrolit dapat memburuk dan memerlukan perawatan lanjutan.",
+                "prognosis": "Baik pada dehidrasi ringan-sedang terpilih dengan penyebab terkendali; kasus berat bergantung pada penanganan lanjutan."
+            }
+        },
+        {
+            "code": "99.52",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-14 - Vaksinasi influenza",
+            "explanation": {
+                "indication": "Pencegahan influenza pada pegawai atau pasien yang memenuhi kriteria vaksinasi, setelah skrining usia, riwayat alergi, kondisi akut dan kontraindikasi produk.",
+                "method": "Petugas menjelaskan manfaat dan kemungkinan kejadian ikutan, memeriksa kelayakan dan jenis vaksin, memberikan vaksin sesuai petunjuk produk, lalu melakukan observasi serta pencatatan.",
+                "benefits": "Menurunkan risiko influenza dan komplikasi berat; membantu mengurangi penularan dan gangguan aktivitas.",
+                "risks": "Nyeri/kemerahan di tempat suntik, demam, pegal, pusing atau pingsan; alergi berat sangat jarang. Perlindungan tidak sempurna.",
+                "alternatives": "Menunda bila terdapat alasan medis atau memilih vaksin lain yang sesuai; kebersihan tangan dan masker membantu tetapi tidak menggantikan perlindungan vaksin.",
+                "without_procedure": "Pasien tetap rentan terhadap influenza dan komplikasinya, terutama pada kelompok berisiko.",
+                "prognosis": "Umumnya ditoleransi baik; perlindungan bervariasi menurut musim dan kondisi imun, serta mengikuti jadwal vaksinasi."
+            }
+        },
+        {
+            "code": "99.38",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-15 - Pemberian toksoid tetanus",
+            "explanation": {
+                "indication": "Pencegahan tetanus pada pasien dengan luka berisiko atau indikasi imunisasi ulang sesuai riwayat vaksinasi dan jenis luka. Produk harus sesuai kode; kebutuhan imunoglobulin/rujukan dinilai.",
+                "method": "Riwayat imunisasi, kondisi luka dan alergi diperiksa; vaksin dijelaskan, diberikan sesuai produk dan jadwal, kemudian pasien diobservasi dan diberi jadwal lanjutan bila perlu.",
+                "benefits": "Merangsang kekebalan terhadap tetanus dan membantu mencegah penyakit berat.",
+                "risks": "Nyeri, kemerahan, demam, pegal, pingsan, reaksi lokal luas atau alergi berat yang jarang.",
+                "alternatives": "Vaksin kombinasi sesuai ketersediaan dan indikasi (kode berbeda bila sesuai); perawatan luka penting tetapi tidak menggantikan imunisasi. Imunoglobulin dapat diperlukan untuk luka tertentu.",
+                "without_procedure": "Pasien yang belum terlindungi dapat mengalami tetanus setelah paparan, dengan risiko kejang otot, gangguan napas dan kematian.",
+                "prognosis": "Umumnya baik setelah vaksinasi yang sesuai; perlindungan bergantung pada riwayat dan kelengkapan jadwal."
+            }
+        },
+        {
+            "code": "89.52",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "oral",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-16 - Elektrokardiografi (EKG) 12 sadapan",
+            "explanation": {
+                "indication": "Keluhan nyeri dada, berdebar, sesak, pingsan atau evaluasi jantung berdasarkan indikasi klinis. EKG tidak boleh menunda rujukan kegawatdaruratan.",
+                "method": "Pasien berbaring, area kulit dipersiapkan dan elektroda dipasang pada dada serta anggota gerak. Aktivitas listrik jantung direkam dan hasil dijelaskan.",
+                "benefits": "Membantu menilai irama, gangguan hantaran dan tanda kelainan jantung untuk menentukan pemeriksaan atau rujukan selanjutnya.",
+                "risks": "Iritasi kulit atau ketidaknyamanan ringan; hasil dapat normal walaupun ada penyakit atau menunjukkan kelainan yang perlu konfirmasi.",
+                "alternatives": "Pemeriksaan klinis, EKG serial atau pemeriksaan jantung di fasilitas rujukan; tanpa EKG informasi listrik jantung terbatas.",
+                "without_procedure": "Gangguan irama atau tanda masalah jantung dapat terlambat terdeteksi dan penanganan tertunda.",
+                "prognosis": "Pemeriksaan umumnya aman; prognosis penyakit bergantung pada diagnosis dan penanganan."
+            }
+        },
+        {
+            "code": "93.96",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila kondisi atau pemberian oksigen dinilai berisiko tinggi; pengecualian gawat darurat hanya sesuai Pasal 293 ayat (9)-(11).",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-17 - Terapi oksigen noninvasif",
+            "explanation": {
+                "indication": "Saturasi oksigen rendah atau kondisi klinis yang memerlukan oksigen sesuai penilaian dokter. Target individual, penyebab dan kebutuhan rujukan dinilai; tidak untuk pemakaian rutin tanpa indikasi.",
+                "method": "Oksigen diberikan melalui kanul hidung atau masker sesuai kebutuhan; saturasi, tanda vital dan respons dipantau, kemudian terapi disesuaikan atau pasien dirujuk.",
+                "benefits": "Membantu memperbaiki oksigenasi dan menstabilkan pasien selama penanganan penyebab.",
+                "risks": "Kering pada hidung, iritasi kulit, ketidaknyamanan; pemberian berlebihan dapat membahayakan pasien tertentu termasuk risiko retensi karbon dioksida. Oksigen meningkatkan bahaya kebakaran.",
+                "alternatives": "Pemantauan tanpa oksigen bila saturasi memadai; dukungan napas lanjutan atau rujukan bila oksigen biasa tidak cukup.",
+                "without_procedure": "Jika kekurangan oksigen tidak dikoreksi, dapat terjadi gangguan organ, penurunan kesadaran atau perburukan kondisi.",
+                "prognosis": "Bergantung penyebab dan tingkat hipoksemia; oksigen adalah terapi penunjang, bukan pengganti penanganan penyebab."
+            }
+        },
+        {
+            "code": "96.52",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis jika pembersihan menggunakan instrumen yang bersifat invasif atau dinilai berisiko tinggi; bila perforasi dicurigai, hindari irigasi dan rujuk.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-18 - Pembersihan serumen/irigasi telinga",
+            "explanation": {
+                "indication": "Sumbatan serumen yang menimbulkan gejala atau menghambat pemeriksaan. Gendang telinga, riwayat operasi, infeksi, dan kontraindikasi dinilai sebelum irigasi.",
+                "method": "Telinga diperiksa dengan otoskop; serumen dilunakkan bila perlu dan dikeluarkan dengan metode yang aman. Telinga diperiksa kembali dan tindakan dihentikan bila nyeri atau pusing berat.",
+                "benefits": "Mengurangi sumbatan, rasa penuh atau gangguan pendengaran akibat serumen serta memungkinkan pemeriksaan telinga.",
+                "risks": "Nyeri, pusing, iritasi, perdarahan, infeksi telinga luar, serumen tersisa atau perforasi gendang telinga yang jarang.",
+                "alternatives": "Tetes pelunak serumen bila sesuai, pembersihan manual oleh tenaga terlatih atau rujukan THT; dapat memerlukan waktu atau kunjungan ulang.",
+                "without_procedure": "Keluhan dapat menetap dan pemeriksaan gendang telinga tetap terhambat.",
+                "prognosis": "Umumnya baik jika serumen merupakan penyebab keluhan; sumbatan dapat berulang."
+            }
+        },
+        {
+            "code": "98.11",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila memakai instrumen yang bersifat invasif, terdapat risiko cedera tinggi, atau kondisi sulit; rujuk bila tidak aman.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-19 - Pengeluaran benda asing liang telinga tanpa insisi",
+            "explanation": {
+                "indication": "Benda asing di liang telinga yang terlihat dan dapat dikeluarkan tanpa sayatan secara aman. Baterai kancing, benda tajam, impaksi dalam atau dugaan perforasi memerlukan rujukan segera.",
+                "method": "Telinga dinilai, metode pengeluaran dipilih menurut jenis dan lokasi benda oleh petugas kompeten; kondisi liang serta gendang telinga diperiksa kembali.",
+                "benefits": "Menghilangkan sumbatan dan mengurangi risiko iritasi, luka atau infeksi akibat benda asing.",
+                "risks": "Nyeri, luka dan perdarahan liang telinga, benda terdorong lebih dalam, perforasi gendang telinga, infeksi, atau kegagalan tindakan.",
+                "alternatives": "Rujukan THT untuk alat atau teknik khusus; observasi hanya bila dinilai aman oleh dokter, bukan untuk benda berbahaya.",
+                "without_procedure": "Benda asing dapat menyebabkan nyeri, infeksi, kerusakan jaringan atau gangguan pendengaran.",
+                "prognosis": "Baik bila benda berhasil dikeluarkan tanpa cedera; bila gagal atau terjadi cedera diperlukan evaluasi lanjutan."
+            }
+        },
+        {
+            "code": "93.54",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila tindakan berisiko tinggi; reduksi/manipulasi bukan bagian template ini dan memerlukan persetujuan serta kewenangan tersendiri.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-20 - Pemasangan bidai sementara",
+            "explanation": {
+                "indication": "Dugaan cedera tulang atau sendi, keseleo berat, atau kebutuhan imobilisasi sementara sebelum pemeriksaan lanjutan. Status saraf dan aliran darah diperiksa.",
+                "method": "Bagian cedera dinilai, bidai dipasang untuk membatasi gerakan tanpa manipulasi/reduksi, sirkulasi dan sensasi diperiksa ulang, kemudian pasien diberi instruksi kontrol atau dirujuk.",
+                "benefits": "Mengurangi gerakan dan nyeri, melindungi jaringan cedera serta memudahkan transportasi yang lebih aman.",
+                "risks": "Nyeri tekan, iritasi kulit, pembengkakan, bidai terlalu ketat, gangguan saraf atau aliran darah; bidai tidak mengobati semua cedera.",
+                "alternatives": "Balutan elastis atau penyangga sederhana untuk cedera ringan; rujukan untuk gips, reduksi atau tata laksana definitif sesuai diagnosis.",
+                "without_procedure": "Gerakan pada cedera dapat memperberat nyeri dan kerusakan jaringan atau meningkatkan pergeseran cedera.",
+                "prognosis": "Bergantung jenis cedera; bidai sementara membantu stabilisasi tetapi pemeriksaan lanjutan dapat diperlukan."
+            }
+        },
+        {
+            "code": "93.56",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "conditional",
+            "trigger_condition": "Tertulis bila penilaian menunjukkan risiko tinggi atau tindakan tambahan invasif diperlukan, dengan pengecualian gawat darurat sesuai hukum.",
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-21 - Pemasangan balutan tekan",
+            "explanation": {
+                "indication": "Perdarahan luka luar ringan-sedang atau pembengkakan tertentu yang membutuhkan tekanan terkontrol. Perdarahan berat atau gangguan perfusi memerlukan stabilisasi dan rujukan.",
+                "method": "Luka dan sirkulasi dinilai; tekanan dan balutan dipasang sesuai kebutuhan tanpa menutup aliran darah secara berlebihan. Lokasi serta respons diperiksa ulang.",
+                "benefits": "Membantu menghentikan perdarahan luar dan mengurangi pembengkakan pada indikasi yang sesuai.",
+                "risks": "Nyeri, iritasi kulit, tekanan berlebihan, gangguan sirkulasi, perdarahan yang tetap berlangsung atau infeksi luka.",
+                "alternatives": "Tekanan langsung sementara, balutan biasa atau rujukan bila perdarahan tidak terkendali. Balutan biasa mungkin tidak cukup.",
+                "without_procedure": "Perdarahan atau pembengkakan dapat berlanjut dan memperburuk cedera.",
+                "prognosis": "Umumnya baik pada perdarahan ringan yang terkendali; bergantung penyebab dan derajat cedera."
+            }
+        },
+        {
+            "code": "57.94",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-22 - Pemasangan kateter urine menetap",
+            "explanation": {
+                "indication": "Retensi urine akut atau indikasi pemantauan tertentu yang membutuhkan kateter menetap; bukan untuk kenyamanan rutin. Dugaan trauma uretra, hambatan atau kondisi kompleks dirujuk.",
+                "method": "Indikasi, privasi dan risiko dijelaskan; petugas kompeten memasang kateter secara steril dengan pelumas sesuai kebutuhan, memeriksa aliran urine dan merencanakan pelepasan/rujukan.",
+                "benefits": "Mengalirkan urine, mengurangi distensi kandung kemih dan memungkinkan pemantauan keluaran urine bila dibutuhkan.",
+                "risks": "Nyeri, perdarahan, cedera uretra, infeksi saluran kemih, sumbatan, kebocoran, spasme kandung kemih atau kegagalan pemasangan.",
+                "alternatives": "Kateterisasi intermiten pada indikasi yang sesuai atau rujukan urologi; tanpa drainase mungkin terjadi retensi berlanjut.",
+                "without_procedure": "Retensi dapat menyebabkan nyeri berat, infeksi atau gangguan ginjal bila tidak ditangani.",
+                "prognosis": "Biasanya keluhan retensi berkurang setelah drainase berhasil, tetapi penyakit penyebab perlu evaluasi."
+            }
+        },
+        {
+            "code": "38.99",
+            "release": "ICD9CM_2010",
+            "clinic_type": "umum",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-23 - Pengambilan darah vena (venipunktur)",
+            "explanation": {
+                "indication": "Kebutuhan sampel darah vena untuk pemeriksaan laboratorium yang telah diindikasikan atau disetujui pasien, bila layanan tersedia.",
+                "method": "Jenis pemeriksaan dijelaskan; identitas dan persiapan diperiksa, darah diambil dari vena secara aseptik, lokasi ditekan dan sampel diberi label serta dikirim ke laboratorium.",
+                "benefits": "Menyediakan sampel untuk membantu diagnosis, skrining atau pemantauan terapi.",
+                "risks": "Nyeri, memar, perdarahan, pusing/pingsan, infeksi jarang, kesulitan pengambilan atau kebutuhan pengambilan ulang.",
+                "alternatives": "Sampel kapiler bila pemeriksaan memungkinkan atau laboratorium rujukan; hasil atau metode mungkin tidak setara.",
+                "without_procedure": "Informasi laboratorium yang diperlukan dapat tidak tersedia dan keputusan klinis tertunda.",
+                "prognosis": "Prosedur umumnya aman; manfaat bergantung pada jenis pemeriksaan dan interpretasi hasil."
+            }
+        },
+        {
+            "code": "89.31",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "oral",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-24 - Pemeriksaan gigi dan mulut",
+            "explanation": {
+                "indication": "Keluhan gigi/mulut, pemeriksaan berkala, skrining karies, penyakit gusi atau evaluasi sebelum tindakan.",
+                "method": "Dokter gigi menanyakan riwayat dan keluhan, memeriksa gigi, gusi dan jaringan mulut dengan alat pemeriksaan, kemudian menjelaskan temuan, diagnosis sementara dan rencana.",
+                "benefits": "Mendeteksi masalah lebih dini dan menentukan perawatan atau rujukan yang sesuai.",
+                "risks": "Ketidaknyamanan, refleks muntah, sensitivitas atau perdarahan ringan pada gusi meradang; kelainan tersembunyi dapat memerlukan pemeriksaan tambahan.",
+                "alternatives": "Menunda pemeriksaan atau melakukan pemeriksaan di fasilitas lain; penundaan dapat memperlambat deteksi penyakit.",
+                "without_procedure": "Karies, infeksi atau penyakit gusi dapat tidak terdeteksi dan berkembang.",
+                "prognosis": "Pemeriksaan umumnya aman; prognosis ditentukan oleh penyakit yang ditemukan."
+            }
+        },
+        {
+            "code": "23.01",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-25 - Pencabutan gigi sulung sederhana",
+            "explanation": {
+                "indication": "Gigi sulung yang tidak dapat dipertahankan, mengganggu erupsi gigi pengganti atau memiliki indikasi pencabutan setelah evaluasi. Tidak berlaku untuk pencabutan bedah kompleks.",
+                "method": "Dokter gigi menilai gigi dan kondisi pasien, memberikan anestesi sesuai kebutuhan, mencabut gigi, mengendalikan perdarahan dan memberi petunjuk pascapencabutan.",
+                "benefits": "Menghilangkan sumber nyeri/infeksi atau hambatan erupsi sesuai indikasi.",
+                "risks": "Nyeri, perdarahan, bengkak, infeksi, sisa akar, reaksi anestesi, cedera gigi/jaringan sekitar atau gangguan ruang erupsi bila pencabutan dini.",
+                "alternatives": "Observasi, restorasi atau perawatan pulpa bila gigi masih dapat dipertahankan; dapat memerlukan kunjungan lanjutan. Rujukan bila kompleks.",
+                "without_procedure": "Nyeri, infeksi atau gangguan erupsi dapat berlanjut, tergantung alasan pencabutan.",
+                "prognosis": "Umumnya baik; kebutuhan pemelihara ruang dan pemantauan erupsi ditentukan dokter gigi."
+            }
+        },
+        {
+            "code": "23.09",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-26 - Pencabutan gigi permanen sederhana",
+            "explanation": {
+                "indication": "Gigi permanen yang tidak dapat dipertahankan, infeksi atau penyakit periodontal lanjut, atau indikasi lain setelah evaluasi dokter gigi. Kasus bedah/impaksi atau risiko tinggi di luar kemampuan dirujuk.",
+                "method": "Riwayat kesehatan dan lokasi gigi dikonfirmasi, anestesi lokal diberikan, gigi dicabut tanpa pembedahan kompleks, perdarahan dikendalikan dan instruksi serta kontrol diberikan.",
+                "benefits": "Menghilangkan sumber nyeri dan infeksi atau memenuhi indikasi klinis lain.",
+                "risks": "Nyeri, bengkak, perdarahan, infeksi, dry socket, akar patah/tertinggal, cedera gigi sekitar, komunikasi sinus atau gangguan saraf sesuai lokasi, serta reaksi anestesi.",
+                "alternatives": "Restorasi, perawatan saluran akar atau terapi periodontal bila memungkinkan; hasil bergantung kondisi gigi. Rujukan bila memerlukan spesialis.",
+                "without_procedure": "Nyeri atau infeksi dapat menetap dan meluas; kehilangan tulang atau kerusakan gigi dapat bertambah.",
+                "prognosis": "Umumnya baik pada pencabutan sederhana; gigi yang hilang tidak tumbuh kembali dan penggantian dapat dipertimbangkan."
+            }
+        },
+        {
+            "code": "23.11",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-27 - Pengangkatan sisa akar gigi secara bedah",
+            "explanation": {
+                "indication": "Sisa akar gigi yang menimbulkan nyeri, infeksi atau indikasi lain dan memerlukan pengangkatan bedah terbatas. Kedekatan saraf/sinus dan kompleksitas dinilai melalui pemeriksaan serta radiograf bila diperlukan.",
+                "method": "Dokter gigi menjelaskan hasil pemeriksaan, memberikan anestesi lokal dan melakukan pengangkatan sisa akar sesuai kewenangan, merawat luka, mengontrol perdarahan dan memberi instruksi kontrol.",
+                "benefits": "Menghilangkan akar yang menjadi sumber infeksi atau keluhan serta mendukung penyembuhan.",
+                "risks": "Nyeri, bengkak, perdarahan, infeksi, luka pada jaringan, dry socket, akar tertinggal, gangguan saraf atau hubungan ke sinus bergantung lokasi, dan reaksi anestesi.",
+                "alternatives": "Pemantauan sisa akar terpilih bila lebih aman, atau rujukan bedah mulut; pemantauan dapat menyisakan risiko infeksi dan rujukan mungkin memerlukan kunjungan lain.",
+                "without_procedure": "Sisa akar bermasalah dapat menimbulkan infeksi berulang, nyeri atau menghambat perawatan berikutnya.",
+                "prognosis": "Bergantung lokasi dan kompleksitas; umumnya baik bila akar berhasil diangkat tanpa komplikasi."
+            }
+        },
+        {
+            "code": "23.71",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-28 - Perawatan saluran akar dengan irigasi",
+            "explanation": {
+                "indication": "Pulpitis ireversibel, nekrosis pulpa atau penyakit periapikal pada gigi yang masih layak dipertahankan. Kompleksitas saluran akar, restorabilitas dan kebutuhan radiograf/rujukan dinilai.",
+                "method": "Dokter gigi menjelaskan pilihan, memberikan anestesi bila perlu, mengisolasi gigi, membuka akses, membersihkan serta mengirigasi saluran akar, kemudian mengisi saluran dan merestorasi gigi sesuai tahap perawatan.",
+                "benefits": "Mengendalikan infeksi pulpa/periapikal, mengurangi nyeri dan mempertahankan gigi alami serta fungsi kunyah.",
+                "risks": "Nyeri atau bengkak pascaperawatan, infeksi menetap, alat patah, perforasi, irigasi keluar dari akar, gigi retak, kebutuhan perawatan ulang atau pencabutan.",
+                "alternatives": "Pencabutan menghilangkan gigi dan dapat memerlukan penggantian; rujukan konservasi gigi untuk kasus kompleks. Obat saja tidak menggantikan perawatan definitif.",
+                "without_procedure": "Infeksi dapat berlanjut, membentuk abses, meluas dan menyebabkan kehilangan gigi.",
+                "prognosis": "Cukup baik bila gigi dapat direstorasi dan saluran berhasil dirawat serta dikontrol; keberhasilan tidak dijamin."
+            }
+        },
+        {
+            "code": "24.0",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-29 - Insisi dan drainase abses gingiva/alveolar",
+            "explanation": {
+                "indication": "Abses odontogenik lokal yang memerlukan drainase dan dapat ditangani secara aman. Bengkak menyebar, demam berat, trismus berat, kesulitan menelan/bernapas atau infeksi ruang dalam dirujuk segera.",
+                "method": "Dokter gigi menilai lokasi serta penyebab, memberikan anestesi lokal, membuat akses drainase pada jaringan yang sesuai, merawat area dan menyusun terapi definitif atau rujukan.",
+                "benefits": "Mengurangi tekanan, nyeri dan kumpulan nanah serta membantu mengendalikan infeksi.",
+                "risks": "Nyeri, perdarahan, bengkak, infeksi berlanjut atau meluas, cedera jaringan sekitar, reaksi anestesi dan kebutuhan tindakan ulang.",
+                "alternatives": "Perawatan saluran akar atau pencabutan untuk menangani sumber infeksi bila sesuai; antibiotik sebagai tambahan pada indikasi tertentu, bukan pengganti drainase bila diperlukan. Rujukan bila kompleks.",
+                "without_procedure": "Infeksi dapat meluas ke wajah/leher, mengganggu jalan napas atau menimbulkan infeksi sistemik berat.",
+                "prognosis": "Baik pada abses lokal jika drainase dan sumber infeksi ditangani; kondisi berat memerlukan rujukan."
+            }
+        },
+        {
+            "code": "87.12",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "oral",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-30 - Radiografi gigi intraoral terpilih",
+            "explanation": {
+                "indication": "Pemeriksaan penunjang radiografi gigi terlokalisasi bila dibutuhkan untuk diagnosis karies, akar, jaringan periapikal, atau perencanaan perawatan; bukan pemeriksaan rutin tanpa indikasi.",
+                "method": "Jenis foto dan alasan dijelaskan, riwayat relevan termasuk kehamilan ditanyakan, sensor/film diposisikan dan gambar diambil dengan proteksi radiasi sesuai standar, lalu diinterpretasi.",
+                "benefits": "Memperlihatkan struktur gigi dan tulang yang tidak dapat dinilai lengkap melalui pemeriksaan langsung.",
+                "risks": "Paparan radiasi rendah tetapi tidak nol, rasa tidak nyaman atau refleks muntah, gambar dapat kurang jelas dan memerlukan pengulangan.",
+                "alternatives": "Pemeriksaan klinis saja memiliki keterbatasan; foto dari fasilitas rujukan atau teknik lain bila sesuai, dengan waktu dan paparan berbeda.",
+                "without_procedure": "Kelainan tersembunyi dapat terlewat dan perencanaan tindakan menjadi kurang akurat.",
+                "prognosis": "Pemeriksaan biasanya aman dengan justifikasi dan proteksi yang tepat; prognosis bergantung temuan klinis."
+            }
+        },
+        {
+            "code": "23.41",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-31 - Pemasangan mahkota gigi (crown)",
+            "explanation": {
+                "indication": "Gigi dengan kerusakan struktur luas atau setelah perawatan saluran akar yang memerlukan perlindungan mahkota dan masih dapat dipertahankan. Kondisi periodontal dan restorabilitas dinilai.",
+                "method": "Dokter gigi menjelaskan pilihan bahan, menyiapkan gigi dan melakukan pencetakan/pemindaian, memasang mahkota sementara bila diperlukan, kemudian menyesuaikan dan memasang mahkota definitif.",
+                "benefits": "Mengembalikan bentuk, fungsi kunyah dan melindungi struktur gigi yang tersisa.",
+                "risks": "Ngilu, iritasi gusi, gangguan gigitan, karies tepi, mahkota lepas/retak, reaksi bahan atau kebutuhan perawatan saluran akar.",
+                "alternatives": "Restorasi langsung atau indirek yang lebih konservatif bila memenuhi indikasi; dapat memiliki keterbatasan daya tahan. Rujukan prostodonsia bila kompleks.",
+                "without_procedure": "Gigi yang lemah dapat patah atau fungsi kunyah terganggu; risiko kehilangan gigi bergantung kondisinya.",
+                "prognosis": "Baik bila indikasi tepat, kebersihan mulut terjaga dan kontrol dilakukan; mahkota dapat memerlukan penggantian."
+            }
+        },
+        {
+            "code": "24.32",
+            "release": "ICD9CM_2010",
+            "clinic_type": "gigi",
+            "version": "KP-2026-v1",
+            "mode": "written",
+            "trigger_condition": null,
+            "sop_reference": "DRAF usulan SPO/KP-KEMENPAR/IC-32 - Penjahitan luka gingiva sederhana",
+            "explanation": {
+                "indication": "Luka robek gingiva yang perlu ditutup setelah pemeriksaan trauma gigi, kedalaman, kontaminasi dan perdarahan. Trauma kompleks atau cedera rahang dirujuk.",
+                "method": "Luka diperiksa, dibersihkan dan diberi anestesi sesuai kebutuhan; tepi luka dirapatkan dengan jahitan, perdarahan diperiksa dan kontrol direncanakan.",
+                "benefits": "Membantu penyembuhan gingiva, mengontrol perdarahan dan melindungi jaringan yang cedera.",
+                "risks": "Nyeri, bengkak, perdarahan, infeksi, reaksi anestesi, jahitan lepas, parut atau gangguan penyembuhan.",
+                "alternatives": "Perawatan konservatif tanpa jahitan untuk luka kecil terpilih; rujukan bedah mulut untuk luka dalam atau kompleks.",
+                "without_procedure": "Perdarahan dapat berlanjut, luka terbuka lebih lama atau infeksi berkembang.",
+                "prognosis": "Umumnya baik pada luka sederhana tanpa cedera struktur dalam; pemulihan bergantung luas trauma."
+            }
+        }
+    ]
+}

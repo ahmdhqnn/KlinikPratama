@@ -225,7 +225,7 @@ class ProcedureConsentFlowTest extends TestCase
         $showUrl = route('procedure-consent.show', [$visit, $procedure]);
         $this->actingAs($doctor)->post($masterUrl, $payload)->assertForbidden();
         $this->actingAs($admin)->post($masterUrl, $payload)->assertSessionHasNoErrors();
-        $template = ProcedureConsentTemplate::sole();
+        $template = ProcedureConsentTemplate::where('release', 'TEST')->sole();
         $this->get(route('master.consent-templates.index'))->assertInertia(fn (Assert $page) => $page
             ->component('master/terminologi/consent-templates')
             ->where('templates.0.active', false));

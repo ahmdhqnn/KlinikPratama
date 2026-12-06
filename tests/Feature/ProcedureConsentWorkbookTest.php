@@ -29,7 +29,7 @@ class ProcedureConsentWorkbookTest extends TestCase
 
         $this->post(route('master.consent-templates.import'), ['file' => $this->workbook([$this->row()], ['published_at'])])
             ->assertRedirect(route('master.consent-templates.index'))->assertSessionHasNoErrors();
-        $draft = ProcedureConsentTemplate::sole();
+        $draft = ProcedureConsentTemplate::where('release', 'TEST')->sole();
         $this->assertNull($draft->published_at);
         $this->assertSame('=TEKS', $draft->explanation['indication']);
 
@@ -47,7 +47,7 @@ class ProcedureConsentWorkbookTest extends TestCase
         $this->terminology();
         $this->post(route('master.consent-templates.import'), ['file' => $this->workbook([$this->row(), $this->row()])])
             ->assertSessionHasErrors('file');
-        $this->assertDatabaseCount('procedure_consent_templates', 0);
+        $this->assertDatabaseMissing('procedure_consent_templates', ['release' => 'TEST']);
         $this->assertDatabaseMissing('clinical_audit_events', ['action' => 'procedure_consent_template.imported']);
     }
 
