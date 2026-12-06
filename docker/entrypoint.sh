@@ -27,6 +27,7 @@ php artisan clinic:verify-database || {
     echo "[entrypoint] Database not in a migratable state; refusing to start." >&2
     exit 1
 }
+php artisan migrate --force
 php artisan storage:link --quiet || true
 
 # Bangun cache sebagai pemilik berkas, bukan root, agar restart berikutnya
