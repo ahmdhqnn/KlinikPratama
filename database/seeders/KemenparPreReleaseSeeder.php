@@ -20,6 +20,7 @@ use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -95,6 +96,8 @@ class KemenparPreReleaseSeeder extends Seeder
 
         $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
         $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        LayananPoli::seedDefaults($poliUmum);
+        LayananPoli::seedDefaults($poliGigi);
         $poliUmum->update(['depo_obat_id' => $depoUmum->id]);
         $poliGigi->update(['depo_obat_id' => $depoGigi->id]);
         Poliklinik::query()->updateOrCreate(
@@ -747,6 +750,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 'no_antrian' => $queueNo,
                 'pasien_id' => $patient->id,
                 'poliklinik_id' => $clinic->id,
+                'layanan_poli_id' => $visit->layanan_poli_id ?? $clinic->layananPoli()->active()->ordered()->value('id'),
                 'ruang_poli_id' => $room->id,
                 'dokter_id' => $doctor->id,
                 'registered_by' => $registrar->id,

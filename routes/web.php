@@ -241,6 +241,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::resource('poliklinik', PoliklinikController::class)->only(['index', 'show']);
         Route::post('poliklinik/{poliklinik}/ruang', [PoliklinikController::class, 'storeRuang'])->name('poliklinik.ruang.store');
         Route::put('poliklinik/ruang/{ruang}', [PoliklinikController::class, 'updateRuang'])->name('poliklinik.ruang.update');
+        Route::post('poliklinik/{poliklinik}/layanan', [PoliklinikController::class, 'storeLayanan'])->name('poliklinik.layanan.store');
+        Route::put('poliklinik/layanan/{layanan}', [PoliklinikController::class, 'updateLayanan'])->name('poliklinik.layanan.update');
         Route::post('poliklinik/{poliklinik}/tindakan', [PoliklinikController::class, 'storeTindakan'])->name('poliklinik.tindakan.store');
         Route::put('poliklinik/tindakan/{tindakan}', [PoliklinikController::class, 'updateTindakan'])->name('poliklinik.tindakan.update');
 

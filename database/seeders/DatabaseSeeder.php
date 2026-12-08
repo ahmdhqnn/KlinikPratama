@@ -11,6 +11,7 @@ use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Pasien;
@@ -60,6 +61,8 @@ class DatabaseSeeder extends Seeder
         // Poliklinik
         $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
         $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        LayananPoli::seedDefaults($poliUmum);
+        LayananPoli::seedDefaults($poliGigi);
         $poliKia = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => false]);
 
         foreach ([$poliUmum, $poliGigi] as $clinic) {
@@ -245,6 +248,7 @@ class DatabaseSeeder extends Seeder
 
         // Sample Kunjungan Aktif & Selesai
         $kunjunganSelesai = Kunjungan::create([
+            'layanan_poli_id' => $poliUmum->layananPoli()->where('kode', 'PU-UMUM')->value('id'),
             'no_kunjungan' => 'KNJ-'.now()->format('Ymd').'-0001',
             'pasien_id' => $pasien1->id,
             'poliklinik_id' => $poliUmum->id,
@@ -327,6 +331,7 @@ class DatabaseSeeder extends Seeder
 
         // Kunjungan 2: Antrian Menunggu
         Kunjungan::create([
+            'layanan_poli_id' => $poliUmum->layananPoli()->where('kode', 'PU-KONTROL')->value('id'),
             'no_kunjungan' => 'KNJ-'.now()->format('Ymd').'-0002',
             'pasien_id' => $pasien2->id,
             'poliklinik_id' => $poliUmum->id,
@@ -339,6 +344,7 @@ class DatabaseSeeder extends Seeder
 
         // Kunjungan 3: Sedang Screening
         $kunjungan3 = Kunjungan::create([
+            'layanan_poli_id' => $poliGigi->layananPoli()->where('kode', 'PG-PERIKSA')->value('id'),
             'dokter_id' => $dokter->id,
             'no_kunjungan' => 'KNJ-'.now()->format('Ymd').'-0003',
             'pasien_id' => $pasien3->id,

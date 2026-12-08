@@ -48,6 +48,11 @@ class Poliklinik extends Model
         return $this->hasMany(RuangPoli::class);
     }
 
+    public function layananPoli(): HasMany
+    {
+        return $this->hasMany(LayananPoli::class);
+    }
+
     public function tindakan(): HasMany
     {
         return $this->hasMany(Tindakan::class);

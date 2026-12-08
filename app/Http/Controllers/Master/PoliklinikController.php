@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Master;
 use App\ClinicalAuditRecorder;
 use App\ClinicScopeResolver;
 use App\Http\Controllers\Controller;
+use App\Models\LayananPoli;
 use App\Models\Poliklinik;
 use App\Models\RuangPoli;
 use App\Models\Tindakan;
@@ -74,6 +75,7 @@ class PoliklinikController extends Controller
         abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
         $poliklinik->load([
             'ruangPoli' => fn ($query) => $query->orderBy('nama'),
+            'layananPoli' => fn ($query) => $query->ordered(),
             'tindakan' => fn ($query) => $query->where('kategori', 'medis')->orderBy('kode')->orderBy('nama'),
         ]);
 
@@ -90,6 +92,14 @@ class PoliklinikController extends Controller
                     'satusehatLocationId' => $room->satusehat_location_id,
                     'physicalTypeCode' => $room->physical_type_code ?? 'ro',
                     'active' => $room->is_active,
+                ])->values(),
+                'services' => $poliklinik->layananPoli->map(fn (LayananPoli $service): array => [
+                    'id' => $service->id,
+                    'code' => $service->kode,
+                    'name' => $service->nama,
+                    'description' => $service->deskripsi,
+                    'order' => $service->urutan,
+                    'active' => $service->is_active,
                 ])->values(),
                 'treatments' => $poliklinik->tindakan->map(fn (Tindakan $item): array => [
                     'id' => $item->id,
@@ -126,6 +136,52 @@ class PoliklinikController extends Controller
         ]);
 
         return back()->with('success', 'Ruang poli berhasil ditambahkan.');
+    }
+
+    public function storeLayanan(Request $request, Poliklinik $poliklinik, ClinicalAuditRecorder $audit): RedirectResponse
+    {
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $poliklinik->id);
+        abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
+        $request->merge([
+            'kode' => is_string($request->input('kode')) ? trim($request->input('kode')) : $request->input('kode'),
+            'nama' => is_string($request->input('nama')) ? trim($request->input('nama')) : $request->input('nama'),
+        ]);
+        $data = $request->validate([
+            'kode' => ['required', 'string', 'max:32', Rule::unique('layanan_poli')->where('poliklinik_id', $poliklinik->id)],
+            'nama' => ['required', 'string', 'max:120'],
+            'deskripsi' => ['nullable', 'string', 'max:255'],
+            'urutan' => ['required', 'integer', 'between:0,65535'],
+        ]);
+        $service = $poliklinik->layananPoli()->create([
+            ...$data,
+            'kode' => trim($data['kode']),
+            'nama' => trim($data['nama']),
+            'is_active' => true,
+        ]);
+        $audit->record($request, 'master_layanan_poli.created', metadata: ['layanan_poli_id' => $service->id, 'poliklinik_id' => $poliklinik->id]);
+
+        return back()->with('success', 'Jenis layanan poli berhasil ditambahkan.');
+    }
+
+    public function updateLayanan(Request $request, LayananPoli $layanan, ClinicalAuditRecorder $audit): RedirectResponse
+    {
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $layanan->poliklinik_id);
+        abort_unless(in_array($layanan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
+        $request->merge([
+            'kode' => is_string($request->input('kode')) ? trim($request->input('kode')) : $request->input('kode'),
+            'nama' => is_string($request->input('nama')) ? trim($request->input('nama')) : $request->input('nama'),
+        ]);
+        $data = $request->validate([
+            'kode' => ['required', 'string', 'max:32', Rule::unique('layanan_poli')->where('poliklinik_id', $layanan->poliklinik_id)->ignore($layanan)],
+            'nama' => ['required', 'string', 'max:120'],
+            'deskripsi' => ['nullable', 'string', 'max:255'],
+            'urutan' => ['required', 'integer', 'between:0,65535'],
+            'is_active' => ['required', 'boolean'],
+        ]);
+        $layanan->update([...$data, 'kode' => trim($data['kode']), 'nama' => trim($data['nama'])]);
+        $audit->record($request, 'master_layanan_poli.updated', metadata: ['layanan_poli_id' => $layanan->id, 'poliklinik_id' => $layanan->poliklinik_id, 'is_active' => $layanan->is_active]);
+
+        return back()->with('success', 'Jenis layanan poli berhasil diperbarui.');
     }
 
     public function updateRuang(Request $request, RuangPoli $ruang): RedirectResponse

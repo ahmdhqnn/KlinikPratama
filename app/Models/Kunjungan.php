@@ -28,7 +28,7 @@ class Kunjungan extends Model
     protected $table = 'kunjungan';
 
     protected $fillable = [
-        'no_kunjungan', 'no_antrian', 'satusehat_encounter_id', 'pasien_id', 'poliklinik_id', 'ruang_poli_id', 'dokter_id',
+        'no_kunjungan', 'no_antrian', 'satusehat_encounter_id', 'pasien_id', 'poliklinik_id', 'layanan_poli_id', 'ruang_poli_id', 'dokter_id',
         'tanggal', 'arrived_at', 'finished_at', 'status', 'jenis_pasien', 'catatan', 'hak_layanan_snapshot', 'verified_by', 'verified_at',
         'unit_kerja', 'kategori_peserta', 'tindakan_started_at',
         'kontrol_asal_id', 'kontrol_pending', 'kontrol_catatan', 'rujukan_internal_id',
@@ -80,6 +80,11 @@ class Kunjungan extends Model
     public function ruangPoli(): BelongsTo
     {
         return $this->belongsTo(RuangPoli::class, 'ruang_poli_id');
+    }
+
+    public function layananPoli(): BelongsTo
+    {
+        return $this->belongsTo(LayananPoli::class, 'layanan_poli_id');
     }
 
     public function generalConsent(): BelongsTo

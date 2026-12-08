@@ -39,8 +39,17 @@ interface ClinicTreatmentItem {
     active: boolean;
 }
 
+interface ClinicServiceItem {
+    id: number;
+    code: string;
+    name: string;
+    description: string | null;
+    order: number;
+    active: boolean;
+}
+
 interface Props {
-    clinic: { id: number; code: string; name: string; type?: string; rooms: RoomItem[]; treatments?: ClinicTreatmentItem[] };
+    clinic: { id: number; code: string; name: string; type?: string; rooms: RoomItem[]; treatments?: ClinicTreatmentItem[]; services: ClinicServiceItem[] };
     consentModes?: Record<string, string>;
 }
 
@@ -58,10 +67,13 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
     const rooms = clinic.rooms.filter((room) => (room.name.toLocaleLowerCase('id-ID').includes(search) || (room.code ?? '').toLocaleLowerCase('id-ID').includes(search))
         && (!status || room.active === (status === 'aktif')));
     const treatments = clinic.treatments ?? [];
+    const services = clinic.services;
     const [roomPage, setRoomPage] = useState(1);
     const [treatmentPage, setTreatmentPage] = useState(1);
+    const [servicePage, setServicePage] = useState(1);
     const pagedRooms = paginateItems(rooms, roomPage, 10);
     const pagedTreatments = paginateItems(treatments, treatmentPage, 10);
+    const pagedServices = paginateItems(services, servicePage, 10);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const form = useForm({ kode: '', nama: '', satusehat_location_id: '', physical_type_code: 'ro', is_active: true });
@@ -76,6 +88,30 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
         consent_mode: 'general_consent' as 'general_consent' | 'oral' | 'written',
         is_active: true,
     });
+    const [serviceOpen, setServiceOpen] = useState(false);
+    const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
+    const serviceForm = useForm({ kode: '', nama: '', deskripsi: '', urutan: 0, is_active: true });
+
+    function resetService() {
+        setServiceOpen(false);
+        setEditingServiceId(null);
+        serviceForm.reset();
+        serviceForm.clearErrors();
+    }
+
+    function editService(item: ClinicServiceItem) {
+        setEditingServiceId(item.id);
+        serviceForm.clearErrors();
+        serviceForm.setData({ kode: item.code, nama: item.name, deskripsi: item.description ?? '', urutan: item.order, is_active: item.active });
+        setServiceOpen(true);
+    }
+
+    function saveService(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const options = { preserveScroll: true, onSuccess: resetService };
+        if (editingServiceId !== null) serviceForm.put(`/master/poliklinik/layanan/${editingServiceId}`, options);
+        else serviceForm.post(`/master/poliklinik/${clinic.id}/layanan`, options);
+    }
 
     function saveRoom(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -134,11 +170,14 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
 
     return (
         <>
-            <Head title={`Ruang Periksa · ${clinic.name}`} />
+            <Head title={`Master Poliklinik · ${clinic.name}`} />
             <div className="space-y-6">
                 <PageHeaderWithActions
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            <Button onClick={() => { resetService(); setServiceOpen(true); }} size="sm" type="button" variant="secondary">
+                                <Plus className="size-4" />Tambah layanan
+                            </Button>
                             <Button onClick={() => { resetTreatment(); setTreatmentOpen(true); }} size="sm" type="button" variant="secondary">
                                 <Plus className="size-4" />Tambah tindakan
                             </Button>
@@ -149,8 +188,8 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                     }
                     backHref="/master/poliklinik"
                     backLabel="Kembali ke poliklinik"
-                    eyebrow="Ruang pemeriksaan & master tindakan"
-                    subtitle={`Kode poli ${clinic.code} · Kelola ruang periksa, Location ID SATUSEHAT, dan klasifikasi persetujuan tindakan`}
+                    eyebrow="Ruang pemeriksaan, jenis layanan & master tindakan"
+                    subtitle={`Kode poli ${clinic.code} · Kelola ruang periksa, jenis layanan, dan klasifikasi persetujuan tindakan`}
                     title={clinic.name}
                 />
 
@@ -193,6 +232,24 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                                     <TableCell className="text-center"><ActionButton type="button" onClick={() => edit(room)} action="edit" label={`Edit ruang ${room.name}`} /></TableCell>
                                 </TableRow>
                             )) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Tidak ada ruang periksa yang sesuai." /></TableCell></TableRow>}
+                        </TableBody>
+                    </Table>
+                </ReportTableCard>
+
+                <ReportTableCard title="Jenis Layanan Poli" description={`Layanan pendaftaran ${clinic.name}`} icon={<Stethoscope className="size-5" />} onPageChange={setServicePage} pagination={pagedServices}>
+                    <Table className="min-w-[40rem]">
+                        <TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Nama layanan</TableHead><TableHead>Deskripsi</TableHead><TableHead>Urutan</TableHead><TableHead>Status</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader>
+                        <TableBody>
+                            {pagedServices.items.length ? pagedServices.items.map((item) => (
+                                <TableRow key={item.id}>
+                                    <TableCell className="font-semibold tabular-nums">{item.code}</TableCell>
+                                    <TableCell className="font-medium">{item.name}</TableCell>
+                                    <TableCell>{item.description || '—'}</TableCell>
+                                    <TableCell className="tabular-nums">{item.order}</TableCell>
+                                    <TableCell><Badge variant={item.active ? 'success' : 'secondary'}>{item.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
+                                    <TableCell className="text-center"><ActionButton type="button" onClick={() => editService(item)} action="edit" label={`Edit layanan ${item.name}`} /></TableCell>
+                                </TableRow>
+                            )) : <TableRow><TableCell colSpan={6}><Empty size="compact" title="Belum ada jenis layanan poli." /></TableCell></TableRow>}
                         </TableBody>
                     </Table>
                 </ReportTableCard>
@@ -242,6 +299,22 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                     </Table>
                 </ReportTableCard>
             </div>
+
+            <Dialog open={serviceOpen} onOpenChange={(next) => { if (!next && !serviceForm.processing) resetService(); }}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>{editingServiceId === null ? 'Tambah jenis layanan poli' : 'Edit jenis layanan poli'}</DialogTitle><DialogDescription>{clinic.name}</DialogDescription></DialogHeader>
+                    <form className="space-y-4" onSubmit={saveService}>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field error={serviceForm.errors.kode} htmlFor="service-code" label="Kode layanan" required><Input id="service-code" maxLength={32} required value={serviceForm.data.kode} onChange={(event) => serviceForm.setData('kode', event.target.value)} /></Field>
+                            <Field error={serviceForm.errors.urutan} htmlFor="service-order" label="Urutan" required><Input id="service-order" type="number" min={0} max={65535} required value={serviceForm.data.urutan} onChange={(event) => serviceForm.setData('urutan', Number(event.target.value))} /></Field>
+                        </div>
+                        <Field error={serviceForm.errors.nama} htmlFor="service-name" label="Nama layanan" required><Input id="service-name" maxLength={120} required value={serviceForm.data.nama} onChange={(event) => serviceForm.setData('nama', event.target.value)} /></Field>
+                        <Field error={serviceForm.errors.deskripsi} htmlFor="service-description" label="Deskripsi"><Input id="service-description" maxLength={255} value={serviceForm.data.deskripsi} onChange={(event) => serviceForm.setData('deskripsi', event.target.value)} /></Field>
+                        {editingServiceId !== null && <Field error={serviceForm.errors.is_active} htmlFor="service-status" label="Status"><Select id="service-status" value={String(serviceForm.data.is_active)} onChange={(event) => serviceForm.setData('is_active', event.target.value === 'true')}><option value="true">Aktif</option><option value="false">Nonaktif</option></Select></Field>}
+                        <FormActionFooter className="pt-3"><Button disabled={serviceForm.processing} type="button" variant="secondary" onClick={resetService}>Batal</Button><Button disabled={serviceForm.processing} type="submit">{serviceForm.processing ? 'Menyimpan…' : 'Simpan layanan'}</Button></FormActionFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={open} onOpenChange={(next) => { if (!next && !form.processing) reset(); }}>
                 <DialogContent>
