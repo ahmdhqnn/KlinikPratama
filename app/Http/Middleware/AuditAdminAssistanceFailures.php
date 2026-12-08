@@ -16,7 +16,7 @@ class AuditAdminAssistanceFailures
     {
         $response = $next($request);
 
-        if (! $request->user()?->isAdmin() || ! in_array($request->method(), self::WRITE_METHODS, true)) {
+        if (! $request->user()?->isAnyAdmin() || ! in_array($request->method(), self::WRITE_METHODS, true)) {
             return $response;
         }
 

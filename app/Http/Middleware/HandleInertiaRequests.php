@@ -3,8 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\ClinicalWorkflowSettings;
+use App\ClinicScopeResolver;
 use App\DoctorAccessService;
-use App\FarmasiClinicResolver;
 use App\Models\Kunjungan;
 use App\Models\ProcedureSignatureSession;
 use App\Models\RujukanInternal;
@@ -49,12 +49,7 @@ class HandleInertiaRequests extends Middleware
             return parent::share($request);
         }
         $user = $request->user();
-        $practiceClinic = match ($user?->role) {
-            'dokter' => ($user->nakes?->is_active ? $user->nakes->poliklinik : null),
-            'perawat' => app(PerawatClinicResolver::class)->assignedNakes($user)?->poliklinik,
-            'farmasi' => app(FarmasiClinicResolver::class)->clinic($user),
-            default => null,
-        };
+        $practiceClinic = $user ? app(ClinicScopeResolver::class)->clinic($user) : null;
 
         return [
             ...parent::share($request),
@@ -73,6 +68,8 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user ? [
                     ...$user->only('id', 'name', 'email', 'role'),
+                    'isSuperAdmin' => $user->isSuperAdmin(),
+                    'clinicId' => $practiceClinic?->id,
                     'roleLabel' => $user->role_label,
                     'canManageMedicines' => ClinicalWorkflowSettings::canManageMedicines($user),
                     'clinicType' => $practiceClinic?->is_active ? $practiceClinic->jenis : null,
@@ -95,16 +92,29 @@ class HandleInertiaRequests extends Middleware
     /** @return array{assessment: int, treatments: int, examinations: int, handovers: int}|null */
     private function adminQueues(Request $request): ?array
     {
-        if ($request->user()?->role !== 'admin') {
+        $user = $request->user();
+        if (! $user?->isAnyAdmin()) {
             return null;
         }
 
+        $clinicId = null;
+        $nurses = app(NurseQueueCounts::class);
         $dueVisits = Kunjungan::query()->whereDate('tanggal', '<=', today()->toDateString());
+        if ($user->isSuperAdmin()) {
+            $counts = $nurses->forAllClinics();
+        } else {
+            if (app(ClinicScopeResolver::class)->clinic($user) === null) {
+                return ['assessment' => 0, 'treatments' => 0, 'examinations' => 0, 'handovers' => 0];
+            }
+            $clinicId = app(ClinicScopeResolver::class)->requireClinicId($user);
+            $counts = $nurses->forClinic($clinicId);
+            $dueVisits->where('poliklinik_id', $clinicId);
+        }
 
         return [
-            ...app(NurseQueueCounts::class)->forAllClinics(),
+            ...$counts,
             'examinations' => $dueVisits->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
-            'handovers' => $this->pendingHandovers(),
+            'handovers' => $this->pendingHandovers($clinicId),
         ];
     }
 
@@ -223,9 +233,9 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $clinicId = app(FarmasiClinicResolver::class)->optionalClinicId($request->user());
+        $clinic = app(ClinicScopeResolver::class)->clinic($request->user());
 
-        return ['handovers' => $this->pendingHandovers($clinicId)];
+        return ['handovers' => $clinic ? $this->pendingHandovers($clinic->id) : 0];
     }
 
     private function registrationReferralCount(Request $request): ?int
@@ -234,7 +244,13 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        return RujukanInternal::query()->where('status', 'menunggu')
+        $clinics = app(ClinicScopeResolver::class);
+        if ($clinics->clinic($request->user()) === null) {
+            return 0;
+        }
+        $clinicId = $clinics->requireClinicId($request->user());
+
+        return RujukanInternal::query()->where('ke_poli_id', $clinicId)->where('status', 'menunggu')
             ->whereHas('kunjungan', fn (Builder $visit) => $visit->where('status', '!=', 'batal'))
             ->whereHas('kePoli', fn (Builder $clinic) => $clinic->where('is_active', true)->whereIn('jenis', ['umum', 'gigi']))
             ->whereDoesntHave('kunjunganTujuanTerakhir', fn (Builder $visit) => $visit

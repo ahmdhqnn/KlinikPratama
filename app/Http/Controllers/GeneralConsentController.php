@@ -30,7 +30,7 @@ class GeneralConsentController extends Controller
     private function authorizeVisit(Request $request, Kunjungan $visit, bool $write = false): void
     {
         $user = $request->user();
-        abort_unless($user?->is_active && ($write ? ClinicalWorkflowSettings::canRecordGeneralConsent($user) : in_array($user->role, ['admin', 'pendaftaran', 'dokter', 'perawat'], true)), 403);
+        abort_unless($user?->is_active && ($write ? ClinicalWorkflowSettings::canRecordGeneralConsent($user) : ($user->isAnyAdmin() || in_array($user->role, ['pendaftaran', 'dokter', 'perawat'], true))), 403);
         if (in_array($user->role, ['dokter', 'perawat'], true)) {
             Gate::authorize('viewClinical', $visit);
         }
@@ -193,8 +193,8 @@ class GeneralConsentController extends Controller
     private function authorizePatientConsentView(Request $request, Kunjungan $originVisit): void
     {
         $user = $request->user();
-        abort_unless($user?->is_active && in_array($user->role, ['admin', 'pendaftaran', 'dokter', 'perawat'], true), 403);
-        if (in_array($user->role, ['admin', 'pendaftaran'], true)) {
+        abort_unless($user?->is_active && ($user->isAnyAdmin() || in_array($user->role, ['pendaftaran', 'dokter', 'perawat'], true)), 403);
+        if ($user->isAnyAdmin() || $user->role === 'pendaftaran') {
             return;
         }
         if (Gate::allows('viewClinical', $originVisit)) {

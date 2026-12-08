@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\ClinicScopeResolver;
 use App\PracticeScheduleAccess;
 use Closure;
 use Illuminate\Http\Request;
@@ -31,8 +32,12 @@ class EnsureRegistrationRole
             return $next($request);
         }
 
-        if (! in_array($request->user()->role, ['admin', 'pendaftaran'], true)) {
+        if (! in_array($request->user()->role, ['super_admin', 'admin', 'pendaftaran'], true)) {
             abort(403, 'Akun Anda tidak memiliki akses ke layanan ini.');
+        }
+
+        if (! $request->user()->isSuperAdmin()) {
+            app(ClinicScopeResolver::class)->requireClinicId($request->user());
         }
 
         return $next($request);

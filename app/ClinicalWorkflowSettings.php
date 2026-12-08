@@ -112,7 +112,7 @@ class ClinicalWorkflowSettings
         if (! $user->is_active) {
             return false;
         }
-        if ($user->role === 'admin') {
+        if ($user->isSuperAdmin()) {
             return true;
         }
         if ($user->role !== 'farmasi') {
@@ -125,12 +125,12 @@ class ClinicalWorkflowSettings
 
     public static function canManageMembership(User $user): bool
     {
-        return $user->is_active && ($user->role === 'admin' || ($user->role === 'pendaftaran' && self::current()['registration_membership_manage'] === 'aktif'));
+        return $user->is_active && ($user->isAnyAdmin() || ($user->role === 'pendaftaran' && self::current()['registration_membership_manage'] === 'aktif'));
     }
 
     public static function canRecordGeneralConsent(User $user): bool
     {
-        return $user->is_active && (in_array($user->role, ['admin', 'pendaftaran'], true)
+        return $user->is_active && (($user->isAnyAdmin() || $user->role === 'pendaftaran')
             || ($user->role === 'perawat' && self::current()['nurse_general_consent'] === 'aktif'));
     }
 

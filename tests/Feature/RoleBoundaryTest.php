@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -12,7 +13,8 @@ class RoleBoundaryTest extends TestCase
 
     public function test_admin_cannot_open_pharmacy_services_or_identifiable_reports(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
 
         foreach (['pelayanan.farmasi.index', 'farmasi.pemberian-obat.index', 'farmasi.pemberian-obat.create', 'farmasi.resep-luar.index', 'farmasi.laporan', 'farmasi.laporan.pemberian-langsung', 'farmasi.laporan.resep-luar'] as $routeName) {
             $this->actingAs($admin)->get(route($routeName))->assertForbidden();
@@ -21,7 +23,8 @@ class RoleBoundaryTest extends TestCase
 
     public function test_admin_registration_entry_points_are_available_but_inactive_admin_is_denied(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         foreach (['pendaftaran.pendaftaran-baru', 'pendaftaran.kunjungan-per-poli', 'pendaftaran.jadwal-praktik'] as $routeName) {
             $this->actingAs($admin)->get(route($routeName))->assertOk();
         }

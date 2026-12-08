@@ -29,6 +29,7 @@ class RouteAccessInventoryTest extends TestCase
         $roleMiddleware = [
             'App\\Http\\Middleware\\EnsureRole',
             'App\\Http\\Middleware\\EnsureAdminRole',
+            'App\\Http\\Middleware\\EnsureSuperAdminRole',
             'App\\Http\\Middleware\\EnsureRegistrationRole',
         ];
 

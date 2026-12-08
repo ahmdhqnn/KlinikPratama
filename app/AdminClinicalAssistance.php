@@ -27,7 +27,7 @@ final class AdminClinicalAssistance
 
     public function active(Request $request, Kunjungan $visit): bool
     {
-        return $request->user()?->role === 'admin'
+        return $request->user()?->isAnyAdmin()
             && DB::table('admin_clinical_assistances')->where('actor_id', $request->user()->id)
                 ->where('kunjungan_id', $visit->id)->where('dokter_id', $visit->dokter_id)
                 ->where('poliklinik_id', $visit->poliklinik_id)->where('service_date', $visit->tanggal->toDateString())
@@ -36,9 +36,10 @@ final class AdminClinicalAssistance
 
     public function authorizeDraft(Request $request, Kunjungan $visit): void
     {
-        if ($request->user()->role !== 'admin') {
+        if (! $request->user()->isAnyAdmin()) {
             return;
         }
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $visit->poliklinik_id);
         abort_unless($this->active($request, $visit), 403, 'Mulai bantuan pemeriksaan dengan alasan terlebih dahulu.');
         abort_unless($visit->dokter?->is_active && $visit->dokter->jabatan === 'dokter', 422, 'Dokter penanggung jawab harus aktif.');
         abort_if($request->filled('dokter_id') && (int) $request->input('dokter_id') !== $visit->dokter_id, 422, 'Bantuan admin tidak mengubah dokter penanggung jawab.');

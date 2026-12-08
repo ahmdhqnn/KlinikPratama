@@ -424,7 +424,7 @@ class PersuratanController extends Controller
 
     private function authorizeTemplateManagement(User $user): void
     {
-        abort_unless($user->role === 'admin', 403);
+        abort_unless($user->isSuperAdmin(), 403);
     }
 
     private function authorizeLetterIssue(User $user, Kunjungan $visit, ClinicalNoteRecorder $notes): void

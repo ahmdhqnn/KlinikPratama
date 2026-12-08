@@ -19,7 +19,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_admin_cannot_open_clinical_services_or_json_endpoints(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $patient = Pasien::create(['nama' => 'Pasien Sintetis', 'no_rm' => 'RM-HARDEN']);
         $this->actingAs($admin);
         foreach (['pelayanan.screening.index', 'pelayanan.pemeriksaan.index', 'pelayanan.tindakan.index', 'pelayanan.farmasi.index', 'farmasi.pemberian-obat.create', 'farmasi.pasien'] as $route) {
@@ -31,7 +31,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_administrative_report_contains_only_aggregate_data(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $visit = $this->visit();
         $response = $this->actingAs($admin)->get(route('laporan.kunjungan'));
         $response->assertInertia(fn (Assert $page) => $page->component('laporan/agregat')->has('rows', 1)->where('rows.0.total', 1)->missing('visits')->missing('rows.0.patient'));
@@ -41,7 +41,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_legacy_delete_cancels_with_reason_and_preserves_the_visit(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $visit = $this->visit();
         $this->actingAs($admin)->delete(route('pelayanan.kunjungan.destroy', $visit))->assertSessionHasErrors('reason');
         $this->delete(route('pelayanan.kunjungan.destroy', $visit), ['reason' => 'Pasien membatalkan jadwal'])->assertRedirect();
@@ -53,7 +53,7 @@ class ClinicalSecurityHardeningTest extends TestCase
     public function test_polling_does_not_extend_idle_and_expired_activity_cannot_revive_session(): void
     {
         $this->freezeTime();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $this->actingAs($admin)->get('/')->assertOk();
         $this->travel(14)->minutes();
         $this->get('/')->assertOk();
@@ -65,7 +65,7 @@ class ClinicalSecurityHardeningTest extends TestCase
     public function test_activity_returns_the_server_deadline_and_does_not_accept_disabled_accounts(): void
     {
         $this->freezeTime();
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = $this->poliAdmin();
         $this->actingAs($user)->postJson(route('session.activity'))->assertOk()
             ->assertJsonPath('userId', $user->id)
             ->assertJsonPath('expiresAt', now()->addMinutes(15)->timestamp * 1000)
@@ -77,7 +77,7 @@ class ClinicalSecurityHardeningTest extends TestCase
     public function test_session_status_identifies_account_without_extending_idle_time(): void
     {
         $this->freezeTime();
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = $this->poliAdmin();
         $this->actingAs($user)->getJson(route('session.status'))->assertOk()->assertJsonPath('userId', $user->id);
         $deadline = now()->addMinutes(15)->timestamp * 1000;
         $this->travel(14)->minutes();
@@ -89,7 +89,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_password_reset_revokes_existing_session_and_requires_a_new_personal_password(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $this->actingAs($admin)->post(route('users.reset-password', $doctor), ['password' => 'Temporary123!'])->assertRedirect();
         $this->assertTrue($doctor->fresh()->must_change_password);
@@ -111,10 +111,17 @@ class ClinicalSecurityHardeningTest extends TestCase
         $this->assertStringNotContainsString('do-not-log-this', json_encode($event));
     }
 
+    private function poliAdmin(array $attributes = []): User
+    {
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'HARDEN'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+
+        return User::factory()->create([...$attributes, 'role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+    }
+
     private function visit(): Kunjungan
     {
         $patient = Pasien::create(['nama' => 'Pasien Rahasia Sintetis', 'no_rm' => 'RM-SECURITY']);
-        $clinic = Poliklinik::create(['kode' => 'HARDEN', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'HARDEN'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
 
         return Kunjungan::create(['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'no_kunjungan' => 'KNJ-SECURITY', 'tanggal' => today(), 'status' => 'menunggu']);
     }
@@ -149,9 +156,19 @@ class ClinicalSecurityHardeningTest extends TestCase
         $this->artisan('clinic:security-check', ['--json' => true])->assertFailed();
     }
 
+    public function test_security_check_requires_both_active_role_slot_constraints(): void
+    {
+        foreach (['users_active_super_admin_unique', 'users_active_poli_slot_unique'] as $index) {
+            DB::beginTransaction();
+            Schema::table('users', fn ($table) => $table->dropUnique($index));
+            $this->artisan('clinic:security-check', ['--json' => true])->assertFailed();
+            DB::rollBack();
+        }
+    }
+
     public function test_admin_audit_exports_preserve_filters_and_never_export_raw_clinical_metadata(): void
     {
-        $admin = User::factory()->create(['name' => '=SUM(1,1)', 'role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin(['name' => '=SUM(1,1)']);
         DB::table('clinical_audit_events')->insert(['actor_id' => $admin->id, 'actor_role' => 'admin', 'action' => 'synthetic.export', 'occurred_at' => now(), 'metadata' => json_encode(['clinical_note' => 'PRIVATE-SYNTHETIC-CONTENT'])]);
         $this->actingAs($admin);
         $response = $this->get(route('admin.log-aktivitas.export', ['aksi' => 'synthetic.export']))->assertDownload();
@@ -176,7 +193,7 @@ class ClinicalSecurityHardeningTest extends TestCase
         $visit = $this->visit();
         $exam = $visit->pemeriksaan()->create(['status' => 'selesai']);
         $exam->diagnosa()->create(['kode_icd10' => 'J00', 'nama_diagnosa' => 'Diagnosis Sintetis', 'jenis' => 'utama']);
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $this->actingAs($admin)->get(route('pendaftaran.laporan-top-diagnosa'))->assertInertia(fn (Assert $page) => $page->where('summary.diagnosisCount', 0));
         $this->expandSyntheticDiagnosisPopulation($visit);
         $this->get(route('pendaftaran.laporan-top-diagnosa'))->assertInertia(fn (Assert $page) => $page->where('summary.diagnosisCount', 1)->where('diagnoses.data.0.count', 5));
@@ -184,7 +201,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_admin_identity_edit_cannot_overwrite_a_verified_clinical_allergy(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->poliAdmin();
         $patient = Pasien::create(['no_rm' => 'RM-ALLERGY-GUARD', 'nama' => 'Pasien Uji', 'riwayat_alergi' => 'Penisilin']);
         $this->actingAs($admin)->put(route('pelayanan.pasien.update', $patient), ['nama' => 'Pasien Uji Diperbarui', 'riwayat_alergi' => 'Tidak ada alergi'])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('Penisilin', $patient->fresh()->riwayat_alergi);
@@ -192,7 +209,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_excel_identifiers_keep_all_digits_and_whitespace_prefixed_text_is_never_a_formula(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         Pasien::create(['no_rm' => '000001', 'nama' => "\t=HYPERLINK(\"https://example.test\",\"synthetic\")", 'nik' => '0123456789012345', 'telepon' => '001234567890']);
         $response = $this->actingAs($admin)->get(route('pelayanan.pasien.export'))->assertDownload();
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();

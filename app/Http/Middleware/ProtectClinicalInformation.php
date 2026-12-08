@@ -33,8 +33,8 @@ class ProtectClinicalInformation
                 default => null,
             };
             // Pharmacists may print their prescription projection, never a letter or full RME.
-            if ($controller === 'PersuratanController' && $method === 'printPrescription' && in_array($request->user()->role, ['admin', 'farmasi'], true) && $request->routeIs('farmasi.resep-luar.cetak')) {
-                $service = $request->user()->role === 'admin' ? null : 'pharmacy';
+            if ($controller === 'PersuratanController' && $method === 'printPrescription' && $request->user()->role === 'farmasi' && $request->routeIs('farmasi.resep-luar.cetak')) {
+                $service = 'pharmacy';
             }
             if ($service !== null) {
                 try {

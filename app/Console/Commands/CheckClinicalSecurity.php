@@ -25,7 +25,8 @@ class CheckClinicalSecurity extends Command
             'audit_context_schema' => Schema::hasColumns('clinical_audit_events', ['actor_role', 'user_agent', 'request_id', 'outcome']),
             'password_reset_schema' => Schema::hasColumns('users', ['must_change_password', 'session_version', 'signing_pin_hash', 'must_setup_signing_pin']),
             'pharmacy_handover_draft_schema' => Schema::hasColumns('farmasi', ['recipient_name', 'recipient_relationship', 'recipient_verified', 'counseling_completed', 'counseling_notes']),
-            'single_active_role_constraint' => Schema::hasIndex('users', 'users_active_single_role_unique', 'unique'),
+            'single_active_role_constraint' => Schema::hasIndex('users', 'users_active_super_admin_unique', 'unique')
+                && Schema::hasIndex('users', 'users_active_poli_slot_unique', 'unique'),
             'unique_staff_account_link' => Schema::hasIndex('nakes', 'nakes_user_id_unique', 'unique'),
             'idle_limit_15_minutes' => config('clinical_security.idle_minutes') === 15,
             'audit_append_only_triggers' => $this->hasTriggers($driver, ['protect_clinical_audit_events_update', 'protect_clinical_audit_events_delete']),

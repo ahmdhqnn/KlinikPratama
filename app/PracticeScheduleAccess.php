@@ -6,13 +6,13 @@ use App\Models\User;
 
 final class PracticeScheduleAccess
 {
-    public function __construct(private PerawatClinicResolver $nurses) {}
+    public function __construct(private ClinicScopeResolver $clinics) {}
 
     public function canManage(User $user): bool
     {
         $mode = ClinicalWorkflowSettings::current()['practice_schedule_manage'];
 
-        return $user->is_active && ($user->isAdmin()
+        return $user->is_active && ($user->isAnyAdmin()
             || ($user->role === 'pendaftaran' && in_array($mode, ['pendaftaran', 'keduanya'], true))
             || ($user->role === 'perawat' && in_array($mode, ['perawat', 'keduanya'], true)));
     }
@@ -20,8 +20,8 @@ final class PracticeScheduleAccess
     public function authorizeClinic(User $user, int $clinicId): void
     {
         abort_unless($this->canManage($user), 403);
-        if ($user->role === 'perawat') {
-            abort_unless($this->nurses->clinicId($user) === $clinicId, 404);
+        if (in_array($user->role, ['admin', 'pendaftaran', 'perawat'], true)) {
+            $this->clinics->authorizeClinic($user, $clinicId);
         }
 
     }

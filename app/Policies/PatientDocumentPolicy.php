@@ -13,7 +13,7 @@ class PatientDocumentPolicy
 {
     public function viewAny(User $user, Pasien $pasien): Response
     {
-        if (! $user->is_active || ! in_array($user->role, ['admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
+        if (! $user->is_active || ! in_array($user->role, ['super_admin', 'admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
             return Response::deny();
         }
 
@@ -22,7 +22,7 @@ class PatientDocumentPolicy
 
     public function upload(User $user, Pasien $pasien, string $category): Response
     {
-        if (! $user->is_active || ! in_array($user->role, ['admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
+        if (! $user->is_active || ! in_array($user->role, ['super_admin', 'admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
             return Response::deny();
         }
 
@@ -34,7 +34,7 @@ class PatientDocumentPolicy
             return Response::deny('Petugas pendaftaran hanya dapat mengunggah dokumen identitas atau kepesertaan.');
         }
 
-        if ($user->role === 'admin' && ! in_array($category, [
+        if ($user->isAnyAdmin() && ! in_array($category, [
             PatientDocument::CATEGORY_DOKUMEN_IDENTITAS,
             PatientDocument::CATEGORY_RME_LAMA,
             PatientDocument::CATEGORY_SURAT_RUJUKAN,
@@ -57,7 +57,7 @@ class PatientDocumentPolicy
 
     public function archive(User $user, PatientDocument $document): Response
     {
-        if (! $user->is_active || ! in_array($user->role, ['admin', 'perawat', 'dokter'], true)) {
+        if (! $user->is_active || ! in_array($user->role, ['super_admin', 'admin', 'perawat', 'dokter'], true)) {
             return Response::deny();
         }
 
@@ -84,7 +84,7 @@ class PatientDocumentPolicy
 
     private function canReadFile(User $user, PatientDocument $document): Response
     {
-        if (! $user->is_active || ! in_array($user->role, ['admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
+        if (! $user->is_active || ! in_array($user->role, ['super_admin', 'admin', 'pendaftaran', 'perawat', 'dokter'], true)) {
             return Response::deny();
         }
 
@@ -93,7 +93,7 @@ class PatientDocumentPolicy
             return Response::denyAsNotFound();
         }
 
-        if (in_array($user->role, ['admin', 'pendaftaran'], true)
+        if (in_array($user->role, ['super_admin', 'admin', 'pendaftaran'], true)
             && $document->sensitivity !== PatientDocument::SENSITIVITY_ADMINISTRATIVE) {
             return Response::deny('Berkas klinis pasien hanya dapat dilihat oleh dokter atau perawat yang menangani pasien.');
         }
@@ -103,7 +103,7 @@ class PatientDocumentPolicy
 
     private function hasPatientScope(User $user, Pasien $pasien): bool
     {
-        if (in_array($user->role, ['admin', 'pendaftaran'], true)) {
+        if (in_array($user->role, ['super_admin', 'admin', 'pendaftaran'], true)) {
             return true;
         }
 
