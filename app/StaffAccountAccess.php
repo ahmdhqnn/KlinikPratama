@@ -5,12 +5,30 @@ namespace App;
 use App\Models\Poliklinik;
 use App\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class StaffAccountAccess
 {
+    public function allowedRoles(User $actor): array
+    {
+        return $actor->isSuperAdmin() ? User::ROLES : ['dokter', 'perawat', 'farmasi', 'pendaftaran'];
+    }
+
+    public function manageableUsers(User $actor): Builder
+    {
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($actor);
+
+        return User::query()->when($clinicId !== null, fn (Builder $query) => $query
+            ->whereIn('role', $this->allowedRoles($actor))
+            ->where(fn (Builder $scope) => $scope
+                ->where(fn (Builder $registration) => $registration->where('role', 'pendaftaran')->where('poliklinik_id', $clinicId))
+                ->orWhere(fn (Builder $clinical) => $clinical->whereIn('role', ['dokter', 'perawat', 'farmasi'])
+                    ->whereHas('nakes', fn (Builder $staff) => $staff->where('poliklinik_id', $clinicId)))));
+    }
+
     public function save(string $role, bool $needsSlot, ?int $except, Closure $save, string $field = 'role', ?int $poliklinikId = null): void
     {
         if (! $needsSlot || ! in_array($role, ['super_admin', ...User::POLI_SLOT_ROLES], true)) {

@@ -46,7 +46,10 @@ class PersuratanController extends Controller
         ]);
         $search = $filters['search'] ?? '';
         $user = $request->user();
-        $isAdmin = $user->role === 'admin';
+        $isAdmin = $user->isAnyAdmin();
+        if ($isAdmin) {
+            abort_unless($user->isSuperAdmin(), 403);
+        }
         $clinic = $isAdmin ? null : ($filters['poli'] ?? null);
         $visitId = isset($filters['kunjungan_id']) ? (int) $filters['kunjungan_id'] : null;
         $doctorId = $isAdmin ? null : $this->doctorId($user);

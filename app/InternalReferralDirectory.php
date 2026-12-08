@@ -7,9 +7,10 @@ use Illuminate\Database\Eloquent\Builder;
 
 class InternalReferralDirectory
 {
-    public function paginate(string $search, ?int $visitId, ?int $doctorId, ?string $destinationRoute, bool $canPrint, string $pageName = 'page', ?int $destinationClinicId = null, ?string $date = null, ?string $originClinicType = null, ?string $status = null): array
+    public function paginate(string $search, ?int $visitId, ?int $doctorId, ?string $destinationRoute, bool $canPrint, string $pageName = 'page', ?int $destinationClinicId = null, ?string $date = null, ?string $originClinicType = null, ?string $status = null, ?int $scopedClinicId = null): array
     {
         $referrals = RujukanInternal::query()
+            ->when($scopedClinicId !== null, fn (Builder $query) => $query->where(fn (Builder $scope) => $scope->where('dari_poli_id', $scopedClinicId)->orWhere('ke_poli_id', $scopedClinicId)))
             ->when($originClinicType, fn (Builder $query, string $type) => $query->whereHas('dariPoli', fn (Builder $clinic) => $clinic->where('jenis', $type)))
             ->when($destinationClinicId, fn (Builder $query, int $id) => $query->where('ke_poli_id', $id))
             ->when($date, fn (Builder $query, string $value) => $query->whereDate('created_at', $value))
@@ -54,8 +55,9 @@ class InternalReferralDirectory
                 'status' => $referral->statusLayanan(),
                 'destinationVisit' => $referral->kunjunganTujuanTerakhir?->no_kunjungan,
                 'destinationDate' => $referral->kunjunganTujuanTerakhir?->tanggal?->format('d/m/Y'),
-                'destinationUrl' => $destinationRoute && $referral->kunjunganTujuanTerakhir ? route($destinationRoute, $referral->kunjunganTujuanTerakhir) : null,
-                'registrationUrl' => $destinationRoute && $referral->canRegisterDestination()
+                'destinationUrl' => $destinationRoute && ($scopedClinicId === null || $referral->ke_poli_id === $scopedClinicId) && $referral->kunjunganTujuanTerakhir ? route($destinationRoute, $referral->kunjunganTujuanTerakhir) : null,
+                'canRegister' => $destinationRoute !== null && ($scopedClinicId === null || $referral->ke_poli_id === $scopedClinicId) && $referral->canRegisterDestination(),
+                'registrationUrl' => $destinationRoute && ($scopedClinicId === null || $referral->ke_poli_id === $scopedClinicId) && $referral->canRegisterDestination()
                     ? route('pendaftaran.pendaftaran-baru', ['rujukan_internal_id' => $referral->id])
                     : null,
                 'printUrl' => $canPrint ? route('persuratan.rujukan.cetak', $referral) : null,

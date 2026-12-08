@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\AuditLogQuery;
+use App\ClinicScopeResolver;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,33 +36,12 @@ class AdminAssistanceAuditController extends Controller
         $from = $filters['dari'] ?? today()->subDays(30)->toDateString();
         $to = $filters['sampai'] ?? today()->toDateString();
 
-        $events = DB::table('clinical_audit_events')
-            ->join('users as actors', 'actors.id', '=', 'clinical_audit_events.actor_id')
-            ->leftJoin('kunjungan', 'kunjungan.id', '=', 'clinical_audit_events.kunjungan_id')
-            ->leftJoin('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
-            ->whereIn('clinical_audit_events.action', array_keys(self::ACTION_LABELS))
+        $events = app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))
+            ->whereIn('events.action', array_keys(self::ACTION_LABELS))
             ->where(function ($query): void {
-                $query->where('actors.role', 'admin')
-                    ->orWhere(function ($review) {
-                        $review->where('clinical_audit_events.action', 'admin_assistance.reviewed')
-                            ->where('actors.role', 'dokter');
-                    });
+                $query->whereIn('events.actor_role', ['super_admin', 'admin'])
+                    ->orWhere(fn ($review) => $review->where('events.action', 'admin_assistance.reviewed')->where('events.actor_role', 'dokter'));
             })
-            ->whereDate('clinical_audit_events.occurred_at', '>=', $from)
-            ->whereDate('clinical_audit_events.occurred_at', '<=', $to)
-            ->when($filters['aksi'] ?? null, fn ($query, string $action) => $query->where('clinical_audit_events.action', $action))
-            ->when($filters['q'] ?? null, fn ($query, string $search) => $query->where('kunjungan.no_kunjungan', 'like', '%'.trim($search).'%'))
-            ->select([
-                'clinical_audit_events.id',
-                'clinical_audit_events.action',
-                'clinical_audit_events.metadata',
-                'clinical_audit_events.occurred_at',
-                'actors.name as actor_name',
-                'kunjungan.no_kunjungan as visit_number',
-                'poliklinik.nama as clinic_name',
-            ])
-            ->latest('clinical_audit_events.occurred_at')
-            ->latest('clinical_audit_events.id')
             ->paginate(15)
             ->withQueryString();
 

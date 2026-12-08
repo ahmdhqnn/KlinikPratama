@@ -10,11 +10,13 @@ class VisitCancellation
 {
     public function cancel(Request $request, Kunjungan $visit): void
     {
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $visit->poliklinik_id);
         $reason = $request->input('reason');
         $request->merge(['reason' => is_string($reason) ? trim($reason) : $reason]);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
         DB::transaction(function () use ($request, $visit, $data): void {
             $locked = Kunjungan::query()->lockForUpdate()->findOrFail($visit->id);
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $locked->poliklinik_id);
             if ($locked->status === 'batal') {
                 return;
             }

@@ -6,6 +6,7 @@ use App\ClinicalAuditRecorder;
 use App\ClinicalSafetyService;
 use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
+use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\Exports\ScreeningExport;
 use App\GeneralAssessment;
@@ -48,7 +49,7 @@ class ScreeningController extends Controller
             'status' => ['nullable', 'in:'.implode(',', Kunjungan::STATUSES)],
         ]);
         $isNurse = $request->user()->role === 'perawat';
-        $assignedClinicId = $isNurse ? $this->perawatClinicResolver->clinicId($request->user()) : null;
+        $assignedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $selectedClinicId = $assignedClinicId ?? ($filters['poliklinik_id'] ?? null);
         $clinicVisits = Kunjungan::query()
             ->when($selectedClinicId, fn ($query, int $clinicId) => $query->where('poliklinik_id', $clinicId));
@@ -130,7 +131,7 @@ class ScreeningController extends Controller
                 'statusPengkajian' => $filters['status_pengkajian'] ?? '',
                 'status' => $filters['status'] ?? '',
             ],
-            'canSelectClinic' => ! $isNurse,
+            'canSelectClinic' => $request->user()->isSuperAdmin(),
             'clinics' => $clinics->map(fn (Poliklinik $clinic): array => [
                 'id' => $clinic->id,
                 'name' => $clinic->nama,
@@ -153,7 +154,7 @@ class ScreeningController extends Controller
         ]);
         $isNurse = $request->user()->role === 'perawat';
         $nurse = $isNurse ? $this->perawatClinicResolver->nakes($request->user()) : null;
-        $assignedClinicId = $nurse?->poliklinik_id;
+        $assignedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $selectedClinicId = $assignedClinicId ?? ($filters['poliklinik_id'] ?? null);
         $baseQuery = (new ScreeningReportQuery)->query($filters, $nurse?->id, $selectedClinicId, $nurse?->user_id);
         $stats = [
@@ -189,7 +190,7 @@ class ScreeningController extends Controller
                 'prioritas' => $filters['prioritas'] ?? '',
                 'poliklinikId' => $selectedClinicId ? (int) $selectedClinicId : '',
             ],
-            'canSelectClinic' => ! $isNurse,
+            'canSelectClinic' => $request->user()->isSuperAdmin(),
             'clinics' => $clinics->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama])->values(),
             'screenings' => [
                 'data' => $query->getCollection()->map(fn (Screening $screening): array => [
@@ -228,7 +229,8 @@ class ScreeningController extends Controller
         ]);
         $nurse = $request->user()->isAdmin() ? null : $this->perawatClinicResolver->nakes($request->user());
 
-        $clinicId = $nurse?->poliklinik_id ?? ($filters['poliklinik_id'] ?? null);
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()) ?? ($filters['poliklinik_id'] ?? null);
+        $filters['poliklinik_id'] = $clinicId;
         $auditRecorder->record($request, 'screening.report_export', metadata: ['clinic_id' => $clinicId, ...($nurse ? ['staff_id' => $nurse->id] : []), 'filters' => $filters]);
 
         return Excel::download(new ScreeningExport($filters, $nurse), 'laporan-pengkajian-'.($nurse?->poliklinik?->jenis ?? 'semua-poli').'-'.today()->format('Y-m-d').'.xlsx');

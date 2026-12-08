@@ -80,7 +80,9 @@ class KepesertaanRegistry
         $member->save();
         Pasien::where('kepesertaan_id', $member->id)->whereNull('nip')->update(['nip' => $member->nip]);
         DB::table('clinical_audit_events')->insert([
-            'actor_id' => $actor->id, 'action' => $before ? 'membership.changed' : 'membership.created',
+            'actor_id' => $actor->id, 'actor_role' => $actor->role,
+            'actor_poliklinik_id' => app(ClinicScopeResolver::class)->clinicId($actor),
+            'action' => $before ? 'membership.changed' : 'membership.created',
             'occurred_at' => now(), 'membership_id' => $member->id,
             'metadata' => json_encode(['before' => $before, 'after' => $member->only(array_keys($data))], JSON_THROW_ON_ERROR),
         ]);

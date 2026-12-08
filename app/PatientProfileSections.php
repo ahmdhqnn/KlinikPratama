@@ -15,9 +15,9 @@ use Illuminate\Pagination\LengthAwarePaginator;
 final class PatientProfileSections
 {
     private const SECTIONS = [
-        'informasi' => ['Informasi pasien', ['admin', 'pendaftaran', 'dokter', 'perawat', 'farmasi']],
-        'kunjungan' => ['Riwayat kunjungan', ['admin', 'pendaftaran', 'dokter', 'perawat']],
-        'kontrol' => ['Kontrol lanjutan', ['admin', 'pendaftaran', 'dokter', 'perawat']],
+        'informasi' => ['Informasi pasien', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat', 'farmasi']],
+        'kunjungan' => ['Riwayat kunjungan', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat']],
+        'kontrol' => ['Kontrol lanjutan', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat']],
         'catatan-medis' => ['Catatan medis', ['dokter', 'perawat']],
         'pengkajian' => ['Pengkajian awal', ['dokter', 'perawat']],
         'odontogram' => ['Odontogram', ['dokter', 'perawat']],
@@ -25,11 +25,11 @@ final class PatientProfileSections
         'tindakan' => ['Tindakan', ['dokter', 'perawat']],
         'obat' => ['Resep dan penyerahan obat', ['dokter', 'perawat', 'farmasi']],
         'obat-langsung' => ['Pemberian obat langsung', ['farmasi']],
-        'persetujuan' => ['Persetujuan dan penolakan', ['admin', 'pendaftaran', 'dokter', 'perawat']],
+        'persetujuan' => ['Persetujuan dan penolakan', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat']],
         'surat' => ['Surat medis', ['dokter']],
-        'rujukan' => ['Rujukan', ['admin', 'pendaftaran', 'dokter']],
+        'rujukan' => ['Rujukan', ['super_admin', 'admin', 'pendaftaran', 'dokter']],
         'pelepasan' => ['Pelepasan informasi', ['pendaftaran', 'dokter']],
-        'dokumen' => ['Dokumen pasien', ['admin', 'pendaftaran', 'dokter', 'perawat']],
+        'dokumen' => ['Dokumen pasien', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat']],
     ];
 
     public function __construct(private GeneralConsentService $generalConsent) {}
@@ -276,11 +276,11 @@ final class PatientProfileSections
                     if ($role === 'dokter') {
                         return $action($label.' · '.$status, 'persuratan.rujukan.cetak', [$referral, 'asal' => 'profil-rujukan']);
                     }
-                    if ($referral->canRegisterDestination()) {
+                    if ($referral->canRegisterDestination() && (auth()->user()->isSuperAdmin() || $referral->ke_poli_id === app(ClinicScopeResolver::class)->requireClinicId(auth()->user()))) {
                         return $action('Jadwalkan '.$label, 'pendaftaran.pendaftaran-baru', ['rujukan_internal_id' => $referral->id]);
                     }
 
-                    return ['label' => $label.' · '.$status, 'url' => $referral->kunjunganTujuanTerakhir
+                    return ['label' => $label.' · '.$status, 'url' => $referral->kunjunganTujuanTerakhir && (auth()->user()->isSuperAdmin() || $referral->ke_poli_id === app(ClinicScopeResolver::class)->requireClinicId(auth()->user()))
                         ? route('pendaftaran.kunjungan.show', $referral->kunjunganTujuanTerakhir) : null];
                 })->all(),
             ],

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Nakes;
 use App\Models\PharmacyStaffCredential;
@@ -17,7 +18,8 @@ class PharmacyCredentialController extends Controller
 {
     public function show(Request $request, Nakes $nakes)
     {
-        abort_unless($request->user()->role === 'admin', 403);
+        abort_unless($request->user()->isAnyAdmin(), 403);
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nakes->poliklinik_id);
         abort_unless(in_array($nakes->jabatan, ['farmasi', 'apotek'], true), 404);
         app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.credential_view', metadata: ['nakes_id' => $nakes->id]);
 
@@ -31,7 +33,8 @@ class PharmacyCredentialController extends Controller
 
     public function store(Request $request, Nakes $nakes)
     {
-        abort_unless($request->user()->role === 'admin', 403);
+        abort_unless($request->user()->isAnyAdmin(), 403);
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nakes->poliklinik_id);
         $data = $request->validate([
             'current_id' => ['nullable', 'integer'], 'qualification' => ['required', Rule::in(['apoteker', 'ttk', 'revoked'])],
             'reference' => ['required', 'string', 'min:10', 'max:2000'],
@@ -40,6 +43,7 @@ class PharmacyCredentialController extends Controller
         ]);
         DB::transaction(function () use ($request, $nakes, $data): void {
             $staff = Nakes::whereKey($nakes->id)->lockForUpdate()->firstOrFail();
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $staff->poliklinik_id);
             abort_unless(in_array($staff->jabatan, ['farmasi', 'apotek'], true), 404);
             if ((int) PharmacyStaffCredential::where('nakes_id', $staff->id)->max('id') !== (int) ($data['current_id'] ?? 0)) {
                 throw ValidationException::withMessages(['current_id' => 'Kualifikasi telah diperbarui. Muat ulang halaman.']);

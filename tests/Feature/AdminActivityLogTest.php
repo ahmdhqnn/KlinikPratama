@@ -18,7 +18,7 @@ class AdminActivityLogTest extends TestCase
     public function test_log_retains_events_after_actor_deletion_without_exposing_metadata(): void
     {
         $this->travelTo('2026-11-18 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $actor = User::factory()->create(['role' => 'farmasi']);
         $request = Request::create('/');
         $request->setUserResolver(fn () => $actor);
@@ -36,7 +36,7 @@ class AdminActivityLogTest extends TestCase
     public function test_log_filters_by_period_action_and_operator_with_pagination(): void
     {
         $this->travelTo('2026-11-18 09:00:00');
-        $admin = User::factory()->create(['name' => 'Operator Audit', 'role' => 'admin']);
+        $admin = User::factory()->create(['name' => 'Operator Audit', 'role' => 'super_admin']);
         foreach (range(1, 17) as $index) {
             DB::table('clinical_audit_events')->insert(['actor_id' => $admin->id, 'action' => 'user.updated', 'occurred_at' => now()]);
         }
@@ -62,6 +62,6 @@ class AdminActivityLogTest extends TestCase
     public function test_activity_log_requires_an_active_authenticated_admin(): void
     {
         $this->get(route('admin.log-aktivitas'))->assertRedirect(route('login'));
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => false]))->get(route('admin.log-aktivitas'))->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'super_admin', 'is_active' => false]))->get(route('admin.log-aktivitas'))->assertForbidden();
     }
 }

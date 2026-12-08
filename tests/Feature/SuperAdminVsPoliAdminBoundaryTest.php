@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\ClinicalWorkflowSettings;
 use App\GeneralConsentService;
+use App\Models\DepoObat;
 use App\Models\GeneralConsent;
 use App\Models\Kepesertaan;
 use App\Models\KlinikSetting;
@@ -193,6 +194,8 @@ class SuperAdminVsPoliAdminBoundaryTest extends TestCase
         $setting = KlinikSetting::create(['nama_klinik' => 'Klinik sintetis']);
         $this->actingAs($user)->get(route('master.obat.index'))->assertForbidden();
         $this->post(route('master.obat.store'), [])->assertForbidden();
+        $clinic = $this->clinic('umum');
+        Nakes::create(['kode' => 'PHARM-CATALOG', 'nama' => 'Farmasi sintetis', 'jabatan' => 'farmasi', 'kategori' => 'medis', 'poliklinik_id' => $clinic->id, 'user_id' => $user->id, 'is_active' => true]);
         $setting->update(['clinical_workflow' => ['medicine_catalog_access' => 'semua_farmasi']]);
         $this->get(route('master.obat.index'))->assertOk();
         $this->post(route('master.obat.store'), [])->assertSessionHasErrors('nama');
@@ -253,7 +256,7 @@ class SuperAdminVsPoliAdminBoundaryTest extends TestCase
 
     private function clinic(string $type): Poliklinik
     {
-        return Poliklinik::create(['kode' => strtoupper($type), 'nama' => 'Poli '.ucfirst($type), 'jenis' => $type, 'is_active' => true]);
+        return Poliklinik::create(['kode' => strtoupper($type), 'nama' => 'Poli '.ucfirst($type), 'jenis' => $type, 'is_active' => true, 'depo_obat_id' => DepoObat::create(['kode' => 'DEP-'.$type, 'nama' => 'Depo '.$type, 'is_active' => true])->id]);
     }
 
     private function visit(Poliklinik $clinic, string $status): Kunjungan

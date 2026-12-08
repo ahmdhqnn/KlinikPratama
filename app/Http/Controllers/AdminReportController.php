@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\ClinicScopeResolver;
 use App\Models\Kunjungan;
 use App\Models\Obat;
 use Inertia\Inertia;
@@ -11,6 +12,8 @@ class AdminReportController extends Controller
 {
     public function index(): Response
     {
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail(request()->user());
+        $clinic = $clinicId !== null ? app(ClinicScopeResolver::class)->clinic(request()->user()) : null;
         $groups = [
             ['title' => 'Pelayanan dan persediaan', 'description' => 'Ringkasan operasional tanpa rincian klinis pasien.', 'reports' => [
                 ['title' => 'Ringkasan pelayanan', 'description' => 'Rekap kunjungan per poliklinik dan status, dengan filter periode dan ekspor Excel.', 'href' => route('laporan.kunjungan')],
@@ -33,8 +36,8 @@ class AdminReportController extends Controller
             'stats' => [
                 'totalReports' => $totalReports,
                 'categories' => count($groups),
-                'visitsThisMonth' => Kunjungan::whereBetween('tanggal', [today()->startOfMonth(), today()])->count(),
-                'activeMedicines' => Obat::where('is_active', true)->count(),
+                'visitsThisMonth' => Kunjungan::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->whereBetween('tanggal', [today()->startOfMonth(), today()])->count(),
+                'activeMedicines' => Obat::forClinicType($clinic?->jenis)->where('is_active', true)->count(),
             ],
         ]);
     }

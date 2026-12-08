@@ -10,6 +10,7 @@ use App\ClinicalCodingService;
 use App\ClinicalNoteRecorder;
 use App\ClinicalSafetyService;
 use App\ClinicalWorkflowSettings;
+use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\DentalAssessment;
 use App\DoctorAccessService;
@@ -55,10 +56,12 @@ class PemeriksaanController extends Controller
     {
         $filters = (new VisitQueryService)->filters($request);
         $doctorId = auth()->user()->role === 'dokter' ? $this->currentDoctorId() : null;
-        $canSelectClinic = $request->user()->isAdmin();
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $canSelectClinic = $request->user()->isSuperAdmin();
         $date = $filters['tanggal'] ?? '';
         $claimDate = $date ?: today()->toDateString();
         $visitQuery = $this->doctorAccess->visibleVisits($request->user(), $claimDate)
+            ->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))
             ->whereIn('status', ['pemeriksaan', ...Kunjungan::POST_EXAMINATION_STATUSES])
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
             ->when($canSelectClinic ? ($filters['poliklinik_id'] ?? null) : null, fn ($query, int|string $clinicId) => $query->where('poliklinik_id', $clinicId));
@@ -84,7 +87,7 @@ class PemeriksaanController extends Controller
             ->whereIn('pasien_id', $patientIds)
             ->distinct()->pluck('pasien_id')->map(fn ($id): int => (int) $id)->all();
 
-        $todayVisits = $this->doctorAccess->visibleVisits($request->user(), today()->toDateString())->whereDate('tanggal', today());
+        $todayVisits = $this->doctorAccess->visibleVisits($request->user(), today()->toDateString())->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->whereDate('tanggal', today());
         $mapVisit = fn (Kunjungan $visit): array => [
             'id' => $visit->id,
             'number' => $visit->no_kunjungan,

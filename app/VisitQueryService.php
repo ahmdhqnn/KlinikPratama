@@ -13,18 +13,21 @@ final class VisitQueryService
      */
     public function filters(Request $request): array
     {
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $scope = $request->validate(['scope' => ['nullable', 'in:all,today']]);
         if (($scope['scope'] ?? 'all') === 'today') {
-            return ['tanggal' => today()->toDateString()];
+            return ['tanggal' => today()->toDateString(), ...($clinicId !== null ? ['poliklinik_id' => $clinicId] : [])];
         }
 
-        return $request->validate([
+        $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
             'status' => ['nullable', 'in:'.implode(',', Kunjungan::STATUSES)],
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
             'dokter_id' => ['nullable', 'integer', 'exists:nakes,id'],
         ]);
+
+        return [...$filters, ...($clinicId !== null ? ['poliklinik_id' => $clinicId] : [])];
     }
 
     /**

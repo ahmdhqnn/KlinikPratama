@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\Exports\OperationalReportExport;
 use App\Models\Kepesertaan;
@@ -42,6 +43,7 @@ class AggregateClinicalReportController extends Controller
     private function rows(Request $request, array $filters): Builder
     {
         $period = DateRangeFilter::fromRequest($request);
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
 
         $group = $filters['kelompok'] ?? 'status';
         $column = match ($group) {
@@ -50,7 +52,7 @@ class AggregateClinicalReportController extends Controller
             default => 'kunjungan.status',
         };
 
-        return Kunjungan::query()->join('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
+        return Kunjungan::query()->when($clinicId !== null, fn ($query) => $query->where('kunjungan.poliklinik_id', $clinicId))->join('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
             ->when($group !== 'rujukan' && $period->from, fn ($query) => $query->whereDate('kunjungan.tanggal', '>=', $period->from))
             ->when($group !== 'rujukan' && $period->to, fn ($query) => $query->whereDate('kunjungan.tanggal', '<=', $period->to))
             ->when($filters['unit_kerja'] ?? null, fn ($query, $unit) => $query->where('kunjungan.unit_kerja', $unit))

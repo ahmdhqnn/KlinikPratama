@@ -13,7 +13,7 @@ class AdminReportHubTest extends TestCase
 
     public function test_admin_report_hub_groups_service_pharmacy_and_stock_reports(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin)->get(route('admin.laporan.index'))->assertInertia(fn (Assert $page) => $page
             ->component('admin/laporan')->has('groups', 2)->has('groups.0.reports', 2)->has('groups.1.reports', 6)
             ->where('groups.0.reports.0.href', route('laporan.kunjungan'))->where('groups.0.reports.1.href', route('laporan.stok')));
@@ -21,7 +21,7 @@ class AdminReportHubTest extends TestCase
 
     public function test_admin_can_open_every_report_listed_in_the_hub(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin);
 
         $hub = $this->get(route('admin.laporan.index'))->assertOk()->viewData('page');

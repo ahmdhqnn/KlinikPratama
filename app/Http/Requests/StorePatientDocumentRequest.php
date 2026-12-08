@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\ClinicScopeResolver;
 use App\Models\OdontogramFinding;
 use App\Models\Pasien;
 use App\Models\PatientDocument;
@@ -22,6 +23,7 @@ class StorePatientDocumentRequest extends FormRequest
     {
         /** @var Pasien|null $patient */
         $patient = $this->route('pasien');
+        $clinicId = in_array($this->user()->role, ['admin', 'pendaftaran'], true) ? app(ClinicScopeResolver::class)->requireClinicId($this->user()) : null;
 
         return [
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:10240'],
@@ -32,7 +34,7 @@ class StorePatientDocumentRequest extends FormRequest
             'kunjungan_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('kunjungan', 'id')->where(fn ($query) => $query->where('pasien_id', $patient?->id ?? 0)),
+                Rule::exists('kunjungan', 'id')->where(fn ($query) => $query->where('pasien_id', $patient?->id ?? 0)->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))),
             ],
             'tooth_fdi' => ['nullable', 'string', 'max:10', Rule::in(OdontogramFinding::toothCodes())],
             'notes' => ['nullable', 'string', 'max:2000'],

@@ -6,6 +6,7 @@ use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
 use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
+use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\Exports\NursingProcedureExport;
 use App\GeneralConsentService;
@@ -38,7 +39,7 @@ class TindakanPerawatController extends Controller
         $filters = $this->reportFilters($request);
         $isAdmin = $request->user()->isAdmin();
         $nurse = $isAdmin ? null : $clinics->nakes($request->user());
-        $clinicId = $nurse?->poliklinik_id;
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $query = (new NursingProcedureReportQuery)->query($filters, $clinicId, $nurse?->user_id);
         $audit->record($request, 'nursing_procedure.report_view', metadata: ['clinic_id' => $clinicId, 'filters' => $filters]);
         $procedures = (clone $query)->paginate(15)->withQueryString();
@@ -63,7 +64,7 @@ class TindakanPerawatController extends Controller
         $filters = $this->reportFilters($request);
         $isAdmin = $request->user()->isAdmin();
         $nurse = $isAdmin ? null : $clinics->nakes($request->user());
-        $clinicId = $nurse?->poliklinik_id;
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $query = (new NursingProcedureReportQuery)->query($filters, $clinicId, $nurse?->user_id);
         $audit->record($request, 'nursing_procedure.report_print', metadata: ['clinic_id' => $clinicId, 'filters' => $filters]);
         $procedures = (clone $query)->limit(1000)->get()->map(fn (TindakanKunjungan $procedure): array => $this->mapReportProcedure($procedure))->all();
@@ -87,7 +88,7 @@ class TindakanPerawatController extends Controller
     public function exportReport(Request $request, PerawatClinicResolver $clinics, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = $this->reportFilters($request);
-        $clinicId = $request->user()->isAdmin() ? null : $clinics->clinicId($request->user());
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $audit->record($request, 'nursing_procedure.report_export', metadata: ['clinic_id' => $clinicId, 'filters' => $filters]);
 
         return Excel::download(new NursingProcedureExport($filters, $clinicId, $request->user()->isAdmin() ? null : $request->user()->id), 'laporan-tindakan-perawat-'.today()->format('Y-m-d').'.xlsx');
@@ -100,7 +101,7 @@ class TindakanPerawatController extends Controller
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
             'status' => ['nullable', 'in:pending,completed'],
         ]);
-        $clinicId = $request->user()->isAdmin() ? null : $clinics->clinicId($request->user());
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $nurseTreatments = fn ($query) => $query->where('execution_role', 'perawat');
         $pendingTreatments = fn ($query) => $query->where('execution_role', 'perawat')->where('execution_status', 'pending');
         $completedTreatments = fn ($query) => $query->where('execution_role', 'perawat')->where('execution_status', 'completed');
@@ -472,6 +473,7 @@ class TindakanPerawatController extends Controller
     private function authorizeVisit(Request $request, Kunjungan $visit, PerawatClinicResolver $clinics): void
     {
         if ($request->user()->isAdmin()) {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $visit->poliklinik_id);
             abort_unless($visit->poliklinik?->is_active && in_array($visit->poliklinik->jenis, ['umum', 'gigi'], true), 403);
             if (! $request->isMethod('GET')) {
                 app(VisitSchedulingService::class)->ensureServiceDate($visit);

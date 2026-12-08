@@ -17,12 +17,13 @@ class AdminAssistanceAuditTest extends TestCase
 
     public function test_admin_can_filter_assistance_audit_without_exposing_patient_or_raw_metadata(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-AUDIT-001', 'nama' => 'Pasien Tidak Ditampilkan']);
         $clinic = Poliklinik::create(['kode' => 'AUDIT', 'nama' => 'Poli Audit', 'jenis' => 'umum', 'is_active' => true]);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-AUDIT-001', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'farmasi']);
         DB::table('clinical_audit_events')->insert([
             'actor_id' => $admin->id,
+            'actor_role' => $admin->role,
             'patient_id' => $patient->id,
             'kunjungan_id' => $visit->id,
             'action' => 'pharmacy.dispensed',
@@ -52,12 +53,13 @@ class AdminAssistanceAuditTest extends TestCase
         $clinic = Poliklinik::create(['kode' => 'AUDIT-2', 'nama' => 'Poli Audit', 'jenis' => 'gigi', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-AUDIT-002', 'nama' => 'Pasien Kedua']);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-AUDIT-002', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'tindakan']);
-        $adminActor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $adminActor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $nurseActor = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
         $doctorActor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         foreach ([[$adminActor, 'nursing_procedure.complete'], [$nurseActor, 'nursing_procedure.complete'], [$doctorActor, 'admin_assistance.reviewed']] as [$actor, $action]) {
             DB::table('clinical_audit_events')->insert([
                 'actor_id' => $actor->id,
+                'actor_role' => $actor->role,
                 'patient_id' => $patient->id,
                 'kunjungan_id' => $visit->id,
                 'action' => $action,
@@ -86,12 +88,13 @@ class AdminAssistanceAuditTest extends TestCase
 
     public function test_audit_displays_safe_outcome_for_rejected_admin_attempts(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-AUDIT-FAIL', 'nama' => 'Pasien Tidak Ditampilkan']);
         $clinic = Poliklinik::create(['kode' => 'AUDIT-FAIL', 'nama' => 'Poli Audit', 'jenis' => 'umum', 'is_active' => true]);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-AUDIT-FAIL', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'pemeriksaan']);
         DB::table('clinical_audit_events')->insert([
             'actor_id' => $admin->id,
+            'actor_role' => $admin->role,
             'kunjungan_id' => $visit->id,
             'action' => 'admin_assistance.attempt_rejected',
             'route_name' => 'pelayanan.pemeriksaan.assist',
@@ -111,7 +114,7 @@ class AdminAssistanceAuditTest extends TestCase
 
     public function test_admin_dashboard_examination_link_can_filter_to_the_selected_service_stage(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-DASH-001', 'nama' => 'Pasien Dashboard']);
         $clinic = Poliklinik::create(['kode' => 'DASH', 'nama' => 'Poli Dashboard', 'jenis' => 'umum', 'is_active' => true]);
         foreach ([['pemeriksaan', 'KNJ-DASH-EXAM'], ['tindakan', 'KNJ-DASH-NURSE']] as [$status, $number]) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Exports\ImportTemplateWorkbook;
 use App\Exports\OperationalReportExport;
 use App\Http\Controllers\Controller;
@@ -13,6 +14,7 @@ use App\Models\Nakes;
 use App\Models\Poliklinik;
 use App\Models\RuangPoli;
 use App\Models\User;
+use App\StaffAccountAccess;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -28,21 +30,26 @@ class MasterDataExportController extends Controller
 
     public function __invoke(Request $request, string $catalog, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
+        abort_if(in_array($catalog, ['referensi-medis', 'template-surat'], true) && ! $request->user()->isSuperAdmin(), 403);
+        $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $clinicId = $catalog === 'ruang-poli'
             ? $request->validate(['poliklinik_id' => ['required', 'integer', 'exists:poliklinik,id']])['poliklinik_id']
             : null;
+        if ($clinicId !== null) {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), (int) $clinicId);
+        }
         $status = static fn (bool $active): string => $active ? 'Aktif' : 'Nonaktif';
         $workbook = match ($catalog) {
-            'pengguna' => new OperationalReportExport(User::query()->orderBy('id'),
+            'pengguna' => new OperationalReportExport(app(StaffAccountAccess::class)->manageableUsers($request->user())->orderBy('id'),
                 ['Nama akun', 'Peran', 'Status akses'],
                 fn (User $row): array => [$row->name, $row->role_label, in_array($row->role, User::ROLES, true) ? $status($row->is_active) : 'Peran dihentikan']),
-            'tenaga-kerja' => new OperationalReportExport(Nakes::query()->with('poliklinik')->orderBy('id'),
+            'tenaga-kerja' => new OperationalReportExport(Nakes::query()->when($scopedClinicId !== null, fn ($query) => $query->where('poliklinik_id', $scopedClinicId))->with('poliklinik')->orderBy('id'),
                 ['Kode SDM', 'Nama', 'Kategori', 'Jabatan', 'Poliklinik', 'Status'],
                 fn (Nakes $row): array => [$row->kode, $row->nama, $row->kategori, $row->jabatan, $row->poliklinik?->nama, $status($row->is_active)]),
             'kepesertaan' => new OperationalReportExport(Kepesertaan::query()->orderBy('id'),
                 ['Nama peserta', 'Kategori', 'Unit kerja', 'Status kepegawaian'],
                 fn (Kepesertaan $row): array => [$row->nama, $row->categoryLabel(), $row->unit_kerja, $row->status_kepegawaian]),
-            'poliklinik' => new OperationalReportExport(Poliklinik::query()->whereIn('jenis', ['umum', 'gigi'])->withCount([
+            'poliklinik' => new OperationalReportExport(Poliklinik::query()->when($scopedClinicId !== null, fn ($query) => $query->whereKey($scopedClinicId))->whereIn('jenis', ['umum', 'gigi'])->withCount([
                 'ruangPoli', 'ruangPoli as ruang_aktif_count' => fn ($rooms) => $rooms->where('is_active', true),
             ])->orderBy('id'),
                 ['Kode poli', 'Nama poliklinik', 'Jenis', 'Status', 'Total ruang', 'Ruang aktif'],

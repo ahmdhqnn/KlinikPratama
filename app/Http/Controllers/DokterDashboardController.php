@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
+use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\DoctorAccessService;
 use App\DoctorActivityReportQuery;
@@ -118,7 +119,8 @@ class DokterDashboardController extends Controller
         ]);
         $search = $filters['search'] ?? '';
         $status = $filters['status'] ?? '';
-        $clinicId = $isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null;
+        $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
         $base = $isReport
             ? (new DoctorExaminationReport)->query($isAdmin ? null : $this->dokterId(), $period, $search, $status ?: null, $clinicId)
             : $period->apply($this->doctorVisits())
@@ -142,7 +144,7 @@ class DokterDashboardController extends Controller
             'isAdmin' => $isAdmin,
             'pageUrl' => route($isReport ? $reportRoute : 'dokter.kunjungan'),
             'exportUrl' => $isReport ? route($reportRoute.'.export', ['dari' => $period->from, 'sampai' => $period->to, 'search' => $search, 'status' => $status, 'poliklinik_id' => $clinicId]) : null,
-            'clinics' => $isAdmin ? Poliklinik::registrable()->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama])->values() : [],
+            'clinics' => $isAdmin ? Poliklinik::registrable()->when($scopedClinicId !== null, fn ($query) => $query->whereKey($scopedClinicId))->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama])->values() : [],
             'stats' => $isReport ? [
                 'total' => (clone $base)->count(),
                 'draft' => (clone $base)->whereHas('pemeriksaan', fn ($query) => $query->whereNull('signed_at'))->count(),
@@ -204,7 +206,8 @@ class DokterDashboardController extends Controller
             'status' => ['nullable', 'in:draf,final'],
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
         ]);
-        $clinicId = $isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null;
+        $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
         $audit->record($request, 'examination.report_export', metadata: ['doctor_id' => $doctorId, 'from' => $period->from, 'to' => $period->to]);
 
         return Excel::download(
@@ -228,7 +231,8 @@ class DokterDashboardController extends Controller
         $period = DateRangeFilter::fromRequest($request);
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? '';
-        $clinicId = $isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null;
+        $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
         if ($isAdmin) {
             $audit->record($request, 'admin.report.doctor.view', metadata: ['type' => $type, 'from' => $period->from, 'to' => $period->to]);
         }
@@ -277,7 +281,7 @@ class DokterDashboardController extends Controller
                 'status' => $status,
                 'poliklinik_id' => $clinicId ? (string) $clinicId : '',
             ],
-            'clinics' => $isAdmin ? Poliklinik::registrable()->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama])->values() : [],
+            'clinics' => $isAdmin ? Poliklinik::registrable()->when($scopedClinicId !== null, fn ($query) => $query->whereKey($scopedClinicId))->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama])->values() : [],
             'stats' => $type === 'tindakan' ? [
                 'total' => $rows->total(),
                 'secondary' => (clone $base)->where('execution_status', 'pending')->count(),
@@ -311,7 +315,8 @@ class DokterDashboardController extends Controller
         $period = DateRangeFilter::fromRequest($request);
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? null;
-        $clinicId = $isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null;
+        $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
         $audit->record($request, 'doctor.'.$type.'.report_export', metadata: [
             'doctor_id' => $doctorId,
             'from' => $period->from,

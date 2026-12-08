@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\AuditLogQuery;
 use App\ClinicalAuditRecorder;
 use App\ClinicDocumentProfile;
+use App\ClinicScopeResolver;
 use App\Exports\OperationalReportExport;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -151,14 +151,14 @@ class AdminActivityLogController extends Controller
         ]);
         $from = $filters['dari'] ?? today()->subDays(30)->toDateString();
         $to = $filters['sampai'] ?? today()->toDateString();
-        $events = app(AuditLogQuery::class)->query($filters)->paginate(15)->withQueryString();
+        $events = app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->paginate(15)->withQueryString();
 
         return Inertia::render('admin/audit-bantuan', [
             'activityLog' => true,
             'exportUrl' => route('admin.log-aktivitas.export', $filters),
             'printUrl' => route('admin.log-aktivitas.print', $filters),
             'filters' => ['from' => $from, 'to' => $to, 'action' => $filters['aksi'] ?? '', 'search' => $filters['q'] ?? ''],
-            'actions' => DB::table('clinical_audit_events')->distinct()->orderBy('action')->pluck('action')
+            'actions' => app(AuditLogQuery::class)->query([], app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->reorder()->select('events.action')->distinct()->orderBy('events.action')->pluck('events.action')
                 ->map(fn (string $action): array => ['key' => $action, 'label' => self::ACTION_LABELS[$action] ?? 'Aktivitas lainnya']),
             'events' => [
                 'data' => $events->getCollection()->map(fn (object $event): array => [
@@ -198,7 +198,7 @@ class AdminActivityLogController extends Controller
         $audit->record($request, 'audit.export');
 
         return Excel::download(new OperationalReportExport(
-            app(AuditLogQuery::class)->query($filters),
+            app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user())),
             ['Waktu', 'Kegiatan', 'ID operator', 'Operator', 'Peran saat kejadian', 'Hasil', 'IP', 'User agent', 'No. kunjungan'],
             fn ($event): array => [$event->occurred_at, self::ACTION_LABELS[$event->action] ?? $event->action, $event->actor_id, $event->actor_name ?? 'Akun tidak tersedia', $event->actor_role, $event->outcome, $event->ip_address, $event->user_agent, $event->visit_number],
         ), 'log-aktivitas-'.today()->toDateString().'.xlsx');
@@ -208,7 +208,7 @@ class AdminActivityLogController extends Controller
     {
         $filters = $this->exportFilters($request);
         $audit->record($request, 'audit.print');
-        $events = app(AuditLogQuery::class)->query($filters)->limit(1001)->get();
+        $events = app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->limit(1001)->get();
         abort_if($events->count() > 1000, 422, 'Persempit periode atau filter hingga maksimal 1.000 kegiatan untuk dicetak. Ekspor Excel tersedia untuk rentang lebih luas.');
 
         return Inertia::render('admin/log-aktivitas-print', [

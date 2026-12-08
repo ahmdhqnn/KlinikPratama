@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\ClinicScopeResolver;
 use App\Models\Farmasi;
-use App\Models\Kunjungan;
-use App\Models\Pasien;
 use App\Models\Kepesertaan;
+use App\Models\Kunjungan;
 use App\Models\Obat;
+use App\Models\Pasien;
+use App\Models\Poliklinik;
 use App\Models\SuratMedis;
 use App\VisitOverviewService;
 use Inertia\Inertia;
@@ -16,12 +18,20 @@ class DashboardController extends Controller
 {
     public function index(): Response
     {
+        $request = request();
+        $filters = $request->validate(['poli' => ['nullable', 'in:umum,gigi']]);
+        $resolver = app(ClinicScopeResolver::class);
+        $clinicId = $resolver->scopedClinicIdOrFail($request->user());
+        $clinic = $clinicId !== null ? $resolver->clinic($request->user()) : (isset($filters['poli']) ? Poliklinik::registrable()->where('jenis', $filters['poli'])->firstOrFail() : null);
+        $clinicId = $clinic?->id;
+        $depoId = $clinic?->depo_obat_id;
+        $visits = Kunjungan::query()->when($clinicId !== null, fn ($query) => $query->where('kunjungan.poliklinik_id', $clinicId));
         $from = now()->startOfMonth()->toDateString();
         $to = today()->toDateString();
-        $daily = Kunjungan::whereDate('tanggal', '>=', today()->subDays(6)->toDateString())
+        $daily = (clone $visits)->whereDate('tanggal', '>=', today()->subDays(6)->toDateString())
             ->whereDate('tanggal', '<=', $to)
             ->selectRaw('DATE(tanggal) as date, COUNT(*) as count')->groupBy('date')->pluck('count', 'date');
-        $clinicDaily = Kunjungan::query()->join('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
+        $clinicDaily = (clone $visits)->join('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
             ->whereBetween('kunjungan.tanggal', [today()->subDays(6)->toDateString(), $to])
             ->whereIn('poliklinik.jenis', ['umum', 'gigi'])
             ->where('kunjungan.status', '!=', 'batal')->where('kontrol_pending', false)
@@ -34,12 +44,12 @@ class DashboardController extends Controller
         ]);
 
         $isAdmin = auth()->user()->isAdmin();
-        $todayVisits = Kunjungan::whereDate('tanggal', $to);
+        $todayVisits = (clone $visits)->whereDate('tanggal', $to);
 
         $adminStats = [];
         if ($isAdmin) {
             $controls = (clone $todayVisits)->whereNotNull('kontrol_asal_id')->where('status', '!=', 'batal');
-            $month = Kunjungan::whereBetween('tanggal', [$from, $to])->where('status', '!=', 'batal')->where('kontrol_pending', false);
+            $month = (clone $visits)->whereBetween('tanggal', [$from, $to])->where('status', '!=', 'batal')->where('kontrol_pending', false);
             $adminStats = [
                 'waitingToday' => (clone $todayVisits)->where('kontrol_pending', false)
                     ->where(fn ($query) => $query->whereIn('status', ['menunggu', 'screening'])
@@ -50,25 +60,25 @@ class DashboardController extends Controller
                 'controlsPending' => (clone $controls)->where('kontrol_pending', true)->count(),
                 'asnVisits' => (clone $month)->whereIn('kategori_peserta', Kepesertaan::persistedCategoryKeys('asn'))->where('hak_layanan_snapshot->status_kepegawaian', 'aktif')->count(),
                 'referralsThisMonth' => SuratMedis::externalReferral()->whereBetween('tanggal', [$from, $to])
-                    ->whereHas('kunjungan', fn ($query) => $query->where('status', '!=', 'batal'))->distinct()->count('kunjungan_id'),
-                'stockAlerts' => Obat::withStockAlert()->count(),
+                    ->whereHas('kunjungan', fn ($query) => $query->where('status', '!=', 'batal')->when($clinicId !== null, fn ($visits) => $visits->where('poliklinik_id', $clinicId)))->distinct()->count('kunjungan_id'),
+                'stockAlerts' => $clinicId !== null && $depoId === null ? 0 : Obat::forClinicType($clinic?->jenis)->withStockAlert($depoId)->count(),
             ];
         }
 
         return Inertia::render('dashboard/index', [
-            'followUp' => [...app(VisitOverviewService::class)->summarize(Kunjungan::query()), 'href' => auth()->user()->role === 'admin'
+            'followUp' => [...app(VisitOverviewService::class)->summarize(clone $visits), 'href' => auth()->user()->isAnyAdmin()
                 ? route('pelayanan.antrian')
                 : route('laporan.kunjungan')],
             'stats' => [
-                'totalPatients' => Pasien::count(),
-                'visitsToday' => Kunjungan::whereDate('tanggal', $to)->count(),
-                'visitsThisMonth' => $isAdmin ? $month->count() : Kunjungan::whereDate('tanggal', '>=', $from)->whereDate('tanggal', '<=', $to)->count(),
-                'prescriptionsToday' => Farmasi::where('status', 'selesai')->whereHas('items', fn ($query) => $query->where('jumlah_diberikan', '>', 0))->whereDate('dispensed_at', $to)->count(),
+                'totalPatients' => Pasien::query()->when($clinicId !== null, fn ($query) => $query->whereHas('kunjungan', fn ($visits) => $visits->where('poliklinik_id', $clinicId)))->count(),
+                'visitsToday' => (clone $visits)->whereDate('tanggal', $to)->count(),
+                'visitsThisMonth' => $isAdmin ? $month->count() : (clone $visits)->whereDate('tanggal', '>=', $from)->whereDate('tanggal', '<=', $to)->count(),
+                'prescriptionsToday' => Farmasi::where('status', 'selesai')->when($clinicId !== null, fn ($query) => $query->whereHas('kunjungan', fn ($visit) => $visit->where('poliklinik_id', $clinicId)))->whereHas('items', fn ($query) => $query->where('jumlah_diberikan', '>', 0))->whereDate('dispensed_at', $to)->count(),
                 ...$adminStats,
             ],
-            'visitStatuses' => Kunjungan::whereDate('tanggal', $to)->selectRaw('status, COUNT(*) as count')->groupBy('status')->pluck('count', 'status'),
+            'visitStatuses' => (clone $visits)->whereDate('tanggal', $to)->selectRaw('status, COUNT(*) as count')->groupBy('status')->pluck('count', 'status'),
             'visitsByDay' => $days,
-            'canRegister' => auth()->user()->role === 'admin',
+            'canRegister' => auth()->user()->isAnyAdmin(),
             'isAdmin' => $isAdmin,
         ]);
     }

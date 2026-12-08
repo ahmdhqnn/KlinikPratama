@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class AuditLogQuery
 {
-    public function query(array $filters): Builder
+    public function query(array $filters, ?int $clinicId = null): Builder
     {
         $from = Carbon::parse($filters['dari'] ?? today()->subDays(30)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['sampai'] ?? today()->toDateString())->endOfDay();
@@ -17,6 +17,10 @@ class AuditLogQuery
             ->leftJoin('users as actors', 'actors.id', '=', 'events.actor_id')
             ->leftJoin('kunjungan', 'kunjungan.id', '=', 'events.kunjungan_id')
             ->leftJoin('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
+            ->when($clinicId !== null, fn (Builder $query) => $query->where(fn (Builder $scope) => $scope
+                ->where('kunjungan.poliklinik_id', $clinicId)
+                ->orWhere(fn (Builder $actorEvents) => $actorEvents->whereNull('events.kunjungan_id')
+                    ->where('events.actor_poliklinik_id', $clinicId))))
             ->whereBetween('events.occurred_at', [$from, $to])
             ->when($filters['aksi'] ?? null, fn ($query, $action) => $query->where('events.action', $action))
             ->when($filters['q'] ?? null, fn ($query, $search) => $query->where(fn ($matches) => $matches

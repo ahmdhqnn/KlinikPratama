@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Stok;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Exports\OperationalReportExport;
 use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
@@ -46,7 +47,7 @@ class PersediaanController extends Controller
         return Inertia::render('stok/persediaan/index', [
             'medicines' => $this->pageData($medicines),
             'filters' => $filters,
-            'clinics' => $request->user()->isAdmin()
+            'clinics' => $request->user()->isSuperAdmin()
                 ? Poliklinik::registrable()->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama])->values()
                 : [],
             'stats' => [
@@ -88,6 +89,7 @@ class PersediaanController extends Controller
     public function show(Request $request, Obat $obat, FarmasiClinicResolver $pharmacyClinics): Response
     {
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
+        abort_unless($request->user()->isSuperAdmin() || Obat::forClinicType(app(ClinicScopeResolver::class)->clinic($request->user())?->jenis)->whereKey($obat->id)->exists(), 403);
         $filters = $request->validate([
             'batch_status' => ['nullable', 'in:tersedia,karantina,kedaluwarsa'],
             'jenis_mutasi' => ['nullable', 'in:masuk,keluar,opname,rusak,pemusnahan,retur,verifikasi_masuk,verifikasi_keluar'],
@@ -103,22 +105,23 @@ class PersediaanController extends Controller
                     $query->where('status', $status);
                 }
             })
-            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q->where('nomor_batch', 'like', "%{$search}%")->orWhere('referensi', 'like', "%{$search}%")))
+            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q->where('nomor_batch', 'like', "%{$search}%")->orWhere(fn (Builder $references) => $references->when($request->user()->isAnyAdmin(), fn (Builder $safe) => $safe->where('sumber', '!=', 'retur'))->where('referensi', 'like', "%{$search}%"))))
             ->orderBy('expired_at')->orderBy('id')->get();
 
         $movements = $obat->stokMutasi()->with(['batch', 'actor'])
             ->when($depoId !== null, fn (Builder $query) => $query->where('depo_id', $depoId))
             ->when($filters['jenis_mutasi'] ?? null, fn (Builder $query, string $type) => $query->where('jenis', $type))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->where('keterangan', 'like', "%{$search}%")
+                ->where(fn (Builder $descriptions) => $descriptions->when($request->user()->isAnyAdmin(), fn (Builder $safe) => $safe->whereNotIn('referensi_type', ['Farmasi', 'FarmasiMandiri', 'FarmasiRetur', 'FarmasiMandiriRetur', 'TindakanBhp']))->where('keterangan', 'like', "%{$search}%"))
                 ->orWhereHas('batch', fn (Builder $b) => $b->where('nomor_batch', 'like', "%{$search}%"))))
             ->latest('id')->paginate(10)->withQueryString()
             ->through(fn (StokMutasi $movement): array => [
                 'id' => $movement->id, 'date' => $movement->created_at->format('d/m/Y H:i'), 'type' => $movement->jenis,
                 'batch' => $movement->batch?->nomor_batch, 'quantity' => (float) $movement->jumlah,
-                'before' => (float) $movement->stok_sebelum, 'after' => (float) $movement->stok_sesudah,
-                'actor' => $movement->actor?->name, 'reason' => request()->user()->role === 'admin' && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri', 'TindakanBhp'], true) ? 'Mutasi pelayanan tercatat' : $movement->keterangan,
-                'canReturn' => request()->user()->role === 'farmasi' && $movement->jenis === 'keluar' && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri'], true),
+                'before' => $depoId === null ? (float) $movement->stok_sebelum : ($movement->batch_stok_sebelum === null ? null : (float) $movement->batch_stok_sebelum),
+                'after' => $depoId === null ? (float) $movement->stok_sesudah : ($movement->batch_stok_sesudah === null ? null : (float) $movement->batch_stok_sesudah),
+                'actor' => $movement->actor?->name, 'reason' => request()->user()->isAnyAdmin() && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri', 'FarmasiRetur', 'FarmasiMandiriRetur', 'TindakanBhp'], true) ? 'Mutasi pelayanan tercatat' : $movement->keterangan,
+                'canReturn' => (request()->user()->isAnyAdmin() || request()->user()->role === 'farmasi') && $movement->jenis === 'keluar' && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri'], true),
             ]);
 
         return Inertia::render('stok/persediaan/show', [
@@ -135,11 +138,12 @@ class PersediaanController extends Controller
             'batches' => $filteredBatches->map(fn (ObatBatch $batch): array => [
                 'id' => $batch->id, 'number' => $batch->nomor_batch, 'expiry' => $batch->expired_at?->toDateString(),
                 'stock' => (float) $batch->stok, 'status' => $batch->status, 'source' => $batch->sumber,
-                'reference' => $batch->referensi,
+                'reference' => $request->user()->isAnyAdmin() && $batch->sumber === 'retur' ? 'Retur pelayanan tercatat' : $batch->referensi,
                 'expired' => $batch->expired_at?->lte(today()) ?? false,
                 'nearExpiry' => $batch->expired_at?->between(today()->addDay(), today()->addDays(90)) ?? false,
             ]),
             'batchBalance' => (float) $allDepoBatches->sum('stok'),
+            'balanceScope' => $depoId === null ? 'global' : 'batch',
             'movements' => $this->pageData($movements), 'today' => today()->toDateString(),
         ]);
     }
@@ -152,6 +156,7 @@ class PersediaanController extends Controller
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
         ]);
         $depoId = $this->resolveDepoId($request, $pharmacyClinics, isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null);
+        abort_unless($request->user()->isSuperAdmin() || Obat::forClinicType(app(ClinicScopeResolver::class)->clinic($request->user())?->jenis)->whereKey($obat->id)->exists(), 403);
         unset($data['poliklinik_id']);
         $data['depo_id'] = $depoId;
         $inventory->receive($obat->id, $data, $request->user());
@@ -161,7 +166,8 @@ class PersediaanController extends Controller
 
     public function adjust(Request $request, ObatBatch $batch, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
-        $pharmacyClinics->authorizeBatch($request->user(), $batch);
+        $depoId = $this->resolveDepoId($request, $pharmacyClinics);
+        abort_if($depoId !== null && (int) $batch->depo_id !== $depoId, 403);
         $data = $request->validate([
             'jenis' => ['required', 'in:opname,rusak,pemusnahan'],
             'jumlah' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
@@ -174,7 +180,8 @@ class PersediaanController extends Controller
 
     public function reconcile(Request $request, ObatBatch $batch, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
-        $pharmacyClinics->authorizeBatch($request->user(), $batch);
+        $depoId = $this->resolveDepoId($request, $pharmacyClinics);
+        abort_if($depoId !== null && (int) $batch->depo_id !== $depoId, 403);
         $data = $request->validate($this->batchRules());
         $inventory->reconcile($batch, $data, $request->user());
 
@@ -183,9 +190,9 @@ class PersediaanController extends Controller
 
     public function returnDispensing(Request $request, StokMutasi $mutasi, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
-        abort_unless($request->user()->role === 'farmasi', 403);
+        abort_unless($request->user()->isAnyAdmin() || $request->user()->role === 'farmasi', 403);
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
-        if ($depoId !== null && $mutasi->depo_id !== null && (int) $mutasi->depo_id !== $depoId) {
+        if ($depoId !== null && (int) $mutasi->depo_id !== $depoId) {
             abort(404);
         }
         $data = $request->validate(['jumlah' => ['required', 'integer', 'min:1', 'max:99999999'], 'alasan' => ['required', 'string', 'min:5', 'max:1000']]);
@@ -196,14 +203,22 @@ class PersediaanController extends Controller
 
     private function resolveDepoId(Request $request, FarmasiClinicResolver $pharmacyClinics, ?int $adminClinicId = null): ?int
     {
-        if ($request->user()->role === 'farmasi') {
-            $clinicId = $pharmacyClinics->scopedClinicIdOrFail($request->user());
+        $resolver = app(ClinicScopeResolver::class);
+        $clinicId = $resolver->scopedClinicIdOrFail($request->user());
+        if ($clinicId !== null) {
+            if ($adminClinicId !== null) {
+                $resolver->authorizeClinic($request->user(), $adminClinicId);
+            }
+            $depoId = $resolver->depoId($request->user());
+            abort_unless($depoId !== null, 403, 'Depo poli belum ditetapkan.');
 
-            return $clinicId !== null ? $pharmacyClinics->depoId($request->user()) : null;
+            return $depoId;
         }
-
         if ($adminClinicId !== null) {
-            return Poliklinik::query()->whereKey($adminClinicId)->value('depo_obat_id');
+            $depoId = Poliklinik::registrable()->findOrFail($adminClinicId)->depo_obat_id;
+            abort_unless($depoId !== null, 403, 'Depo poli belum ditetapkan.');
+
+            return (int) $depoId;
         }
 
         return null;
@@ -211,7 +226,7 @@ class PersediaanController extends Controller
 
     private function inventoryQuery(array $filters, ?int $depoId): Builder
     {
-        return Obat::withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
+        return Obat::forClinicType(! request()->user()->isSuperAdmin() ? app(ClinicScopeResolver::class)->clinic(request()->user())?->jenis : null)->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
             ->withSum(['batches as depo_stock' => fn (Builder $query) => $query->forDepo($depoId)], 'stok')
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q->where('nama', 'like', "%{$search}%")->orWhere('kode', 'like', "%{$search}%")))
             ->when($filters['jenis'] ?? null, fn (Builder $query, string $type) => $query->where('jenis', $type))

@@ -20,7 +20,7 @@ class StaffAccountLinkTest extends TestCase
     #[TestWith(['pendaftaran', 'pendaftaran'])]
     public function test_account_links_existing_staff_without_duplicating_professional_identity(string $role, string $position): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $clinic = Poliklinik::create(['kode' => 'GIGI', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $staff = Nakes::create(['kode' => 'STAFF-1', 'nama' => 'Petugas Klinik', 'jabatan' => $position, 'kategori' => 'medis', 'is_active' => true, 'no_str' => 'STR-123']);
 
@@ -39,7 +39,7 @@ class StaffAccountLinkTest extends TestCase
     #[TestWith(['wrong_position'])]
     public function test_account_rejects_unavailable_or_incompatible_staff(string $state): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $owner = $state === 'claimed' ? User::factory()->create(['role' => 'farmasi']) : null;
         $staff = Nakes::create(['kode' => 'STAFF-1', 'nama' => 'Petugas', 'jabatan' => $state === 'wrong_position' ? 'perawat' : 'farmasi', 'kategori' => 'non_medis', 'is_active' => $state !== 'inactive', 'user_id' => $owner?->id]);
         if ($state === 'deleted') {
@@ -54,7 +54,7 @@ class StaffAccountLinkTest extends TestCase
 
     public function test_updating_account_can_link_existing_staff_and_retains_old_profile(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $user = User::factory()->create(['role' => 'farmasi']);
         $old = Nakes::create(['kode' => 'OLD', 'nama' => 'Profil lama', 'jabatan' => 'farmasi', 'kategori' => 'non_medis', 'is_active' => true, 'user_id' => $user->id]);
         $selected = Nakes::create(['kode' => 'NEW', 'nama' => 'Profil tujuan', 'jabatan' => 'apotek', 'kategori' => 'non_medis', 'is_active' => true]);
@@ -67,7 +67,7 @@ class StaffAccountLinkTest extends TestCase
 
     public function test_inactive_staff_profile_prevents_account_reactivation(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => false]);
         Nakes::create(['kode' => 'DOCTOR', 'nama' => 'Dokter nonaktif', 'jabatan' => 'dokter', 'kategori' => 'medis', 'is_active' => false, 'user_id' => $user->id]);
         $this->actingAs($admin)->post(route('users.toggle-active', $user))->assertSessionHas('error');
@@ -77,7 +77,7 @@ class StaffAccountLinkTest extends TestCase
 
     public function test_editing_account_cannot_bypass_inactive_staff_guard_by_omitting_profile(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $user = User::factory()->create(['role' => 'farmasi', 'is_active' => false]);
         Nakes::create(['kode' => 'INACTIVE', 'nama' => 'Petugas nonaktif', 'jabatan' => 'farmasi', 'kategori' => 'non_medis', 'is_active' => false, 'user_id' => $user->id]);
         $this->actingAs($admin)->put(route('users.update', $user), ['name' => $user->name, 'email' => $user->email, 'role' => 'farmasi', 'is_active' => true])->assertSessionHasErrors('is_active');
@@ -89,7 +89,7 @@ class StaffAccountLinkTest extends TestCase
     #[TestWith([['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']])]
     public function test_admin_password_creation_and_reset_reject_invalid_passwords(mixed $password): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $user = User::factory()->create(['role' => 'manajemen']);
         $hash = $user->password;
         $this->actingAs($admin)->post(route('users.store'), ['name' => 'Akun Baru', 'email' => 'new@example.test', 'role' => 'manajemen', 'is_active' => true, 'password' => $password])->assertSessionHasErrors('password');
@@ -101,7 +101,7 @@ class StaffAccountLinkTest extends TestCase
 
     public function test_admin_account_changes_record_targets_without_password_material(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $user = User::factory()->create(['role' => 'dokter']);
         $this->actingAs($admin)->post(route('users.reset-password', $user), ['password' => 'new-password'])->assertSessionHasNoErrors();
         $this->assertTrue(Hash::check('new-password', $user->fresh()->password));

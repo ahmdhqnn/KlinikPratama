@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\Exports\KunjunganExport;
 use App\Exports\OperationalReportExport;
@@ -26,6 +27,7 @@ class LaporanController extends Controller
         $period = DateRangeFilter::fromRequest($request);
         $visits = new VisitQueryService;
         $filters = array_intersect_key($visits->filters($request), array_flip(['poliklinik_id', 'dokter_id', 'status', 'search']));
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $dari = $period->from ?? '';
         $sampai = $period->to ?? '';
         $summary = $visits->filtered($filters, period: $period);
@@ -45,11 +47,11 @@ class LaporanController extends Controller
                 'doctorId' => isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : '',
                 'status' => $filters['status'] ?? '',
             ],
-            'clinics' => Poliklinik::where('is_active', true)->orderBy('nama')->get()->map(fn (Poliklinik $clinic): array => [
+            'clinics' => Poliklinik::query()->when($clinicId !== null, fn ($query) => $query->whereKey($clinicId))->where('is_active', true)->orderBy('nama')->get()->map(fn (Poliklinik $clinic): array => [
                 'id' => $clinic->id,
                 'name' => $clinic->nama,
             ])->values(),
-            'doctors' => Nakes::query()->where('is_active', true)->where('jabatan', 'dokter')->orderBy('nama')->get(['id', 'nama'])->map(fn (Nakes $doctor): array => [
+            'doctors' => Nakes::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->where('is_active', true)->where('jabatan', 'dokter')->orderBy('nama')->get(['id', 'nama'])->map(fn (Nakes $doctor): array => [
                 'id' => $doctor->id,
                 'name' => $doctor->nama,
             ])->values(),
@@ -73,12 +75,13 @@ class LaporanController extends Controller
     public function stok(Request $request): Response
     {
         $filters = $this->stockFilters($request);
+        $depoId = $this->stockDepoId($request);
         $items = $this->stockQuery($filters);
         $obat = (clone $items)->paginate(10)->withQueryString();
         $totalItem = (clone $items)->count();
         $stokRendahCount = $this->stockQuery([...$filters, 'stok_rendah' => true])->count();
-        $stokHabisCount = (clone $items)->withoutUsableStock()->count();
-        $mendekatiEdCount = (clone $items)->whereHas('batches', fn (Builder $batch) => $batch->usable()->whereBetween('expired_at', [today()->addDay()->toDateString(), today()->addDays(90)->toDateString()]))->count();
+        $stokHabisCount = (clone $items)->withoutUsableStock($depoId)->count();
+        $mendekatiEdCount = (clone $items)->whereHas('batches', fn (Builder $batch) => $batch->usable()->forDepo($depoId)->whereBetween('expired_at', [today()->addDay()->toDateString(), today()->addDays(90)->toDateString()]))->count();
 
         return Inertia::render('laporan/stok', [
             'filters' => ['search' => $filters['search'] ?? '', 'type' => $filters['jenis'] ?? '', 'lowStockOnly' => $request->boolean('stok_rendah'), 'alertsOnly' => $request->boolean('perhatian')],
@@ -94,7 +97,7 @@ class LaporanController extends Controller
                 'code' => $medicine->kode,
                 'name' => $medicine->nama,
                 'type' => $medicine->jenis,
-                'stock' => (float) $medicine->stok,
+                'stock' => $depoId !== null ? (float) $medicine->depo_stock : (float) $medicine->stok,
                 'usable' => (float) $medicine->usable_stock,
                 'unit' => $medicine->satuan_kecil,
                 'minimumStock' => (float) $medicine->stok_minimum,
@@ -120,6 +123,7 @@ class LaporanController extends Controller
     public function exportStok(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = $this->stockFilters($request);
+        $depoId = $this->stockDepoId($request);
         $audit->record($request, 'inventory_report.export', metadata: $filters);
 
         return Excel::download(new OperationalReportExport(
@@ -127,11 +131,23 @@ class LaporanController extends Controller
             ['Kode', 'Nama item', 'Jenis', 'Satuan', 'Stok fisik', 'Stok layak pakai', 'Stok minimum', 'Status', 'Kedaluwarsa terdekat'],
             fn (Obat $item): array => [
                 $item->kode, $item->nama, strtoupper($item->jenis), $item->satuan_kecil,
-                (float) $item->stok, (float) $item->usable_stock, (float) $item->stok_minimum,
+                $depoId !== null ? (float) $item->depo_stock : (float) $item->stok, (float) $item->usable_stock, (float) $item->stok_minimum,
                 (float) $item->usable_stock <= 0 ? 'Habis' : ((float) $item->usable_stock <= (float) $item->stok_minimum ? 'Kritis' : 'Aman'),
                 $item->next_expiry,
             ],
         ), 'laporan-stok-'.today()->toDateString().'.xlsx');
+    }
+
+    private function stockDepoId(Request $request): ?int
+    {
+        $resolver = app(ClinicScopeResolver::class);
+        if ($resolver->scopedClinicIdOrFail($request->user()) === null) {
+            return null;
+        }
+        $depoId = $resolver->depoId($request->user());
+        abort_unless($depoId !== null, 403, 'Depo poli belum ditetapkan.');
+
+        return $depoId;
     }
 
     private function stockFilters(Request $request): array
@@ -147,15 +163,18 @@ class LaporanController extends Controller
 
     private function stockQuery(array $filters): Builder
     {
-        return Obat::withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()], 'stok')
-            ->withMin(['batches as next_expiry' => fn (Builder $query) => $query->usable()], 'expired_at')
-            ->when(($filters['stok'] ?? null) === 'minimum', fn (Builder $query) => $query->where('is_active', true)->lowUsableStock())
+        $depoId = $this->stockDepoId(request());
+        $clinicType = request()->user()->isSuperAdmin() ? null : app(ClinicScopeResolver::class)->clinic(request()->user())?->jenis;
+
+        return Obat::forClinicType($clinicType)->withSum(['batches as depo_stock' => fn (Builder $query) => $query->forDepo($depoId)], 'stok')->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
+            ->withMin(['batches as next_expiry' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'expired_at')
+            ->when(($filters['stok'] ?? null) === 'minimum', fn (Builder $query) => $query->where('is_active', true)->lowUsableStock($depoId))
             ->when(($filters['stok'] ?? null) === 'kedaluwarsa', fn (Builder $query) => $query->where('is_active', true)
-                ->whereHas('batches', fn (Builder $batch) => $batch->usable()->whereBetween('expired_at', [today()->addDay()->toDateString(), today()->addDays(90)->toDateString()])))
+                ->whereHas('batches', fn (Builder $batch) => $batch->usable()->forDepo($depoId)->whereBetween('expired_at', [today()->addDay()->toDateString(), today()->addDays(90)->toDateString()])))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $items) => $items->where('nama', 'like', "%{$search}%")->orWhere('kode', 'like', "%{$search}%")))
             ->when($filters['jenis'] ?? null, fn (Builder $query, string $type) => $query->where('jenis', $type))
-            ->when($filters['stok_rendah'] ?? false, fn (Builder $query) => $query->lowUsableStock())
-            ->when($filters['perhatian'] ?? false, fn (Builder $query) => $query->withStockAlert())
+            ->when($filters['stok_rendah'] ?? false, fn (Builder $query) => $query->lowUsableStock($depoId))
+            ->when($filters['perhatian'] ?? false, fn (Builder $query) => $query->withStockAlert($depoId))
             ->orderBy('nama')->orderBy('id');
     }
 

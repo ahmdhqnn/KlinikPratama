@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\FarmasiClinicResolver;
 use App\Models\Nakes;
 use App\Models\Poliklinik;
@@ -31,7 +32,8 @@ class UserController extends Controller
             'status' => ['nullable', 'in:aktif,nonaktif,pensiun'],
         ]);
 
-        $users = User::with('nakes.poliklinik')
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $users = $this->access->manageableUsers($request->user())->with('nakes.poliklinik')
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(function ($query) use ($search): void {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%");
@@ -44,7 +46,7 @@ class UserController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $dokterList = Nakes::query()
+        $dokterList = Nakes::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))
             ->where('jabatan', 'dokter')
             ->where('is_active', true)
             ->orderBy('nama')
@@ -57,6 +59,7 @@ class UserController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role,
+                    'clinicId' => $user->poliklinik_id ?? $user->nakes?->poliklinik_id,
                     'roleLabel' => $user->role_label,
                     'active' => $user->is_active,
                     'retiredRole' => ! in_array($user->role, User::ROLES, true),
@@ -82,26 +85,31 @@ class UserController extends Controller
             ],
             'filters' => ['search' => $filters['search'] ?? '', 'role' => $filters['role'] ?? '', 'status' => $filters['status'] ?? ''],
             'occupiedSingleRoles' => User::occupiedSingleRoles(),
-            'roles' => [
+            'occupiedRoleSlots' => User::occupiedRoleSlots(),
+            'allowedRoles' => $this->access->allowedRoles($request->user()),
+            'clinicLocked' => $clinicId !== null,
+            'scopedClinicId' => $clinicId,
+            'roles' => collect([
+                ['value' => 'super_admin', 'label' => 'Super Administrator'],
                 ['value' => 'admin', 'label' => 'Administrator'],
                 ['value' => 'dokter', 'label' => 'Dokter'],
                 ['value' => 'perawat', 'label' => 'Perawat'],
                 ['value' => 'farmasi', 'label' => 'Farmasi'],
                 ['value' => 'pendaftaran', 'label' => 'Pendaftaran'],
-            ],
+            ])->filter(fn (array $role) => in_array($role['value'], $this->access->allowedRoles($request->user()), true))->values(),
             'doctors' => $dokterList->map(fn (Nakes $doctor): array => [
                 'id' => $doctor->id,
                 'name' => $doctor->nama,
                 'code' => $doctor->kode,
                 'linked' => $doctor->user_id !== null,
             ])->values(),
-            'staffProfiles' => Nakes::query()->where('is_active', true)->orderBy('nama')->get()
+            'staffProfiles' => Nakes::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->where('is_active', true)->orderBy('nama')->get()
                 ->map(fn (Nakes $staff): array => [
                     'id' => $staff->id, 'name' => $staff->nama, 'code' => $staff->kode,
                     'role' => Nakes::LOGIN_POSITIONS[$staff->jabatan] ?? null,
                     'userId' => $staff->user_id, 'clinicId' => $staff->poliklinik_id,
                 ])->values(),
-            'clinics' => Poliklinik::registrable()->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $clinic): array => [
+            'clinics' => Poliklinik::registrable()->when($clinicId !== null, fn ($query) => $query->whereKey($clinicId))->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $clinic): array => [
                 'id' => $clinic->id,
                 'name' => $clinic->nama,
             ])->values(),
@@ -114,9 +122,11 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:200'],
             'email' => ['required', 'email', 'max:255', new AvailableAccountEmail],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', Rule::in(User::ROLES)],
+            'role' => ['required', Rule::in($this->access->allowedRoles($request->user()))],
             'is_active' => ['boolean'],
             'poliklinik_id' => [
+                Rule::requiredIf(in_array($request->input('role'), User::POLI_SLOT_ROLES, true)),
+                Rule::prohibitedIf($request->input('role') === 'super_admin'),
                 Rule::requiredIf($request->input('role') === 'perawat' || ($request->input('role') === 'farmasi' && ($request->exists('poliklinik_id') || ! $request->filled('nakes_id')))),
                 'nullable',
                 Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at'),
@@ -132,20 +142,22 @@ class UserController extends Controller
             ],
         ]);
 
+        $this->authorizeAssignment($request, $data);
         $data['password'] = Hash::make($data['password']);
         $data['is_active'] = $request->boolean('is_active');
 
         $this->access->save($data['role'], true, null, function () use ($data, $request, $audit): void {
-            $user = User::create([...$data, 'must_change_password' => true]);
+            $user = User::create([...$data, 'poliklinik_id' => in_array($data['role'], User::POLI_SLOT_ROLES, true) ? $data['poliklinik_id'] : null, 'must_change_password' => true]);
             $this->syncNakesProfile($user, $data['nakes_id'] ?? null, isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null);
             $audit->record($request, 'user.created', metadata: ['user_id' => $user->id, 'role' => $user->role]);
-        });
+        }, poliklinikId: isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null);
 
         return back()->with('success', 'Pengguna berhasil ditambahkan.');
     }
 
     public function update(Request $request, User $user, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
         $priorProfile = $user->nakes;
         if (! $request->exists('nakes_id') && $request->input('role') === $user->role && $priorProfile?->is_active) {
             $request->merge(['nakes_id' => $priorProfile->id]);
@@ -154,9 +166,11 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:200'],
             'email' => ['required', 'email', 'max:255', new AvailableAccountEmail($user)],
-            'role' => ['required', Rule::in(User::ROLES)],
+            'role' => ['required', Rule::in($this->access->allowedRoles($request->user()))],
             'is_active' => ['boolean'],
             'poliklinik_id' => [
+                Rule::requiredIf(in_array($request->input('role'), User::POLI_SLOT_ROLES, true)),
+                Rule::prohibitedIf($request->input('role') === 'super_admin'),
                 Rule::requiredIf(
                     $request->input('role') === 'perawat'
                     || ($request->input('role') === 'farmasi' && ($request->exists('poliklinik_id') || ($request->input('role') !== $user->role && $request->boolean('is_active', $user->is_active))))
@@ -181,6 +195,7 @@ class UserController extends Controller
             ],
         ]);
 
+        $this->authorizeAssignment($request, $data);
         $data['is_active'] = $request->boolean('is_active', $user->is_active);
         if ($data['is_active'] && $data['role'] === $user->role && $user->nakes && ! $user->nakes->is_active
             && (empty($data['nakes_id']) || (int) $data['nakes_id'] === $user->nakes->id)) {
@@ -194,27 +209,31 @@ class UserController extends Controller
         $needsSlot = $data['is_active'] || $data['role'] !== $user->role;
         $this->access->save($data['role'], $needsSlot, $user->id, function () use ($data, $user, $request, $audit): void {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
             $roleChanged = $user->role !== $data['role'];
-            $user->update([...$data, 'session_version' => (int) $user->session_version + 1, 'remember_token' => null]);
+            $user->update([...$data, 'poliklinik_id' => in_array($data['role'], User::POLI_SLOT_ROLES, true) ? $data['poliklinik_id'] : null, 'session_version' => (int) $user->session_version + 1, 'remember_token' => null]);
             $user->forceFill(['remember_token' => null])->save();
             $this->syncNakesProfile($user, $data['nakes_id'] ?? null, isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null, $roleChanged);
             if ($user->is_active && ! $user->linkedProfileAllowsAccess()) {
                 throw ValidationException::withMessages(['is_active' => 'Tautkan profil aktif yang sesuai dengan peran sebelum mengaktifkan akun.']);
             }
             $audit->record($request, 'user.updated', metadata: ['user_id' => $user->id, 'role' => $user->role, 'active' => $user->is_active]);
-        });
+        }, poliklinikId: isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null);
 
         return back()->with('success', 'Pengguna berhasil diperbarui.');
     }
 
     public function destroy(Request $request, User $user, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Tidak dapat menghapus akun Anda sendiri.');
         }
 
         DB::transaction(function () use ($request, $user, $audit): void {
-            User::query()->lockForUpdate()->findOrFail($user->id)->revokeAccess();
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($this->access->manageableUsers($request->user())->whereKey($lockedUser->id)->exists(), 403);
+            $lockedUser->revokeAccess();
             $audit->record($request, 'user.deactivated', metadata: ['user_id' => $user->id, 'source' => 'legacy_delete', 'role' => $user->role]);
         });
 
@@ -223,6 +242,7 @@ class UserController extends Controller
 
     public function toggleActive(Request $request, User $user, ClinicalAuditRecorder $audit, PerawatClinicResolver $clinics): RedirectResponse
     {
+        abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Tidak dapat mengubah status akun Anda sendiri.');
         }
@@ -232,6 +252,7 @@ class UserController extends Controller
         try {
             $this->access->save($user->role, $activate, $user->id, function () use ($request, $user, $audit, $activate, $clinics): void {
                 $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+                abort_unless($this->access->manageableUsers($request->user())->whereKey($lockedUser->id)->exists(), 403);
                 if ($lockedUser->role !== $user->role || $lockedUser->is_active !== $user->is_active) {
                     throw ValidationException::withMessages(['is_active' => 'Status atau peran akun berubah. Muat ulang daftar pengguna.']);
                 }
@@ -243,7 +264,7 @@ class UserController extends Controller
                     $user->revokeAccess();
                 }
                 $audit->record($request, 'user.status_changed', metadata: ['user_id' => $user->id, 'active' => $user->is_active]);
-            }, 'is_active');
+            }, 'is_active', $user->poliklinik_id);
         } catch (ValidationException $exception) {
             return back()->with('error', $exception->errors()['is_active'][0] ?? $exception->getMessage());
         }
@@ -253,10 +274,12 @@ class UserController extends Controller
 
     public function resetPassword(Request $request, User $user, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
         $request->validate(['password' => ['required', 'string', 'min:8', 'max:72']]);
 
         DB::transaction(function () use ($request, $user, $audit): void {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
             abort_unless($user->hasRole(...User::ROLES), 403);
             $user->update(['password' => Hash::make($request->password), 'must_change_password' => true, 'session_version' => (int) $user->session_version + 1]);
             $user->forceFill(['remember_token' => null])->save();
@@ -269,8 +292,10 @@ class UserController extends Controller
 
     public function resetSigningPin(Request $request, User $user, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
         DB::transaction(function () use ($request, $user, $audit): void {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($this->access->manageableUsers($request->user())->whereKey($user->id)->exists(), 403);
             abort_unless($user->supportsSigningPin(), 403);
             $user->forceFill([
                 'signing_pin_hash' => null,
@@ -284,6 +309,21 @@ class UserController extends Controller
         });
 
         return back()->with('success', 'Status PIN tanda tangan klinis direset. Petugas wajib menyetel PIN pribadi baru di menu Profil saya.');
+    }
+
+    private function authorizeAssignment(Request $request, array $data): void
+    {
+        $resolver = app(ClinicScopeResolver::class);
+        $clinicId = $resolver->scopedClinicIdOrFail($request->user());
+        if ($clinicId === null) {
+            return;
+        }
+        if (isset($data['poliklinik_id'])) {
+            $resolver->authorizeClinic($request->user(), (int) $data['poliklinik_id']);
+        }
+        if (! empty($data['nakes_id'])) {
+            $resolver->authorizeClinic($request->user(), Nakes::findOrFail($data['nakes_id'])->poliklinik_id);
+        }
     }
 
     private function purgeUserSessions(int $userId): void
@@ -324,6 +364,9 @@ class UserController extends Controller
         }
 
         $selected = Nakes::query()->lockForUpdate()->find($nakesId);
+        if ($selected && ! auth()->user()->isSuperAdmin()) {
+            app(ClinicScopeResolver::class)->authorizeClinic(auth()->user(), $selected->poliklinik_id);
+        }
         if (! $selected?->is_active || ($selected->user_id !== null && $selected->user_id !== $user->id)
             || ! in_array($selected->jabatan, $compatiblePositions, true)) {
             throw ValidationException::withMessages(['nakes_id' => 'Profil petugas tidak tersedia untuk akun ini.']);

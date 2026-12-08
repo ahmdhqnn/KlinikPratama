@@ -8,12 +8,12 @@ use App\ClinicalNoteRecorder;
 use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentNumber;
 use App\ClinicDocumentProfile;
+use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\DateRangeFilter;
 use App\DentalAssessment;
 use App\DoctorAccessService;
 use App\Exports\PasienExport;
-use App\FarmasiClinicResolver;
 use App\GeneralAssessment;
 use App\GeneralConsentService;
 use App\HakLayananVerifier;
@@ -83,7 +83,7 @@ class PasienController extends Controller
             ],
             'permissions' => [
                 'viewRme' => in_array($request->user()->role, ['dokter', 'perawat'], true),
-                'managePatients' => $request->user()->role === 'admin',
+                'managePatients' => $request->user()->isAnyAdmin(),
             ],
             'patients' => [
                 'data' => $pasien->getCollection()->map(fn (Pasien $patient) => [
@@ -96,9 +96,9 @@ class PasienController extends Controller
                     'phone' => $patient->telepon,
                     'address' => $patient->alamat,
                     'membership' => $patient->kepesertaan?->membershipLabel() ?? 'Belum terverifikasi',
-                    'canVerify' => $request->user()->role === 'admin' && ! $patient->kepesertaan_id,
+                    'canVerify' => $request->user()->isAnyAdmin() && ! $patient->kepesertaan_id,
                     'verificationUrl' => route('pelayanan.pasien.verify-membership', $patient),
-                    'verificationData' => $request->user()->role === 'admin' && ! $patient->kepesertaan_id ? [
+                    'verificationData' => $request->user()->isAnyAdmin() && ! $patient->kepesertaan_id ? [
                         'name' => $patient->nama, 'nik' => $patient->nik, 'nip' => $patient->nip, 'birthPlace' => $patient->tempat_lahir,
                         'birthDate' => $patient->tanggal_lahir?->toDateString(), 'gender' => $patient->jenis_kelamin,
                         'bloodType' => $patient->golongan_darah, 'religion' => $patient->agama, 'address' => $patient->alamat,
@@ -280,7 +280,7 @@ class PasienController extends Controller
         $user->loadMissing('nakes.poliklinik:id,nama,jenis');
         $userClinic = $user->nakes?->poliklinik;
         $role = $user->role;
-        $canManage = in_array($role, ['admin', 'pendaftaran'], true);
+        $canManage = in_array($role, ['super_admin', 'admin', 'pendaftaran'], true);
         $canViewRme = in_array($role, ['dokter', 'perawat'], true);
         $visits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver);
         $data = $profileSections->load($request, $visits);
@@ -308,10 +308,9 @@ class PasienController extends Controller
         if ($role !== 'farmasi' && in_array($data['section'], ['informasi', 'dokumen'], true)) {
             $docQuery = PatientDocument::query()
                 ->where('pasien_id', $pasien->id)
+                ->when(in_array($role, ['admin', 'pendaftaran'], true), fn ($query) => $query->where(fn ($scope) => $scope->whereNull('kunjungan_id')->orWhereHas('kunjungan', fn ($visit) => $visit->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($user)))))
                 ->when($role === 'pendaftaran', fn ($query) => $query->where('sensitivity', PatientDocument::SENSITIVITY_ADMINISTRATIVE))
-                ->when($role === 'admin', fn ($query) => $query->where(fn ($scope) => $scope
-                    ->where('sensitivity', PatientDocument::SENSITIVITY_ADMINISTRATIVE)
-                    ->orWhere('uploaded_by', $user->id)))
+                ->when($user->isAnyAdmin(), fn ($query) => $query->where('sensitivity', PatientDocument::SENSITIVITY_ADMINISTRATIVE))
                 ->with(['uploadedBy:id,name', 'kunjungan:id,no_kunjungan']);
 
             if ($data['section'] === 'dokumen') {
@@ -413,13 +412,15 @@ class PasienController extends Controller
 
         $adminSummary = null;
         if ($canManage && $data['section'] === 'informasi') {
-            $latestVisit = $pasien->kunjungan()->latest('tanggal')->latest('id')->first();
+            $latestVisit = $this->authorizedVisits($request, $pasien, $perawatClinicResolver)->latest('tanggal')->latest('id')->first();
             $consentSummary = $latestVisit ? app(GeneralConsentService::class)->summary($latestVisit) : null;
             $openReferrals = RujukanInternal::query()
+                ->when(! $user->isSuperAdmin(), fn ($query) => $query->where(fn ($scope) => $scope->where('dari_poli_id', app(ClinicScopeResolver::class)->requireClinicId($user))->orWhere('ke_poli_id', app(ClinicScopeResolver::class)->requireClinicId($user))))
                 ->whereHas('kunjungan', fn ($q) => $q->where('pasien_id', $pasien->id))
                 ->where('status', 'menunggu')
                 ->count();
             $releaseCount = MedicalInformationReleaseEvent::query()
+                ->when(! $user->isSuperAdmin(), fn ($query) => $query->whereHas('kunjungan', fn ($visit) => $visit->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($user))))
                 ->whereHas('kunjungan', fn ($q) => $q->where('pasien_id', $pasien->id))
                 ->count();
             $adminSummary = [
@@ -554,16 +555,8 @@ class PasienController extends Controller
 
         $visibleCategories = collect(PatientDocument::CATEGORIES)
             ->filter(function (array $meta, string $key) use ($user): bool {
-                if ($user->role === 'pendaftaran') {
+                if ($user->role === 'pendaftaran' || $user->isAnyAdmin()) {
                     return $meta['sensitivity'] === PatientDocument::SENSITIVITY_ADMINISTRATIVE;
-                }
-
-                if ($user->role === 'admin') {
-                    return in_array($key, [
-                        PatientDocument::CATEGORY_DOKUMEN_IDENTITAS,
-                        PatientDocument::CATEGORY_RME_LAMA,
-                        PatientDocument::CATEGORY_SURAT_RUJUKAN,
-                    ], true);
                 }
 
                 return true;
@@ -1085,6 +1078,9 @@ class PasienController extends Controller
     private function authorizedVisits(Request $request, Pasien $pasien, PerawatClinicResolver $perawatClinicResolver): HasMany
     {
         $visits = $pasien->kunjungan();
+        if (in_array($request->user()->role, ['admin', 'pendaftaran'], true)) {
+            $visits->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($request->user()));
+        }
         if ($request->user()->role === 'dokter') {
             $doctorId = $this->doctorId();
             $visits->where(function ($query) use ($doctorId): void {
@@ -1099,7 +1095,7 @@ class PasienController extends Controller
             $visits->where('poliklinik_id', $perawatClinicResolver->clinicId($request->user()));
             abort_unless((clone $visits)->exists(), 404);
         } elseif ($request->user()->role === 'farmasi') {
-            $pharmacyClinicId = app(FarmasiClinicResolver::class)->scopedClinicIdOrFail($request->user());
+            $pharmacyClinicId = app(ClinicScopeResolver::class)->requireClinicId($request->user());
             if ($pharmacyClinicId !== null) {
                 $visits->where('poliklinik_id', $pharmacyClinicId);
             }

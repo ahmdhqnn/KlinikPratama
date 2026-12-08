@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Poliklinik;
 use App\Models\RuangPoli;
@@ -15,8 +16,11 @@ use Inertia\Response;
 
 class PoliklinikController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        if (! $request->user()->isSuperAdmin()) {
+            return redirect()->route('master.poliklinik.show', app(ClinicScopeResolver::class)->requireClinicId($request->user()));
+        }
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'jenis' => ['nullable', 'in:umum,gigi'],
@@ -66,6 +70,7 @@ class PoliklinikController extends Controller
 
     public function show(Poliklinik $poliklinik): Response
     {
+        app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $poliklinik->id);
         abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
         $poliklinik->load([
             'ruangPoli' => fn ($query) => $query->orderBy('nama'),
@@ -103,6 +108,7 @@ class PoliklinikController extends Controller
 
     public function storeRuang(Request $request, Poliklinik $poliklinik): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $poliklinik->id);
         abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
             'kode' => ['nullable', 'string', 'max:32'],
@@ -124,6 +130,7 @@ class PoliklinikController extends Controller
 
     public function updateRuang(Request $request, RuangPoli $ruang): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $ruang->poliklinik_id);
         abort_unless(in_array($ruang->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
             'kode' => ['nullable', 'string', 'max:32'],
@@ -139,6 +146,7 @@ class PoliklinikController extends Controller
 
     public function storeTindakan(Request $request, Poliklinik $poliklinik, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $poliklinik->id);
         abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')],
@@ -170,6 +178,7 @@ class PoliklinikController extends Controller
 
     public function updateTindakan(Request $request, Tindakan $tindakan, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $tindakan->poliklinik_id);
         abort_unless(in_array($tindakan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')->ignore($tindakan)],

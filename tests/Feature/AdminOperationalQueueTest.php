@@ -23,7 +23,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_monitoring_includes_reservations_more_than_one_week_ahead(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit('menunggu', '2026-12-15');
         $this->actingAs($admin)->get(route('pelayanan.antrian'))->assertInertia(fn (Assert $page) => $page
             ->where('todayVisits.total', 0)->where('visits.total', 1)
@@ -33,7 +33,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_queue_includes_all_statuses_and_dates_with_independent_pagination_and_full_stage_counts(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         for ($index = 0; $index < 12; $index++) {
             $this->visit('menunggu');
         }
@@ -63,7 +63,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_queue_actions_follow_visit_workflow(string $status, array $expectedActions): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit($status);
         if (! in_array($status, ['menunggu', 'batal'], true)) {
             Screening::create(['kunjungan_id' => $visit->id, 'submitted_at' => now()]);
@@ -78,7 +78,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_doctor_start_locks_assessment_and_future_reservations_have_no_clinical_actions(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit('pemeriksaan');
         Screening::create(['kunjungan_id' => $visit->id, 'submitted_at' => now()]);
         Pemeriksaan::create(['kunjungan_id' => $visit->id, 'started_at' => now(), 'status' => 'draft']);
@@ -94,7 +94,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_queue_filters_apply_only_to_all_visits_table_and_scope_correspondence_to_selected_visit(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit('selesai');
         $otherTodayVisit = $this->visit('menunggu');
         $oldVisit = $this->visit('selesai', '2026-10-31');
@@ -120,7 +120,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_service_cards_show_today_queues_independently_of_table_filters(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $assessment = $this->visit('menunggu');
         $this->visit('pemeriksaan');
         $this->visit('tindakan');
@@ -143,7 +143,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_inactive_clinic_keeps_clinical_actions_visible_but_disabled(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit('menunggu');
         $visit->poliklinik->update(['is_active' => false]);
 
@@ -158,7 +158,7 @@ class AdminOperationalQueueTest extends TestCase
     public function test_completed_visit_retains_nurse_procedure_and_pharmacy_history_actions(): void
     {
         $this->travelTo('2026-11-01 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $visit = $this->visit('selesai');
         Pemeriksaan::create(['kunjungan_id' => $visit->id, 'signed_at' => now(), 'status' => 'selesai']);
         TindakanKunjungan::create([

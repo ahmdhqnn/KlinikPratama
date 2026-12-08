@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalWorkflowSettings;
+use App\ClinicScopeResolver;
 use App\Exports\ImportTemplateWorkbook;
 use App\Exports\ObatExport;
 use App\FarmasiClinicResolver;
@@ -34,24 +36,32 @@ class ObatController extends Controller
             'status' => ['nullable', 'in:aktif,nonaktif'],
             'stok_rendah' => ['nullable', 'boolean'],
         ]);
-        $obat = Obat::query()
+        $resolver = app(ClinicScopeResolver::class);
+        $clinicId = $resolver->scopedClinicIdOrFail($request->user());
+        $clinic = $clinicId !== null ? $resolver->clinic($request->user()) : null;
+        $depoId = $clinic?->depo_obat_id;
+        abort_if($clinicId !== null && $depoId === null, 403, 'Depo poli belum ditetapkan.');
+        $base = Obat::forClinicType($clinic?->jenis)->withSum(['batches as depo_stock' => fn ($query) => $query->forDepo($depoId)], 'stok');
+        $obat = (clone $base)
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($subquery) => $subquery
                 ->where('nama', 'like', "%{$search}%")
                 ->orWhere('kode', 'like', "%{$search}%")
                 ->orWhere('kode_kfa', 'like', "%{$search}%")))
             ->when($filters['jenis'] ?? null, fn ($query, string $type) => $query->where('jenis', $type))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('is_active', $status === 'aktif'))
-            ->when(filter_var($filters['stok_rendah'] ?? false, FILTER_VALIDATE_BOOL), fn ($query) => $query->lowUsableStock())
+            ->when(filter_var($filters['stok_rendah'] ?? false, FILTER_VALIDATE_BOOL), fn ($query) => $query->lowUsableStock($depoId))
             ->orderBy('nama')
             ->paginate(10)
             ->withQueryString();
 
         return Inertia::render('master/obat/index', [
+            'canManageMedicines' => ClinicalWorkflowSettings::canManageMedicines($request->user()),
+            'canManage' => ClinicalWorkflowSettings::canManageMedicines($request->user()),
             'stats' => [
-                'total' => Obat::count(),
-                'obat' => Obat::where('jenis', 'obat')->count(),
-                'bhp' => Obat::where('jenis', 'bhp')->count(),
-                'lowStock' => Obat::where('is_active', true)->lowUsableStock()->count(),
+                'total' => (clone $base)->count(),
+                'obat' => (clone $base)->where('jenis', 'obat')->count(),
+                'bhp' => (clone $base)->where('jenis', 'bhp')->count(),
+                'lowStock' => (clone $base)->where('is_active', true)->lowUsableStock($depoId)->count(),
             ],
             'medicines' => [
                 'data' => $obat->getCollection()->map(fn (Obat $medicine): array => [
@@ -67,7 +77,7 @@ class ObatController extends Controller
                     'largeUnit' => $medicine->satuan_besar,
                     'smallUnit' => $medicine->satuan_kecil,
                     'unitConversion' => (float) $medicine->konversi_satuan,
-                    'stock' => (float) $medicine->stok,
+                    'stock' => $depoId !== null ? (float) $medicine->depo_stock : (float) $medicine->stok,
                     'minimumStock' => (float) $medicine->stok_minimum,
                     'indication' => $medicine->indikasi,
                     'ingredients' => $medicine->kandungan,
@@ -199,7 +209,7 @@ class ObatController extends Controller
 
     public function stok(Obat $obat): Response
     {
-        if (request()->user()->role === 'farmasi') {
+        if (! request()->user()->isSuperAdmin()) {
             return app(PersediaanController::class)->show(request(), $obat, app(FarmasiClinicResolver::class));
         }
 
@@ -225,7 +235,7 @@ class ObatController extends Controller
                     'quantity' => (float) $movement->jumlah,
                     'stockBefore' => (float) $movement->stok_sebelum,
                     'stockAfter' => (float) $movement->stok_sesudah,
-                    'description' => request()->user()?->role === 'admin' && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri', 'TindakanBhp'], true)
+                    'description' => request()->user()?->isAnyAdmin() && in_array($movement->referensi_type, ['Farmasi', 'FarmasiMandiri', 'FarmasiRetur', 'FarmasiMandiriRetur', 'TindakanBhp'], true)
                         ? 'Mutasi pelayanan tercatat'
                         : $movement->keterangan,
                 ])->values(),
@@ -253,7 +263,12 @@ class ObatController extends Controller
 
     public function export(): BinaryFileResponse
     {
-        return Excel::download(new ObatExport, 'data-obat-'.date('Y-m-d').'.xlsx');
+        $resolver = app(ClinicScopeResolver::class);
+        $clinicId = $resolver->scopedClinicIdOrFail(request()->user());
+        $clinic = $clinicId !== null ? $resolver->clinic(request()->user()) : null;
+        abort_if($clinicId !== null && $clinic?->depo_obat_id === null, 403, 'Depo poli belum ditetapkan.');
+
+        return Excel::download(new ObatExport($clinic?->jenis, $clinic?->depo_obat_id), 'data-obat-'.date('Y-m-d').'.xlsx');
     }
 
     public function import(Request $request): RedirectResponse

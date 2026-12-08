@@ -52,7 +52,8 @@ class StaffAccountAccessTest extends TestCase
 
     public function test_staff_creation_stores_laboratory_profile_and_refuses_login_escalation(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $clinic = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id]);
         $profile = ['kode' => 'LAB-1', 'nama' => 'Petugas Laboratorium', 'kategori' => 'non_medis', 'jabatan' => 'lab', 'is_active' => true];
 
         $this->actingAs($admin)->post(route('master.nakes.store'), [
@@ -67,8 +68,9 @@ class StaffAccountAccessTest extends TestCase
 
     public function test_registration_from_staff_directory_respects_existing_account(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        User::factory()->create(['role' => 'pendaftaran']);
+        $clinic = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id]);
+        User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id]);
 
         $this->actingAs($admin)->post(route('master.nakes.store'), [
             'kode' => 'REG-2', 'nama' => 'Petugas Baru', 'jabatan' => 'pendaftaran', 'kategori' => 'non_medis',
@@ -79,7 +81,8 @@ class StaffAccountAccessTest extends TestCase
 
     public function test_duplicate_str_is_rejected_even_when_the_original_profile_is_archived(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $clinic = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id]);
         Nakes::create(['kode' => 'STAFF-01', 'nama' => 'Profil Lama', 'jabatan' => 'apotek', 'kategori' => 'medis', 'no_str' => 'STR-01'])->delete();
 
         $this->actingAs($admin)->post(route('master.nakes.store'), [
@@ -101,8 +104,9 @@ class StaffAccountAccessTest extends TestCase
 
     public function test_login_and_email_uniqueness_handle_legacy_letter_case(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $registrar = User::factory()->create(['role' => 'pendaftaran', 'email' => 'reg@example.test']);
+        $clinic = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id]);
+        $registrar = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'email' => 'reg@example.test']);
         DB::table('users')->where('id', $registrar->id)->update(['email' => 'Reg@Example.Test']);
 
         $this->actingAs($admin)->post(route('users.store'), [

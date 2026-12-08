@@ -29,6 +29,11 @@ class ClinicScopeResolver
         return $clinic->id;
     }
 
+    public function scopedClinicIdOrFail(User $user): ?int
+    {
+        return $user->isSuperAdmin() ? null : $this->requireClinicId($user);
+    }
+
     public function clinic(User $user): ?Poliklinik
     {
         $clinicId = $this->clinicId($user);

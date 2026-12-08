@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\ClinicScopeResolver;
 use App\DoctorAccessService;
 use App\Models\Pasien;
 use App\Models\PatientDocument;
@@ -62,7 +63,7 @@ class PatientDocumentPolicy
         }
 
         $patient = $document->pasien;
-        if (! $patient || ! $this->hasPatientScope($user, $patient)) {
+        if (! $patient || ! $this->hasPatientScope($user, $patient) || ! $this->hasDocumentScope($user, $document)) {
             return Response::denyAsNotFound();
         }
 
@@ -89,7 +90,7 @@ class PatientDocumentPolicy
         }
 
         $patient = $document->pasien;
-        if (! $patient || ! $this->hasPatientScope($user, $patient)) {
+        if (! $patient || ! $this->hasPatientScope($user, $patient) || ! $this->hasDocumentScope($user, $document)) {
             return Response::denyAsNotFound();
         }
 
@@ -101,9 +102,20 @@ class PatientDocumentPolicy
         return Response::allow();
     }
 
+    private function hasDocumentScope(User $user, PatientDocument $document): bool
+    {
+        if (! in_array($user->role, ['admin', 'pendaftaran'], true) || $document->kunjungan_id === null) {
+            return true;
+        }
+
+        return $document->kunjungan()->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($user))->exists();
+    }
+
     private function hasPatientScope(User $user, Pasien $pasien): bool
     {
         if (in_array($user->role, ['super_admin', 'admin', 'pendaftaran'], true)) {
+            app(ClinicScopeResolver::class)->scopedClinicIdOrFail($user);
+
             return true;
         }
 

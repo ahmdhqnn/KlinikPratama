@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Http\Controllers\Controller;
 use App\JadwalPraktikResolver;
 use App\Models\Nakes;
@@ -26,6 +27,8 @@ class NakesController extends Controller
 
     public function index(Request $request): Response
     {
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+        $base = Nakes::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId));
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'kategori' => ['nullable', 'in:medis,non_medis'],
@@ -34,10 +37,10 @@ class NakesController extends Controller
             'status' => ['nullable', 'in:aktif,nonaktif'],
             'penugasan' => ['nullable', 'in:perlu-perhatian'],
         ]);
-        $needsClinic = Nakes::query()->where('is_active', true)
+        $needsClinic = (clone $base)->where('is_active', true)
             ->whereIn('jabatan', ['dokter', 'perawat', 'bidan', 'terapis_gigi', 'farmasi', 'apotek'])
             ->whereDoesntHave('poliklinik', fn ($query) => $query->registrable());
-        $nakes = Nakes::with(['user', 'poliklinik'])
+        $nakes = (clone $base)->with(['user', 'poliklinik'])
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($subquery) => $subquery
                 ->where('nama', 'like', "%{$search}%")
                 ->orWhere('kode', 'like', "%{$search}%")))
@@ -51,16 +54,18 @@ class NakesController extends Controller
             ->withQueryString();
 
         $missingCount = (clone $needsClinic)->count();
+        $occupiedRoleSlots = User::occupiedRoleSlots();
 
         return Inertia::render('master/nakes/index', [
             'missingClinicCount' => $missingCount,
             'stats' => [
-                'total' => Nakes::count(),
-                'active' => Nakes::where('is_active', true)->count(),
-                'withAccount' => Nakes::whereNotNull('user_id')->count(),
+                'total' => (clone $base)->count(),
+                'active' => (clone $base)->where('is_active', true)->count(),
+                'withAccount' => (clone $base)->whereNotNull('user_id')->count(),
                 'missingClinic' => $missingCount,
             ],
-            'loginPositions' => array_keys(array_diff(Nakes::LOGIN_POSITIONS, User::occupiedSingleRoles())),
+            'occupiedRoleSlots' => $occupiedRoleSlots,
+            'loginPositions' => array_keys(array_filter(Nakes::LOGIN_POSITIONS, fn (string $role): bool => $role !== 'pendaftaran' || $clinicId === null || ! in_array($clinicId, $occupiedRoleSlots['pendaftaran'], true))),
             'staff' => [
                 'data' => $nakes->getCollection()->map(fn (Nakes $staffMember): array => [
                     'id' => $staffMember->id,
@@ -114,13 +119,22 @@ class NakesController extends Controller
                 ['value' => 'apotek', 'label' => 'Apoteker'],
                 ['value' => 'pendaftaran', 'label' => 'Petugas pendaftaran'],
             ],
-            'clinics' => Poliklinik::registrable()->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama])->values(),
+            'clinicLocked' => $clinicId !== null,
+            'scopedClinicId' => $clinicId,
+            'clinics' => Poliklinik::registrable()->when($clinicId !== null, fn ($query) => $query->whereKey($clinicId))->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama])->values(),
         ]);
     }
 
     public function store(Request $request, JadwalPraktikResolver $schedule, ClinicalAuditRecorder $audit): RedirectResponse
     {
         $this->normalizeIdentity($request);
+        $resolver = app(ClinicScopeResolver::class);
+        if (! $request->user()->isSuperAdmin()) {
+            if ($request->filled('poliklinik_id')) {
+                $resolver->authorizeClinic($request->user(), $request->integer('poliklinik_id'));
+            }
+            $request->merge(['poliklinik_id' => $resolver->requireClinicId($request->user())]);
+        }
         $requiresLogin = $request->boolean('buat_akun');
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:30', 'unique:nakes,kode'],
@@ -131,7 +145,7 @@ class NakesController extends Controller
             'jenis_kelamin' => ['nullable', 'in:L,P'],
             'kategori' => ['required', 'in:medis,non_medis'],
             'jabatan' => ['required', Rule::in(['dokter', 'perawat', 'bidan', 'terapis_gigi', 'farmasi', 'apotek', 'pendaftaran', 'lab', 'petugas_lab'])],
-            'poliklinik_id' => ['required_if:jabatan,dokter,perawat,bidan,terapis_gigi,farmasi,apotek', 'nullable', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
+            'poliklinik_id' => ['required_if:jabatan,dokter,perawat,bidan,terapis_gigi,farmasi,apotek,pendaftaran', 'nullable', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
             'no_sip' => ['nullable', 'string', 'max:100'],
             'sip_berlaku_sampai' => ['nullable', 'date'],
             'no_str' => ['nullable', 'string', 'max:100', $this->uniqueStr()],
@@ -157,6 +171,7 @@ class NakesController extends Controller
                     'email' => $data['email'],
                     'password' => Hash::make($data['password']),
                     'role' => $loginRole,
+                    'poliklinik_id' => in_array($loginRole, User::POLI_SLOT_ROLES, true) ? ($data['poliklinik_id'] ?? null) : null,
                     'is_active' => $isActive,
                     'must_change_password' => true,
                 ]);
@@ -185,14 +200,22 @@ class NakesController extends Controller
                 $schedule->applyAsnTemplate($staffMember->id, (int) $data['poliklinik_id'], today()->toDateString());
             }
             $audit->record($request, 'staff.created', metadata: ['staff_id' => $staffMember->id, 'user_id' => $userId]);
-        }, 'buat_akun');
+        }, 'buat_akun', isset($data['poliklinik_id']) ? (int) $data['poliklinik_id'] : null);
 
         return back()->with('success', 'Data nakes berhasil ditambahkan.');
     }
 
     public function update(Request $request, Nakes $nake, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nake->poliklinik_id);
         $this->normalizeIdentity($request);
+        $resolver = app(ClinicScopeResolver::class);
+        if (! $request->user()->isSuperAdmin()) {
+            if ($request->filled('poliklinik_id')) {
+                $resolver->authorizeClinic($request->user(), $request->integer('poliklinik_id'));
+            }
+            $request->merge(['poliklinik_id' => $resolver->requireClinicId($request->user())]);
+        }
         $data = $request->validate([
             'kode' => ['required', 'string', 'max:30', "unique:nakes,kode,{$nake->id}"],
             'nama' => ['required', 'string', 'max:200'],
@@ -202,7 +225,7 @@ class NakesController extends Controller
             'jenis_kelamin' => ['nullable', 'in:L,P'],
             'kategori' => ['required', 'in:medis,non_medis'],
             'jabatan' => ['required', Rule::in(['dokter', 'perawat', 'bidan', 'terapis_gigi', 'farmasi', 'apotek', 'pendaftaran', 'lab', 'petugas_lab'])],
-            'poliklinik_id' => ['required_if:jabatan,dokter,perawat,bidan,terapis_gigi,farmasi,apotek', 'nullable', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
+            'poliklinik_id' => ['required_if:jabatan,dokter,perawat,bidan,terapis_gigi,farmasi,apotek,pendaftaran', 'nullable', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
             'no_sip' => ['nullable', 'string', 'max:100'],
             'sip_berlaku_sampai' => ['nullable', 'date'],
             'no_str' => ['nullable', 'string', 'max:100', $this->uniqueStr($nake)],
@@ -214,7 +237,9 @@ class NakesController extends Controller
         $data['is_active'] = $request->boolean('is_active', $nake->is_active);
         DB::transaction(function () use ($nake, $data, $request, $audit): void {
             $nake = Nakes::query()->lockForUpdate()->findOrFail($nake->id);
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nake->poliklinik_id);
             $account = $nake->user()->lockForUpdate()->first();
+            abort_if(! $request->user()->isSuperAdmin() && $account !== null && ! $this->access->manageableUsers($request->user())->whereKey($account->id)->exists(), 403);
 
             if ($account && $data['jabatan'] !== $nake->jabatan
                 && (Nakes::LOGIN_POSITIONS[$data['jabatan']] ?? null) !== $account->role) {
@@ -225,6 +250,9 @@ class NakesController extends Controller
                 throw ValidationException::withMessages(['is_active' => 'Profil yang terhubung dengan akun Anda sendiri tidak dapat dinonaktifkan.']);
             }
 
+            if ($account && in_array($account->role, User::POLI_SLOT_ROLES, true) && $account->poliklinik_id !== (int) $data['poliklinik_id']) {
+                throw ValidationException::withMessages(['poliklinik_id' => 'Ubah poli akun pendaftaran melalui Manajemen Pengguna terlebih dahulu.']);
+            }
             $nake->update($data);
             if (! $nake->is_active && $account?->is_active) {
                 $account->revokeAccess();
@@ -237,9 +265,12 @@ class NakesController extends Controller
 
     public function destroy(Request $request, Nakes $nake, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nake->poliklinik_id);
         DB::transaction(function () use ($nake, $request, $audit): void {
             $nake = Nakes::query()->lockForUpdate()->findOrFail($nake->id);
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nake->poliklinik_id);
             $account = $nake->user()->lockForUpdate()->first();
+            abort_if(! $request->user()->isSuperAdmin() && $account !== null && ! $this->access->manageableUsers($request->user())->whereKey($account->id)->exists(), 403);
             if ($account?->is($request->user())) {
                 throw ValidationException::withMessages(['staff' => 'Profil yang terhubung dengan akun Anda sendiri tidak dapat diarsipkan.']);
             }
