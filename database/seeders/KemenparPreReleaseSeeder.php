@@ -146,8 +146,11 @@ class KemenparPreReleaseSeeder extends Seeder
         };
 
         $accounts = [
-            'admin' => ['name' => 'Admin Sistem Klinik Kemenpar', 'email' => 'admin@kemenpar.go.id', 'role' => 'admin'],
-            'pendaftaran' => ['name' => 'Nadia Putri, A.Md.RMIK', 'email' => 'pendaftaran@kemenpar.go.id', 'role' => 'pendaftaran'],
+            'admin' => ['name' => 'Super Admin Sistem Klinik Kemenpar', 'email' => 'admin@kemenpar.go.id', 'role' => 'super_admin'],
+            'admin_umum' => ['name' => 'Admin Poli Umum', 'email' => 'admin.umum@kemenpar.go.id', 'role' => 'admin', 'poliklinik_id' => $poliUmum->id],
+            'admin_gigi' => ['name' => 'Admin Poli Gigi', 'email' => 'admin.gigi@kemenpar.go.id', 'role' => 'admin', 'poliklinik_id' => $poliGigi->id],
+            'pendaftaran_umum' => ['name' => 'Nadia Putri, A.Md.RMIK', 'email' => 'pendaftaran.umum@kemenpar.go.id', 'role' => 'pendaftaran', 'poliklinik_id' => $poliUmum->id],
+            'pendaftaran_gigi' => ['name' => 'Petugas Pendaftaran Poli Gigi', 'email' => 'pendaftaran.gigi@kemenpar.go.id', 'role' => 'pendaftaran', 'poliklinik_id' => $poliGigi->id],
             'perawat_umum' => ['name' => 'Ns. Siti Nurhaliza, S.Kep.', 'email' => 'perawat.umum@kemenpar.go.id', 'role' => 'perawat'],
             'perawat_gigi' => ['name' => 'Dewi Lestari, A.Md.Kes.', 'email' => 'perawat.gigi@kemenpar.go.id', 'role' => 'perawat'],
             'dokter_umum' => ['name' => 'dr. Ratna Kusumawati, M.K.M.', 'email' => 'dokter.umum@kemenpar.go.id', 'role' => 'dokter'],
@@ -163,7 +166,7 @@ class KemenparPreReleaseSeeder extends Seeder
             if ($signaturePng !== '') {
                 Storage::disk('local')->put($sigPath, $signaturePng);
             }
-            $supportsPin = in_array($spec['role'], ['dokter', 'perawat', 'farmasi', 'admin'], true);
+            $supportsPin = in_array($spec['role'], ['super_admin', 'admin', 'dokter', 'perawat', 'farmasi'], true);
             $attributes = [
                 'name' => $spec['name'],
                 'email' => $spec['email'],
@@ -172,13 +175,14 @@ class KemenparPreReleaseSeeder extends Seeder
                 'signing_pin_set_at' => $supportsPin ? now() : null,
                 'must_setup_signing_pin' => false,
                 'role' => $spec['role'],
+                'poliklinik_id' => $spec['poliklinik_id'] ?? null,
                 'is_active' => true,
                 'email_verified_at' => now(),
                 'signature_path' => $sigPath,
             ];
             $existingUser = User::query()->where('email', $spec['email'])->first()
-                ?? (in_array($spec['role'], ['admin', 'pendaftaran'], true)
-                    ? User::query()->where('role', $spec['role'])->first()
+                ?? ($key === 'pendaftaran_umum'
+                    ? User::query()->where('email', 'pendaftaran@kemenpar.go.id')->where('role', 'pendaftaran')->first()
                     : null);
 
             if ($existingUser) {
@@ -302,7 +306,8 @@ class KemenparPreReleaseSeeder extends Seeder
         Nakes::query()->updateOrCreate(
             ['kode' => 'PDF-KP-01'],
             [
-                'user_id' => $users['pendaftaran']->id,
+                'user_id' => $users['pendaftaran_umum']->id,
+                'poliklinik_id' => $poliUmum->id,
                 'nik' => '3171046103960006',
                 'nama' => 'Nadia Putri, A.Md.RMIK',
                 'jenis_kelamin' => 'P',
@@ -730,9 +735,9 @@ class KemenparPreReleaseSeeder extends Seeder
         // 8. Skenario Kunjungan Aktif & Selesai Hari Ini untuk Demo Langsung Seluruh Role
         $dateTag = today()->format('Ymd');
         $request = Request::create('/');
-        $request->setUserResolver(fn () => $users['pendaftaran']);
-
         $ensureVisit = function (string $seq, Pasien $patient, Poliklinik $clinic, RuangPoli $room, Nakes $doctor, string $status, int $queueNo, string $note) use ($dateTag, $request, $users): Kunjungan {
+            $registrar = $users['pendaftaran_'.$clinic->jenis];
+            $request->setUserResolver(fn () => $registrar);
             $visitNo = "KNJ-KP-{$dateTag}-{$seq}";
             $visit = Kunjungan::query()->firstOrNew(['no_kunjungan' => $visitNo]);
             $isNew = ! $visit->exists;
@@ -744,7 +749,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 'poliklinik_id' => $clinic->id,
                 'ruang_poli_id' => $room->id,
                 'dokter_id' => $doctor->id,
-                'registered_by' => $users['pendaftaran']->id,
+                'registered_by' => $registrar->id,
                 'tanggal' => today(),
                 'status' => $isNew ? $status : $visit->status,
                 'jenis_pasien' => 'lama',
@@ -770,7 +775,7 @@ class KemenparPreReleaseSeeder extends Seeder
                         'text_snapshot' => GeneralConsentService::TEXT,
                         'signer_name' => $patient->nama,
                         'signer_relationship' => 'patient',
-                        'recorded_by' => $users['pendaftaran']->id,
+                        'recorded_by' => $registrar->id,
                         'recorded_at' => $recordedAt,
                         'signature_token' => (string) Str::uuid(),
                     ]);

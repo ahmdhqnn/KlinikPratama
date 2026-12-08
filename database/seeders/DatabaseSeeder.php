@@ -36,19 +36,10 @@ class DatabaseSeeder extends Seeder
 
         // Admin user
         $admin = User::create([
-            'name' => 'Administrator',
+            'name' => 'Super Administrator',
             'email' => 'admin@klinik.com',
             'password' => Hash::make('password'),
-            'role' => 'admin',
-            'is_active' => true,
-        ]);
-
-        // Registration staff user for local/manual testing
-        User::create([
-            'name' => 'Petugas Pendaftaran',
-            'email' => 'pendaftaran@klinik.com',
-            'password' => Hash::make('password'),
-            'role' => 'pendaftaran',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
 
@@ -70,6 +61,21 @@ class DatabaseSeeder extends Seeder
         $poliUmum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
         $poliGigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
         $poliKia = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => false]);
+
+        foreach ([$poliUmum, $poliGigi] as $clinic) {
+            foreach (['admin', 'pendaftaran'] as $role) {
+                User::create([
+                    'name' => ($role === 'admin' ? 'Admin' : 'Pendaftaran').' '.$clinic->nama,
+                    'email' => "{$role}.{$clinic->jenis}@klinik.com",
+                    'password' => Hash::make('password'),
+                    'role' => $role,
+                    'poliklinik_id' => $clinic->id,
+                    'is_active' => true,
+                    'signing_pin_hash' => $role === 'admin' ? Hash::make('123456') : null,
+                    'signing_pin_set_at' => $role === 'admin' ? now() : null,
+                ]);
+            }
+        }
 
         // Nakes
         $dokter = Nakes::create([

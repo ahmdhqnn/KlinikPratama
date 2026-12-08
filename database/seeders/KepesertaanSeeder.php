@@ -13,7 +13,7 @@ class KepesertaanSeeder extends Seeder
         if (! app()->environment(['local', 'testing'])) {
             throw new \RuntimeException('Data kepesertaan contoh hanya untuk local/testing.');
         }
-        $actor = User::where('role', 'admin')->firstOrFail();
+        $actor = User::whereIn('role', ['super_admin', 'admin'])->firstOrFail();
         foreach ([
             ['nama' => 'Peserta Contoh ASN Satu', 'nik' => '0000000000000001', 'nip' => '000000000000000001', 'kategori' => 'asn', 'jenis_lainnya' => null, 'tanggal_lahir' => '1990-05-15', 'jenis_kelamin' => 'L'],
             ['nama' => 'Peserta Contoh ASN Dua', 'nik' => '0000000000000002', 'nip' => '000000000000000002', 'kategori' => 'asn', 'jenis_lainnya' => null, 'tanggal_lahir' => '1985-11-20', 'jenis_kelamin' => 'P'],

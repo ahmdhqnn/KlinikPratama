@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Nakes;
+use App\Models\Poliklinik;
 use App\Models\User;
+use App\StaffAccountAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -14,25 +17,37 @@ class StaffAccountAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    #[TestWith(['super_admin'])]
     #[TestWith(['admin'])]
     #[TestWith(['pendaftaran'])]
-    public function test_single_roles_cannot_gain_an_additional_active_account(string $role): void
+    public function test_occupied_role_slot_cannot_gain_an_additional_active_account(string $role): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        if ($role !== 'admin') {
-            User::factory()->create(['role' => $role]);
+        $clinicId = $role === 'super_admin' ? null : Poliklinik::forSeeding('umum', 'Poli Umum', 'PU')->id;
+        User::factory()->create(['role' => $role, 'poliklinik_id' => $clinicId]);
+        $replacement = User::factory()->create(['role' => $role, 'poliklinik_id' => $clinicId, 'is_active' => false]);
+        try {
+            app(StaffAccountAccess::class)->save($role, true, $replacement->id, fn () => $replacement->update(['is_active' => true]), 'is_active', $clinicId);
+            $this->fail('The occupied role slot must reject activation.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('is_active', $exception->errors());
         }
-        $replacement = User::factory()->create(['role' => $role, 'is_active' => false]);
-
-        $this->actingAs($admin)->post(route('users.store'), [
-            'name' => 'Akun Cadangan', 'email' => 'cadangan@example.test', 'password' => 'password', 'role' => $role, 'is_active' => true,
-        ])->assertSessionHasErrors('role');
-        $this->post(route('users.toggle-active', $replacement))->assertSessionHas('error');
         $this->assertFalse($replacement->refresh()->is_active);
-        $this->assertDatabaseMissing('users', ['email' => 'cadangan@example.test']);
 
         $this->expectException(UniqueConstraintViolationException::class);
-        User::factory()->create(['role' => $role]);
+        $replacement->update(['is_active' => true]);
+    }
+
+    public function test_slot_owner_can_be_updated_and_inactive_account_does_not_reserve_slot(): void
+    {
+        $clinicId = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU')->id;
+        $user = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinicId]);
+        $access = app(StaffAccountAccess::class);
+        $access->save('admin', true, $user->id, fn () => $user->update(['name' => 'Admin Poli']), poliklinikId: $clinicId);
+        $this->assertSame('Admin Poli', $user->refresh()->name);
+        $this->assertSame([], User::occupiedRoleSlots($user->id)['admin']);
+        $access->save('admin', false, $user->id, fn () => $user->revokeAccess(), poliklinikId: $clinicId);
+        $access->save('admin', true, null, fn () => User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinicId]), poliklinikId: $clinicId);
+        $this->assertSame(1, User::where('role', 'admin')->where('is_active', true)->count());
     }
 
     public function test_staff_creation_stores_laboratory_profile_and_refuses_login_escalation(): void

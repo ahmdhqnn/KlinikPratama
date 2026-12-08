@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -13,7 +14,9 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    public const ROLES = ['admin', 'dokter', 'perawat', 'farmasi', 'pendaftaran'];
+    public const ROLES = ['super_admin', 'admin', 'dokter', 'perawat', 'farmasi', 'pendaftaran'];
+
+    public const POLI_SLOT_ROLES = ['admin', 'pendaftaran'];
 
     public const SINGLE_ACTIVE_ROLES = ['admin', 'pendaftaran'];
 
@@ -22,6 +25,7 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'poliklinik_id',
         'is_active',
         'phone',
         'address',
@@ -48,6 +52,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'poliklinik_id' => 'integer',
             'must_change_password' => 'boolean',
             'must_setup_signing_pin' => 'boolean',
             'signing_pin_set_at' => 'datetime',
@@ -62,7 +67,7 @@ class User extends Authenticatable
 
     public function supportsSigningPin(): bool
     {
-        return in_array($this->role, ['dokter', 'perawat', 'farmasi', 'admin'], true);
+        return in_array($this->role, ['super_admin', 'admin', 'dokter', 'perawat', 'farmasi'], true);
     }
 
     protected function email(): Attribute
@@ -78,6 +83,25 @@ class User extends Authenticatable
     public function nakes(): HasOne
     {
         return $this->hasOne(Nakes::class);
+    }
+
+    public function poliklinik(): BelongsTo
+    {
+        return $this->belongsTo(Poliklinik::class);
+    }
+
+    /** @return array{super_admin: bool, admin: list<int>, pendaftaran: list<int>} */
+    public static function occupiedRoleSlots(?int $except = null): array
+    {
+        $users = static::query()->whereIn('role', ['super_admin', ...self::POLI_SLOT_ROLES])->where('is_active', true)
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
+            ->orderBy('poliklinik_id')->get(['role', 'poliklinik_id']);
+
+        return [
+            'super_admin' => $users->contains('role', 'super_admin'),
+            'admin' => $users->where('role', 'admin')->whereNotNull('poliklinik_id')->pluck('poliklinik_id')->unique()->values()->all(),
+            'pendaftaran' => $users->where('role', 'pendaftaran')->whereNotNull('poliklinik_id')->pluck('poliklinik_id')->unique()->values()->all(),
+        ];
     }
 
     public static function occupiedSingleRoles(?int $except = null): array
@@ -111,7 +135,22 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
+        return $this->isAnyAdmin();
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
+    public function isPoliAdmin(): bool
+    {
         return $this->role === 'admin';
+    }
+
+    public function isAnyAdmin(): bool
+    {
+        return $this->hasRole('super_admin', 'admin');
     }
 
     public function hasRole(string ...$roles): bool
@@ -126,7 +165,12 @@ class User extends Authenticatable
 
     public function getRoleLabelAttribute(): string
     {
+        if (in_array($this->role, self::POLI_SLOT_ROLES, true) && $this->poliklinik_id !== null && $this->poliklinik !== null) {
+            return ($this->isPoliAdmin() ? 'Admin' : 'Pendaftaran').' '.$this->poliklinik->nama;
+        }
+
         return match ($this->role) {
+            'super_admin' => 'Super Administrator',
             'admin' => 'Administrator',
             'dokter' => 'Dokter',
             'perawat' => 'Perawat',
