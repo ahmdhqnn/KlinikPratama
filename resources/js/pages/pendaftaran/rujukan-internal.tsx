@@ -18,6 +18,7 @@ export default function RujukanInternal({
     status: appliedStatus = '',
     clinics = [],
     stats,
+    canRegister = true,
 }: {
     search: string;
     referrals: InternalReferralPagination;
@@ -25,6 +26,7 @@ export default function RujukanInternal({
     destinationClinicId?: string;
     status?: string;
     clinics?: { id: number; nama: string }[];
+    canRegister?: boolean;
     stats?: { total: number; waiting: number; registered: number; completed: number };
 }) {
     const [search, setSearch] = useState(appliedSearch);
@@ -77,7 +79,7 @@ export default function RujukanInternal({
                         <FilterSubmit />
                     </form>
                 </FilterPanel>
-                <InternalReferralTable referrals={referrals} canManage registration />
+                <InternalReferralTable referrals={referrals} canManage={canRegister} registration />
             </div>
         </>
     );

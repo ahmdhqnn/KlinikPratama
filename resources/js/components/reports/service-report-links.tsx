@@ -7,7 +7,7 @@ type ReportKind = 'screening' | 'examinations' | 'procedures' | 'handover' | 'di
 export function ServiceReportLinks({ kind, size = 'default' }: { kind: ReportKind; size?: 'sm' | 'default' }) {
     const { auth } = usePage().props as { auth?: { user?: { role: string } | null } };
     const role = auth?.user?.role;
-    const admin = role === 'admin';
+    const admin = role === 'admin' || role === 'super_admin';
     let links: { href: string; label: string }[] = [];
 
     if (kind === 'screening' && (role === 'perawat')) links = [{ href: '/perawat/laporan-pengkajian', label: 'Laporan pengkajian' }];

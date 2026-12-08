@@ -95,7 +95,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
         };
     }
 
-    if (role === 'admin' && !isClinicalRole) {
+    if ((role === 'admin' || role === 'super_admin') && !isClinicalRole) {
         return {
             title: 'Unggah dokumen administrasi & arsip awal pasien',
             description: 'Simpan dokumen identitas, surat rujukan eksternal, atau berkas rekam medis sebelumnya untuk kelengkapan pendaftaran (PDF, JPG, PNG · maks. 10 MB). Akses pratinjau berkas klinis dibatasi hanya bagi tenaga medis berwenang.',

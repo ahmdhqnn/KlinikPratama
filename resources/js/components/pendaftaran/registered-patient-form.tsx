@@ -52,14 +52,16 @@ interface Props {
     internalReferral?: InternalReferralRegistration | null;
     initialPatient?: PatientResult | null;
     clinics: Option[];
+    clinicLocked?: boolean;
+    scopedClinicId?: number | null;
     today: string;
     doctorsUrl: string;
 }
 
-export function RegisteredPatientForm({ clinics, today, doctorsUrl, initialPatient = null, internalReferral }: Props) {
+export function RegisteredPatientForm({ clinics, today, doctorsUrl, initialPatient = null, internalReferral, clinicLocked = false, scopedClinicId = null }: Props) {
     const form = useForm<PatientForm>({
         ...(internalReferral ? { rujukan_internal_id: internalReferral.id } : {}),
-        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', dokter_id: '', tanggal: today, catatan: '',
+        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', dokter_id: '', tanggal: today, catatan: '',
     });
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<PatientResult[]>([]);
@@ -225,7 +227,7 @@ export function RegisteredPatientForm({ clinics, today, doctorsUrl, initialPatie
                         <CardContent>
                             <VisitFields
                                 clinics={clinics}
-                                clinicLocked={Boolean(internalReferral)}
+                                clinicLocked={clinicLocked || Boolean(internalReferral)}
                                 today={today}
                                 doctorsUrl={doctorsUrl}
                                 errors={form.errors}

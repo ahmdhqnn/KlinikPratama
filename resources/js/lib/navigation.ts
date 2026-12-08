@@ -33,6 +33,9 @@ export function activeNavigationHref(url: string, items: NavigationTarget[]): st
 
 export function roleDashboardHref(role?: string | null): string {
     switch (role) {
+        case 'super_admin':
+        case 'admin':
+            return '/';
         case 'pendaftaran':
             return '/pendaftaran';
         case 'perawat':

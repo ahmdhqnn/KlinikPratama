@@ -178,7 +178,7 @@ function documentDescriptionFor(
         return 'Arsip dokumen identitas, bukti kepesertaan, dan persetujuan administratif pasien. Berkas klinis dibatasi hanya untuk tenaga kesehatan berwenang.';
     }
 
-    if (role === 'admin') {
+    if (role === 'admin' || role === 'super_admin') {
         return 'Arsip identitas, surat rujukan eksternal, dan kelengkapan pendaftaran pasien. Pratinjau berkas klinis dibatasi bagi dokter atau perawat penanggung jawab.';
     }
 

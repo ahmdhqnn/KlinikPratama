@@ -68,6 +68,7 @@ test('service report links respect admin and clinical role destinations', async 
         ['perawat', 'procedures', '/perawat/laporan-tindakan'],
         ['dokter', 'examinations', '/dokter/laporan-pemeriksaan'],
         ['admin', 'stock', '/laporan/stok'],
+        ['super_admin', 'stock', '/laporan/stok'],
         ['admin', 'external', null],
         ['farmasi', 'handover', '/farmasi/laporan/penyerahan-obat'],
         ['farmasi', 'direct', '/farmasi/laporan/pemberian-langsung'],
@@ -83,6 +84,35 @@ test('service report links respect admin and clinical role destinations', async 
         if (expected) assert.ok(result.body.includes(`href="${expected}"`), `${role}: ${kind}`);
         else assert.doesNotMatch(result.body, /<a\b/);
     }
+});
+
+test('admin poli sees a read-only medicine catalog without the legacy direct-dispensing switch', async () => {
+    const html = await renderPage('master/obat/index', {
+        filters: { search: '', type: '', lowStock: false }, medicines: pageOf([]), canManageMedicines: false,
+    });
+    assert.doesNotMatch(html, /Tambah item|Impor Excel|Template Excel|Simpan item|Dapat diberikan langsung tanpa pemeriksaan/);
+    assert.match(html, /Katalog farmasi/);
+});
+
+test('scoped inventory distinguishes batch balance from unavailable historical total', async () => {
+    const html = await renderPage('stok/persediaan/index', {
+        medicines: pageOf([{ id: 1, name: 'Obat uji', code: 'O-1', type: 'obat', stock: null, usable: 3, minimum: 2, unit: 'tablet', url: '/stok/persediaan/1' }]),
+        filters: {}, stats: { medicines: 1, supplies: 0, lowStock: 0 }, balanceScope: 'batch',
+    });
+    assert.match(html, /Saldo batch/);
+    assert.match(html, /Belum tersedia/);
+    assert.doesNotMatch(html, /NaN/);
+});
+
+test('scoped stock card labels batch balances and leaves old movement totals unavailable', async () => {
+    const html = await renderPage('stok/persediaan/show', {
+        medicine: { id: 1, code: 'O-1', name: 'Obat uji', stock: 3, unit: 'tablet' }, batches: [], batchBalance: 3, balanceScope: 'batch',
+        movements: pageOf([{ id: 1, date: '09/12/2026', type: 'keluar', batch: null, quantity: 1, before: null, after: null, actor: null, reason: null, canReturn: false }]), today: '2026-12-09',
+    });
+    assert.match(html, /Saldo batch depo/);
+    assert.match(html, /Saldo batch sebelum/);
+    assert.match(html, /Belum tersedia.*Belum tersedia/);
+    assert.doesNotMatch(html, /Selisih saldo master|NaN/);
 });
 
 test('terminology directory filters catalog systems and releases and keeps import in a dialog', async () => {
@@ -436,13 +466,13 @@ function htmlElementById(html, id) {
     assert.fail(`expected a closing ${tag} element for #${id}`);
 }
 
-test('membership directory exposes management actions only to admin', async () => {
+test('membership directory reserves delete for super administrator', async () => {
     const props = {
         members: pageOf([{ id: 1, nama: 'Pegawai Internal', nik: '3273015205900001', nip: null, kategori: 'lainnya', jenis_lainnya: 'staf', status_kepegawaian: 'aktif', unit_kerja: 'Unit Pelayanan', reason: null, detail_url: '/kepesertaan/1' }]),
         search: '', categories: { asn: 'ASN', lainnya: 'Lainnya' }, otherTypes: { staf: 'Staff', magang: 'Magang', lainnya: 'Lainnya' },
         urls: { index: '/kepesertaan', import: '/kepesertaan/import', template: '/kepesertaan/template' },
     };
-    const admin = await renderPage('kepesertaan/index', { ...props, canManage: true });
+    const admin = await renderPage('kepesertaan/index', { ...props, canManage: true, auth: { user: { isSuperAdmin: true } } });
     assert.match(admin, /Tambah peserta/);
     assert.match(admin, /Impor kepesertaan/);
     assert.doesNotMatch(admin, /id="membership-file"/);
@@ -455,9 +485,11 @@ test('membership directory exposes management actions only to admin', async () =
     const registration = await renderPage('kepesertaan/index', { ...props, canManage: false });
     assert.match(registration, /aria-label="Detail"/);
     assert.doesNotMatch(registration, /Tambah peserta|Impor kepesertaan/);
-    for (const label of ['Edit Pegawai Internal', 'Hapus Pegawai Internal']) {
-        assert.match(registration.match(new RegExp('<button[^>]*aria-label="' + label + '"[^>]*>'))?.[0] ?? '', /disabled=""/);
-    }
+    assert.match(registration.match(/<button[^>]*aria-label="Edit Pegawai Internal"[^>]*>/)?.[0] ?? '', /disabled=""/);
+    assert.doesNotMatch(registration, /aria-label="Hapus Pegawai Internal"/);
+    const poliAdmin = await renderPage('kepesertaan/index', { ...props, canManage: true, auth: { user: { isSuperAdmin: false } } });
+    assert.match(poliAdmin, /aria-label="Edit Pegawai Internal"/);
+    assert.doesNotMatch(poliAdmin, /aria-label="Hapus Pegawai Internal"/);
 });
 
 for (const clinicType of ['umum', 'gigi']) {
@@ -1209,7 +1241,7 @@ test('internal referral archive exposes registration only for an actionable refe
     const html = await renderPage('persuratan/index', {
         filters: { search: '' }, isAdmin: true, templates: pageOf([]), letters: pageOf([]), eligibleVisits: null,
         referrals: pageOf([
-            { ...referral, status: 'menunggu', registrationUrl: '/pendaftaran/pendaftaran-baru?rujukan_internal_id=1' },
+            { ...referral, status: 'menunggu', canRegister: true, registrationUrl: '/pendaftaran/pendaftaran-baru?rujukan_internal_id=1' },
             { ...referral, id: 2, status: 'terdaftar', destinationVisit: 'KNJ-TUJUAN', destinationUrl: '/pelayanan/kunjungan/2' },
         ]),
     });
@@ -1217,7 +1249,7 @@ test('internal referral archive exposes registration only for an actionable refe
     assert.match(html, /Menunggu pendaftaran/);
     assert.match(html, /Terdaftar di poli tujuan/);
     assert.match(html, /aria-label="Daftarkan ke poli tujuan"[^>]*href="[^"]+rujukan_internal_id=1"/);
-    assert.match(html, /<button[^>]*aria-label="Daftarkan ke poli tujuan"[^>]*disabled/);
+    assert.equal((html.match(/aria-label="Daftarkan ke poli tujuan"/g) ?? []).length, 1);
     assert.match(html, /aria-label="Detail kunjungan tujuan"[^>]*href="\/pelayanan\/kunjungan\/2"/);
     const registration = await renderPage('pendaftaran/rujukan-internal', {
         search: '',
@@ -1511,6 +1543,19 @@ test('user action icons reflect active status and disable protected self-account
     assert.equal((table.match(/aria-label="Nonaktifkan pengguna"/g) ?? []).length, 2);
     assert.match(table.match(/<button[^>]*aria-label="Nonaktifkan pengguna"[^>]*>/)?.[0] ?? '', /disabled=""/);
     assert.equal((table.match(/aria-label="Aktifkan pengguna"/g) ?? []).length, 1);
+});
+
+test('user directory distinguishes super administrator and poli account badges', async () => {
+    const html = await renderPage('users/index', {
+        users: pageOf([
+            { id: 1, name: 'Utama', email: 'utama@example.test', role: 'super_admin', roleLabel: 'Super Administrator', active: true, nakes: null, isCurrentUser: false },
+            { id: 2, name: 'Admin Umum', email: 'admin@example.test', role: 'admin', roleLabel: 'Administrator', clinicId: 1, active: true, nakes: null, isCurrentUser: false },
+            { id: 3, name: 'Daftar Gigi', email: 'daftar@example.test', role: 'pendaftaran', roleLabel: 'Pendaftaran', clinicId: 2, active: true, nakes: null, isCurrentUser: false },
+        ]), filters: { search: '', role: '' }, roles: [], doctors: [], clinics: [{ id: 1, name: 'Poli Umum' }, { id: 2, name: 'Poli Gigi' }],
+    });
+    assert.match(html, /Super Administrator/);
+    assert.match(html.replaceAll('<!-- -->', ''), /Admin Poli · Poli Umum/);
+    assert.match(html.replaceAll('<!-- -->', ''), /Pendaftaran Poli · Poli Gigi/);
 });
 
 test('dashboard RME links use the same medical record icon as patient tables', async () => {
@@ -2044,8 +2089,21 @@ async function renderRoleNavigation(role, url, clinicType = null, permissions = 
     return result.body;
 }
 
+test('super administrator and admin poli have distinct scoped navigation', async () => {
+    const global = await renderRoleNavigation('super_admin', '/', null, { isSuperAdmin: true });
+    assert.match(global, /Pengaturan klinik|Terminologi klinis|Poliklinik &amp; ruang/);
+    const scoped = await renderRoleNavigation('admin', '/', 'gigi', { clinicId: 2, clinicName: 'Poli Gigi' });
+    assert.match(scoped, /Poliklinik saya/);
+    assert.match(scoped, /href="\/master\/poliklinik\/2"/);
+    assert.match(scoped, /Admin Poli|admin.*Poli Gigi/);
+    assert.doesNotMatch(scoped, /Pengaturan klinik|Terminologi klinis/);
+    const registration = await renderRoleNavigation('pendaftaran', '/pendaftaran', 'umum', { clinicId: 1, clinicName: 'Poli Umum' });
+    assert.match(registration, /Pendaftaran Poli · Poli Umum/);
+});
+
 for (const [role, clinicType, dashboard, primary, categories, linkCount] of [
-    ['admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 20],
+    ['super_admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 20],
+    ['admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 16],
     ['pendaftaran', null, '/pendaftaran', '/pendaftaran/pendaftaran-baru', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Laporan', 'Akun'], 9],
     ['perawat', 'umum', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
     ['perawat', 'gigi', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
@@ -2062,7 +2120,7 @@ for (const [role, clinicType, dashboard, primary, categories, linkCount] of [
         assert.equal(links.length, linkCount, 'menu count matches the role scope');
         assert.equal(new Set(links).size, links.length, 'each destination appears once');
         assert.equal(links.includes('/pendaftaran/rujukan-internal'), role === 'pendaftaran');
-        assert.equal(links.includes('/master/template-persetujuan'), role === 'admin');
+        assert.equal(links.includes('/master/template-persetujuan'), role === 'super_admin');
         if (role === 'dokter') {
             assert.ok(links.includes('/dokter/tindakan'));
             assert.ok(links.includes('/dokter/kunjungan'));

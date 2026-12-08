@@ -23,11 +23,12 @@ import { paginateItems } from '@/lib/client-pagination';
 import { formatNumber } from '@/lib/format';
 
 interface Batch { id: number; number: string; expiry: string | null; stock: number; status: string; source: string; reference: string; expired: boolean; nearExpiry: boolean }
-interface Movement { id: number; date: string; type: string; batch: string | null; quantity: number; before: number; after: number; actor: string | null; reason: string | null; canReturn: boolean }
+interface Movement { id: number; date: string; type: string; batch: string | null; quantity: number; before: number | null; after: number | null; actor: string | null; reason: string | null; canReturn: boolean }
 interface Props {
     medicine: { id: number; name: string; code: string; stock: number; unit: string };
     batches: Batch[];
     batchBalance?: number;
+    balanceScope?: 'global' | 'batch';
     movements: PaginationData & { data: Movement[] };
     filters?: { batch_status?: string; jenis_mutasi?: string; search?: string };
     today: string;
@@ -35,7 +36,7 @@ interface Props {
 type Action = 'receive' | 'reconcile' | 'adjust' | 'return';
 const titles: Record<Action, string> = { receive: 'Penerimaan batch', reconcile: 'Verifikasi batch fisik', adjust: 'Stok opname / rusak / pemusnahan', return: 'Retur penyerahan obat' };
 
-export default function StockCard({ medicine, batches, batchBalance, movements, filters: initialFilters }: Props) {
+export default function StockCard({ medicine, batches, batchBalance, balanceScope = 'global', movements, filters: initialFilters }: Props) {
     const [action, setAction] = useState<Action | null>(null);
     const [id, setId] = useState<number | null>(null);
     const [batchStatus, setBatchStatus] = useState(initialFilters?.batch_status ?? '');
@@ -79,12 +80,12 @@ export default function StockCard({ medicine, batches, batchBalance, movements, 
             title="Batch & kartu stok"
         />
         <SummaryStatGrid ariaLabel="Ringkasan batch dan kartu stok" columns={4}>
-            <StatCard label="Saldo fisik" value={`${formatNumber(medicine.stock)} ${medicine.unit}`} description="Total saldo tercatat" icon={<Boxes className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
+            <StatCard label={balanceScope === 'batch' ? 'Saldo batch depo' : 'Saldo fisik'} value={`${formatNumber(medicine.stock)} ${medicine.unit}`} description={balanceScope === 'batch' ? 'Total batch pada depo poli' : 'Total saldo tercatat'} icon={<Boxes className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
             <StatCard label="Layak pakai" value={`${formatNumber(usableStock)} ${medicine.unit}`} description="Batch aktif & belum ED" icon={<Package className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
             <StatCard label="Batch perhatian" value={alertBatchCount} description="Karantina, ED, atau ≤ 90 hari" icon={<AlertTriangle className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
             <StatCard label="Riwayat mutasi" value={movements.total} description="Catatan keluar-masuk stok" icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
         </SummaryStatGrid>
-        {batchBalance !== undefined && Math.abs(medicine.stock - batchBalance) >= 0.005 && (
+        {balanceScope === 'global' && batchBalance !== undefined && Math.abs(medicine.stock - batchBalance) >= 0.005 && (
             <Alert dismissible={false} variant="default">
                 <AlertTriangle aria-hidden="true" className="size-4" />
                 <AlertTitle>Selisih saldo master dan total batch</AlertTitle>
@@ -139,7 +140,7 @@ export default function StockCard({ medicine, batches, batchBalance, movements, 
                 <CardHeader className="border-b border-neutral-100">
                     <div className="flex items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardList className="size-5" /></span><div><CardTitle>Kartu stok & jejak petugas</CardTitle><CardDescription className="mt-1">Setiap perubahan memiliki saldo sebelum/sesudah, batch, alasan, dan petugas.</CardDescription></div></div>
                 </CardHeader>
-                <CardContent className="p-0"><TableScroll className="overflow-x-auto"><Table className="min-w-[1000px]"><TableHeader><TableRow><TableHead className="text-center">Waktu / petugas</TableHead><TableHead className="text-center">Jenis</TableHead><TableHead className="text-center">Batch</TableHead><TableHead className="text-center">Jumlah</TableHead><TableHead className="text-center">Total sebelum → sesudah</TableHead><TableHead className="text-center">Referensi / alasan</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>{movements.data.length ? movements.data.map((movement) => <TableRow key={movement.id}><TableCell className="text-center text-xs">{movement.date}<p className="mt-1 text-neutral-500">{movement.actor ?? 'Data historis'}</p></TableCell><TableCell className="text-center">{movement.type.replaceAll('_', ' ')}</TableCell><TableCell className="text-center font-sans tabular-nums text-xs">{movement.batch ?? 'Historis'}</TableCell><TableCell className="text-center">{formatNumber(movement.quantity)}</TableCell><TableCell className="text-center font-sans tabular-nums text-xs">{formatNumber(movement.before)} → {formatNumber(movement.after)}</TableCell><TableCell className="max-w-64 text-center text-xs">{movement.reason ?? 'Belum dicatat'}</TableCell><TableCell className="text-center"><ActionButton disabledReason="Mutasi ini tidak memenuhi syarat retur." disabled={!movement.canReturn} onClick={() => open('return', movement.id)} action="return" label="Retur" /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell className="text-center" colSpan={7}><Empty title="Belum ada mutasi stok sesuai filter" size="compact" /></TableCell></TableRow>}</TableBody></Table></TableScroll><Pagination pagination={movements} /></CardContent>
+                <CardContent className="p-0"><TableScroll className="overflow-x-auto"><Table className="min-w-[1000px]"><TableHeader><TableRow><TableHead className="text-center">Waktu / petugas</TableHead><TableHead className="text-center">Jenis</TableHead><TableHead className="text-center">Batch</TableHead><TableHead className="text-center">Jumlah</TableHead><TableHead className="text-center">{balanceScope === 'batch' ? 'Saldo batch sebelum → sesudah' : 'Total sebelum → sesudah'}</TableHead><TableHead className="text-center">Referensi / alasan</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader><TableBody>{movements.data.length ? movements.data.map((movement) => <TableRow key={movement.id}><TableCell className="text-center text-xs">{movement.date}<p className="mt-1 text-neutral-500">{movement.actor ?? 'Data historis'}</p></TableCell><TableCell className="text-center">{movement.type.replaceAll('_', ' ')}</TableCell><TableCell className="text-center font-sans tabular-nums text-xs">{movement.batch ?? 'Historis'}</TableCell><TableCell className="text-center">{formatNumber(movement.quantity)}</TableCell><TableCell className="text-center font-sans tabular-nums text-xs">{movement.before === null ? 'Belum tersedia' : formatNumber(movement.before)} → {movement.after === null ? 'Belum tersedia' : formatNumber(movement.after)}</TableCell><TableCell className="max-w-64 text-center text-xs">{movement.reason ?? 'Belum dicatat'}</TableCell><TableCell className="text-center"><ActionButton disabledReason="Mutasi ini tidak memenuhi syarat retur." disabled={!movement.canReturn} onClick={() => open('return', movement.id)} action="return" label="Retur" /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell className="text-center" colSpan={7}><Empty title="Belum ada mutasi stok sesuai filter" size="compact" /></TableCell></TableRow>}</TableBody></Table></TableScroll><Pagination pagination={movements} /></CardContent>
             </Card>
         </div>
     </div>

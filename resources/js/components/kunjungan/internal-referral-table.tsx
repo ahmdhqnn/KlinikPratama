@@ -20,6 +20,7 @@ interface InternalReferralRow {
     destinationVisit: string | null;
     destinationDate: string | null;
     destinationUrl: string | null;
+    canRegister?: boolean;
     registrationUrl: string | null;
     printUrl: string | null;
 }
@@ -84,9 +85,9 @@ export function InternalReferralTable({ referrals, canManage, registration = fal
                                                 <ActionButton asChild action="detail" disabled={!referral.destinationUrl} disabledReason="Kunjungan tujuan belum terdaftar." label="Detail kunjungan tujuan">
                                                     <Link href={referral.destinationUrl ?? ''} />
                                                 </ActionButton>
-                                                <ActionButton asChild action="activate" disabled={!referral.registrationUrl} disabledReason="Rujukan sudah ditangani atau tidak dapat didaftarkan." label="Daftarkan ke poli tujuan">
-                                                    <Link href={referral.registrationUrl ?? ''} />
-                                                </ActionButton>
+                                                {referral.canRegister && referral.registrationUrl && <ActionButton asChild action="activate" label="Daftarkan ke poli tujuan">
+                                                    <Link href={referral.registrationUrl} />
+                                                </ActionButton>}
                                             </>}
                                             {referral.printUrl && <ActionButton asChild action="print" label="Cetak rujukan internal"><Link href={referral.printUrl} /></ActionButton>}
                                         </div>

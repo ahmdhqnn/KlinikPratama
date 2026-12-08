@@ -50,6 +50,8 @@ interface AppUser {
     email: string;
     role: string;
     roleLabel: string;
+    isSuperAdmin?: boolean;
+    clinicId?: number | null;
     canManageMedicines?: boolean;
     clinicType?: string | null;
     clinicName?: string | null;
@@ -89,7 +91,7 @@ interface NavigationGroup {
 }
 
 const navigationByRole: Record<string, NavigationGroup[]> = {
-    admin: [
+    super_admin: [
         { label: 'Ringkasan', items: [{ label: 'Dasbor', href: '/', icon: LayoutDashboard, exact: true }] },
         { label: 'Operasional', items: [
             { label: 'Kunjungan & antrean', href: '/pelayanan/antrian', activePaths: ['/pelayanan/kunjungan', '/pendaftaran/kunjungan-per-poli', '/pendaftaran/kunjungan'], icon: Activity },
@@ -120,6 +122,33 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
                 { label: 'Audit bantuan layanan', href: '/admin/audit-bantuan', icon: ShieldCheck },
             ] },
             { label: 'Pengaturan klinik', href: '/setting', icon: Settings },
+        ] },
+    ],
+    admin: [
+        { label: 'Ringkasan', items: [{ label: 'Dasbor', href: '/', icon: LayoutDashboard, exact: true }] },
+        { label: 'Operasional', items: [
+            { label: 'Kunjungan & antrean', href: '/pelayanan/antrian', activePaths: ['/pelayanan/kunjungan', '/pendaftaran/kunjungan-per-poli'], icon: Activity },
+            { label: 'Jadwal praktik', href: '/pendaftaran/jadwal-praktik', icon: CalendarDays },
+        ] },
+        { label: 'Pengelolaan', items: [
+            { label: 'Master data', icon: FolderCog, children: [
+                { label: 'Pengguna poli', href: '/users', icon: UsersRound },
+                { label: 'Tenaga kesehatan', href: '/master/nakes', icon: UsersRound },
+                { label: 'Pasien', href: '/pelayanan/pasien', icon: UsersRound },
+                { label: 'Kepesertaan', href: '/kepesertaan', icon: ShieldCheck },
+                { label: 'Poliklinik saya', href: '/master/poliklinik/__clinic__', icon: Boxes },
+                { label: 'Katalog obat', href: '/master/obat', icon: Pill },
+            ] },
+            { label: 'Persediaan depo', href: '/stok/persediaan', icon: Boxes },
+            { label: 'Laporan & analitik', icon: BarChart3, children: [
+                { label: 'Pusat laporan', href: '/admin/laporan', icon: BarChart3 },
+                { label: 'Ringkasan pelayanan', href: '/laporan/kunjungan', icon: ClipboardList },
+                { label: 'Stok obat & BHP', href: '/laporan/stok', icon: Boxes },
+            ] },
+            { label: 'Audit & aktivitas', icon: ShieldCheck, children: [
+                { label: 'Log aktivitas', href: '/admin/log-aktivitas', icon: Activity },
+                { label: 'Audit bantuan layanan', href: '/admin/audit-bantuan', icon: ShieldCheck },
+            ] },
         ] },
     ],
     pendaftaran: [
@@ -404,6 +433,7 @@ function SidebarContents({
 
 function AccountMenu({ user, isSidebar = false, isCollapsed = false }: { user: AppUser | null; isSidebar?: boolean; isCollapsed?: boolean }) {
     const name = user?.name ?? 'Pengguna';
+    const roleLabel = user?.role === 'admin' ? 'Admin Poli' : user?.role === 'pendaftaran' ? 'Pendaftaran Poli' : user?.roleLabel ?? '';
 
     return (
         <DropdownMenu.Root>
@@ -413,7 +443,7 @@ function AccountMenu({ user, isSidebar = false, isCollapsed = false }: { user: A
                         <AccountAvatar user={user} />
                         {!isCollapsed && <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold text-neutral-900">{name}</span>
-                            <span className="block truncate text-xs text-neutral-500">{user?.clinicName ? `${user.roleLabel} · ${user.clinicName}` : (user?.roleLabel ?? '')}</span>
+                            <span className="block truncate text-xs text-neutral-500">{user?.clinicName ? `${roleLabel} · ${user.clinicName}` : roleLabel}</span>
                         </span>}
                     </button>
                 ) : (
@@ -427,7 +457,7 @@ function AccountMenu({ user, isSidebar = false, isCollapsed = false }: { user: A
                     <div className="px-3 py-2">
                         <p className="truncate text-sm font-semibold text-neutral-900">{name}</p>
                         <p className="truncate text-xs text-neutral-500">{user?.email ?? ''}</p>
-                        <p className="truncate text-xs text-neutral-500">{user?.roleLabel ?? ''}</p>
+                        <p className="truncate text-xs text-neutral-500">{roleLabel}</p>
                     </div>
                     <DropdownMenu.Separator className="my-1 h-px bg-neutral-200" />
                     <DropdownMenu.Item asChild className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-neutral-700 outline-none transition-colors hover:bg-neutral-100 focus:bg-neutral-100">
@@ -484,7 +514,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         return { ...item, label, badge: registrationReferralCount ?? undefined };
                     }
 
-                    return { ...item, label, badge: (user?.role === 'admin' ? adminBadges[item.href] : badge) ?? undefined };
+                    return { ...item, href: item.href === '/master/poliklinik/__clinic__' ? `/master/poliklinik/${user?.clinicId}` : item.href, label, badge: (user?.role === 'admin' || user?.role === 'super_admin' ? adminBadges[item.href] : badge) ?? undefined };
                 };
                 return 'children' in item ? { ...item, children: item.children.map(decorateLink) } : decorateLink(item);
             }),
@@ -506,7 +536,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const pageTitle = reportTitles[pathname] ?? getPageTitle(page.component);
     const validHrefs = new Set(groups.flatMap((group) => navigationLinks(group.items).map((item) => item.href)));
     const activeHref = activeNavigationHref(pathname, groups.flatMap((group) => navigationLinks(group.items)));
-    const inAdminReports = user?.role === 'admin' && groups.some((group) => group.items.some((item) => 'children' in item && item.label === 'Laporan & analitik' && item.children.some((child) => child.href === activeHref)));
+    const inAdminReports = (user?.role === 'admin' || user?.role === 'super_admin') && groups.some((group) => group.items.some((item) => 'children' in item && item.label === 'Laporan & analitik' && item.children.some((child) => child.href === activeHref)));
     const breadcrumbs = Array.isArray(page.props.breadcrumbs) && page.props.breadcrumbs.length > 0
         ? page.props.breadcrumbs
         : inAdminReports && pathname !== '/admin/laporan'
@@ -532,7 +562,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
-        const queueProps: Record<string, string> = { admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
+        const queueProps: Record<string, string> = { admin: 'adminQueues', super_admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
         const queueProp = queueProps[user?.role ?? ''];
         if (!queueProp) {
             return;
@@ -669,6 +699,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <h1 className="sr-only">{pageTitle}</h1>
                         <Breadcrumb items={breadcrumbs} />
                     </div>
+                    {(user?.role === 'admin' || user?.role === 'pendaftaran') && user.clinicName && <span className="hidden shrink-0 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 lg:inline-flex">{user.role === 'admin' ? 'Admin Poli' : 'Pendaftaran Poli'} · {user.clinicName}</span>}
                     <div className="relative order-last flex w-full min-w-0 items-center sm:order-none sm:w-auto">
                         <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-neutral-500" />
                         <input

@@ -54,18 +54,20 @@ interface Props {
     referralBackUrl: string;
     internalReferral?: InternalReferralRegistration | null;
     clinics: Option[];
+    clinicLocked?: boolean;
+    scopedClinicId?: number | null;
     today: string;
     doctorsUrl: string;
     initialTab: 'manual' | 'directory' | 'registered';
     generalConsent: { text: string; version: string };
 }
 
-export default function NewPatientRegistration({ clinics, today, doctorsUrl, initialTab, initialPatient, internalReferral, referralBackUrl, generalConsent }: Props) {
+export default function NewPatientRegistration({ clinics, today, doctorsUrl, initialTab, initialPatient, internalReferral, referralBackUrl, generalConsent, clinicLocked = false, scopedClinicId = null }: Props) {
     const [registrationType, setRegistrationType] = useState<'directory' | 'manual' | 'registered'>(initialTab);
     const defaultData: PatientForm = {
         registration_type: 'directory', kepesertaan_id: '', nama: '', nik: '', nip: '', unit_kerja: '', tempat_lahir: '', tanggal_lahir: '', jenis_kelamin: '', golongan_darah: '',
         agama: '', telepon: '', alamat: '', rt: '', rw: '', kelurahan: '', kecamatan: '',
-        riwayat_alergi: '', poliklinik_id: clinics.find((clinic) => clinic.type === 'umum')?.id.toString() ?? '', dokter_id: '', tanggal: today, catatan: '',
+        riwayat_alergi: '', poliklinik_id: (scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', dokter_id: '', tanggal: today, catatan: '',
         general_consent_confirmed: '', general_consent_version: generalConsent?.version ?? '', general_consent_relationship: 'patient',
         general_consent_representative: '', general_consent_authority: '', satusehat_sharing_decision: 'undocumented',
     };
@@ -100,7 +102,7 @@ export default function NewPatientRegistration({ clinics, today, doctorsUrl, ini
                     {internalReferral ? <Link className="mt-1 inline-block text-sm font-medium text-neutral-700 underline-offset-4 hover:underline" href={referralBackUrl}>Kembali ke daftar rujukan</Link> : <p className="mt-1 text-sm text-neutral-500">Daftarkan kunjungan pasien internal dan tentukan poliklinik tujuan. Pasien baru otomatis dibuatkan nomor rekam medis dan kunjungan awal, sedangkan verifikasi kepesertaan dilakukan oleh admin.</p>}
                 </div>
 
-                {internalReferral ? <RegisteredPatientForm initialPatient={initialPatient} internalReferral={internalReferral} clinics={clinics} today={today} doctorsUrl={doctorsUrl} /> : <Tabs className="space-y-5" onValueChange={(value) => {
+                {internalReferral ? <RegisteredPatientForm clinicLocked={clinicLocked} scopedClinicId={scopedClinicId} initialPatient={initialPatient} internalReferral={internalReferral} clinics={clinics} today={today} doctorsUrl={doctorsUrl} /> : <Tabs className="space-y-5" onValueChange={(value) => {
                     setRegistrationType(value as typeof registrationType);
                     manualForm.clearErrors();
                     directoryForm.clearErrors();
@@ -110,7 +112,7 @@ export default function NewPatientRegistration({ clinics, today, doctorsUrl, ini
                         <TabsTrigger value="registered">Pasien Terdaftar</TabsTrigger>
                         <TabsTrigger value="directory">Dari Kepesertaan</TabsTrigger>
                     </TabsList>
-                    {registrationType === 'registered' && <TabsContent value="registered"><RegisteredPatientForm initialPatient={initialPatient} clinics={clinics} today={today} doctorsUrl={doctorsUrl} /></TabsContent>}
+                    {registrationType === 'registered' && <TabsContent value="registered"><RegisteredPatientForm clinicLocked={clinicLocked} scopedClinicId={scopedClinicId} initialPatient={initialPatient} clinics={clinics} today={today} doctorsUrl={doctorsUrl} /></TabsContent>}
                     {registrationType !== 'registered' && <form className="space-y-6" onSubmit={submit}>
                 {registrationType === 'directory' && <TabsContent className="space-y-6" value="directory">
                 <Card>
@@ -165,6 +167,7 @@ export default function NewPatientRegistration({ clinics, today, doctorsUrl, ini
                     </CardHeader>
                     <CardContent>
                         <VisitFields
+                            clinicLocked={clinicLocked}
                             clinics={clinics}
                             today={today}
                             doctorsUrl={doctorsUrl}

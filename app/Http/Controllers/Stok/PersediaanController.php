@@ -45,6 +45,7 @@ class PersediaanController extends Controller
             ]);
 
         return Inertia::render('stok/persediaan/index', [
+            'balanceScope' => $depoId === null ? 'global' : 'batch',
             'medicines' => $this->pageData($medicines),
             'filters' => $filters,
             'clinics' => $request->user()->isSuperAdmin()
