@@ -136,6 +136,7 @@ interface Visit {
     clinicId: number;
     clinicType: string | null;
     clinic: string;
+    serviceName?: string;
     patient: { id: number; name: string; medicalRecordNumber: string; gender: string | null; age: number | null; bloodType: string | null; allergies: string | null; maternal?: { applicable?: boolean; hasRisk?: boolean; summaryText?: string | null; pregnancyLabel?: string | null; lactationLabel?: string | null } | null; };
     examinationFormDefaults: { reviewOfSystems?: SystemAnswers; riwayat_obat?: string | null; riwayat_perawatan_gigi?: string | null; kebiasaan_gigi?: string | null; pemeriksaan_ekstraoral?: string | null; anamnesis: string | null; currentHistory: string | null; pastHistory: string | null; familyHistory: string | null; allergyHistory: string | null; };
     screening: { systemAssessment?: SystemAnswers; summary?: Record<string, string | null>; systolic: number | null; diastolic: number | null; pulse: number | null; temperature: number | null; oxygenSaturation: number | null; weight: number | null; height: number | null; bmi: number | null; bmiCategory?: string | null; dentalHypertensionAlert?: boolean; waistCircumference: number | string | null; respiration: number | null; complaint: string | null; medicalHistory: string | null; familyHistory: string | null; allergyHistory: string | null; painScale: number | null; fallRisk: string | null; triage: string | null; priority: string | null; dentalPainLocation: string | null; dentalPainTriggers: string[]; dentalPainDuration: string | null; dentalMedicalRisks: string[]; dentalInfectionHistory: string[]; dentalNotes: string | null; } | null;
@@ -1547,6 +1548,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
 
                 {!!(visit.attachments?.length || visit.attachmentArchive?.length) && <Card><CardHeader><CardTitle>Berkas pendukung</CardTitle><CardDescription>Dokumen pendukung yang dibawa pasien atau diunggah perawat pada kunjungan ini.</CardDescription></CardHeader><CardContent><VisitAttachments archive={visit.attachmentArchive} attachments={visit.attachments} /></CardContent></Card>}
                 <PatientContextBar
+                    serviceName={visit.serviceName}
                     age={visit.patient.age}
                     allergyText={allergyWarning ?? examinationForm.data.riwayat_alergi ?? visit.patient.allergies ?? visit.screening?.allergyHistory}
                     bloodPressure={visit.screening && (visit.screening.systolic !== null || visit.screening.diastolic !== null) ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : null}

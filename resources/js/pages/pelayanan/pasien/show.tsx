@@ -54,6 +54,7 @@ interface Visit {
     date: string | null;
     time?: string | null;
     clinic: string;
+    serviceName?: string;
     room?: string | null;
     complaint?: string | null;
     visitType?: string;
@@ -104,6 +105,7 @@ interface ClinicalNoteSummary {
     visitNumber: string;
     date: string | null;
     clinic: string;
+    serviceName?: string;
     doctor: string;
     title: string;
     signed: boolean;
@@ -1165,7 +1167,7 @@ function VisitHistory({ visits, canSeeClinical }: { visits: Visit[]; canSeeClini
                                 {visit.time && <p className="mt-0.5 text-xs tabular-nums text-neutral-500">{visit.time}</p>}
                             </TableCell>
                             <TableCell>
-                                <p className="font-medium text-neutral-900">{visit.clinic}</p>
+                                <p className="font-medium text-neutral-900">{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p>
                                 <p className="mt-0.5 max-w-[14rem] truncate text-xs text-neutral-500">
                                     {canSeeClinical && visit.complaint ? visit.complaint : (visit.room ?? 'Ruang poli')}
                                 </p>

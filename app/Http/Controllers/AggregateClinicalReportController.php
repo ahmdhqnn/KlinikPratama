@@ -20,7 +20,7 @@ class AggregateClinicalReportController extends Controller
     private function filters(Request $request): array
     {
         $filters = $request->validate([
-            'kelompok' => ['nullable', 'in:status,unit,kepesertaan,pengkajian,pemeriksaan,tindakan,tindakan_perawat,tindakan_dokter,obat,rujukan'],
+            'kelompok' => ['nullable', 'in:status,layanan,unit,kepesertaan,pengkajian,pemeriksaan,tindakan,tindakan_perawat,tindakan_dokter,obat,rujukan'],
             'status' => ['nullable', 'in:'.implode(',', Kunjungan::STATUSES)],
             'unit_kerja' => ['nullable', 'string', 'max:255'],
             'kategori' => ['nullable', 'in:asn,lainnya'],
@@ -48,11 +48,13 @@ class AggregateClinicalReportController extends Controller
         $group = $filters['kelompok'] ?? 'status';
         $column = match ($group) {
             'unit' => "COALESCE(NULLIF(kunjungan.unit_kerja, ''), 'Belum tercatat')",
+            'layanan' => "COALESCE(layanan_poli.nama, 'Belum tercatat')",
             'kepesertaan' => "COALESCE(NULLIF(kunjungan.kategori_peserta, ''), 'Belum tercatat')",
             default => 'kunjungan.status',
         };
 
         return Kunjungan::query()->when($clinicId !== null, fn ($query) => $query->where('kunjungan.poliklinik_id', $clinicId))->join('poliklinik', 'poliklinik.id', '=', 'kunjungan.poliklinik_id')
+            ->leftJoin('layanan_poli', 'layanan_poli.id', '=', 'kunjungan.layanan_poli_id')
             ->when($group !== 'rujukan' && $period->from, fn ($query) => $query->whereDate('kunjungan.tanggal', '>=', $period->from))
             ->when($group !== 'rujukan' && $period->to, fn ($query) => $query->whereDate('kunjungan.tanggal', '<=', $period->to))
             ->when($filters['unit_kerja'] ?? null, fn ($query, $unit) => $query->where('kunjungan.unit_kerja', $unit))
@@ -69,7 +71,9 @@ class AggregateClinicalReportController extends Controller
                 ->when($period->from, fn ($letters, $from) => $letters->whereDate('tanggal', '>=', $from))
                 ->when($period->to, fn ($letters, $to) => $letters->whereDate('tanggal', '<=', $to))))
             ->selectRaw("poliklinik.nama as clinic, {$column} as status, COUNT(*) as total")
-            ->groupByRaw("poliklinik.nama, {$column}")->orderBy('clinic')->orderBy('status');
+            ->when($group === 'layanan', fn ($query) => $query->addSelect('layanan_poli.id as service_id', 'layanan_poli.kode as service_code'))
+            ->groupByRaw("poliklinik.nama, {$column}".($group === 'layanan' ? ', layanan_poli.id, layanan_poli.kode' : ''))->orderBy('clinic')->orderBy('status')
+            ->when($group === 'layanan', fn ($query) => $query->orderBy('layanan_poli.id'));
     }
 
     public function index(Request $request, ClinicalAuditRecorder $audit): Response
@@ -81,7 +85,7 @@ class AggregateClinicalReportController extends Controller
         return Inertia::render('laporan/agregat', [
             'canChooseGroup' => $request->user()->isAdmin(),
             'filters' => ['from' => $period->from ?? '', 'to' => $period->to ?? '', 'group' => $filters['kelompok'] ?? 'status', 'clinic' => $filters['poli'] ?? '', 'status' => $filters['status'] ?? '', 'unit' => $filters['unit_kerja'] ?? '', 'category' => $filters['kategori'] ?? '', 'employment' => $filters['status_kepegawaian'] ?? ''],
-            'rows' => $this->rows($request, $filters)->get()->map(fn ($row) => ['clinic' => $row->clinic, 'status' => $row->status, 'total' => (int) $row->total]),
+            'rows' => $this->rows($request, $filters)->get()->map(fn ($row) => ['clinic' => $row->clinic, 'status' => $row->status, 'serviceId' => $row->service_id, 'serviceCode' => $row->service_code, 'total' => (int) $row->total]),
             'exportUrl' => route('laporan.kunjungan.export', [...$filters, 'dari' => $period->from, 'sampai' => $period->to]),
         ]);
     }
@@ -91,7 +95,7 @@ class AggregateClinicalReportController extends Controller
         $filters = $this->filters($request);
         $audit->record($request, 'aggregate_report.export', metadata: $filters);
 
-        return Excel::download(new OperationalReportExport($this->rows($request, $filters), ['Poliklinik', in_array($filters['kelompok'] ?? '', ['unit', 'kepesertaan'], true) ? 'Kelompok' : 'Status', 'Jumlah kunjungan'],
-            fn ($row): array => [$row->clinic, $row->status, (int) $row->total]), 'ringkasan-kunjungan-'.today()->toDateString().'.xlsx');
+        return Excel::download(new OperationalReportExport($this->rows($request, $filters), ['Poliklinik', in_array($filters['kelompok'] ?? '', ['unit', 'kepesertaan', 'layanan'], true) ? 'Kelompok' : 'Status', 'Jumlah kunjungan'],
+            fn ($row): array => [$row->clinic, $row->service_code ? $row->status.' ('.$row->service_code.')' : $row->status, (int) $row->total]), 'ringkasan-kunjungan-'.today()->toDateString().'.xlsx');
     }
 }

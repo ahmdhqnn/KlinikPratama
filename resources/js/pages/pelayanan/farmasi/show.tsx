@@ -61,6 +61,7 @@ interface ReviewSummary {
 interface Visit {
     id: number;
     number: string;
+    serviceName?: string;
     status: string;
     examinationSigned: boolean;
     prescriptionNumber: string | null;
@@ -463,6 +464,7 @@ export default function PharmacyDispensing({
                     title={visit.patient.name}
                 />
                 <PatientContextBar
+                    serviceName={visit.serviceName}
                     age={visit.patient.age}
                     allergyText={allergyStatus.state === 'reported' ? allergyStatus.label : null}
                     gender={visit.patient.gender}

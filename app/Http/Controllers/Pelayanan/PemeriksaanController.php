@@ -66,7 +66,7 @@ class PemeriksaanController extends Controller
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
             ->when($canSelectClinic ? ($filters['poliklinik_id'] ?? null) : null, fn ($query, int|string $clinicId) => $query->where('poliklinik_id', $clinicId));
         $kunjungan = (clone $visitQuery)
-            ->with(['pasien', 'poliklinik', 'dokter', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($matches) => $matches
                 ->where('no_kunjungan', 'like', "%{$search}%")
                 ->orWhereHas('pasien', fn ($patients) => $patients
@@ -77,7 +77,7 @@ class PemeriksaanController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $todayQueue = (clone $visitQuery)->with(['pasien', 'poliklinik', 'dokter', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
+        $todayQueue = (clone $visitQuery)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
             ->whereDate('tanggal', today())->where('status', 'pemeriksaan')
             ->orderByRaw("coalesce((select case prioritas_layanan when 'darurat' then 0 when 'segera' then 1 else 2 end from screening where screening.kunjungan_id = kunjungan.id), 2) asc")
             ->orderBy('created_at')->orderBy('id')->paginate(10, ['*'], 'today_page')->withQueryString();
@@ -95,7 +95,7 @@ class PemeriksaanController extends Controller
             'patient' => $visit->pasien?->nama ?? 'Belum diisi',
             'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
             'gender' => $visit->pasien?->jenis_kelamin,
-            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'doctor' => $visit->dokter?->nama,
             'priority' => $visit->screening?->submitted_at ? $visit->screening->prioritas_layanan : null,
             'canClaim' => $doctorId !== null && $visit->dokter_id === null,
@@ -154,7 +154,7 @@ class PemeriksaanController extends Controller
         $this->authorizeVisit($kunjungan);
         $auditRecorder->record($request, 'clinical_examination.view', $kunjungan->pasien_id, $kunjungan->id);
         $kunjungan->load([
-            'pasien', 'poliklinik', 'dokter', 'screening.submittedBy',
+            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.submittedBy',
             'pemeriksaan.diagnosa', 'pemeriksaan.dokter', 'pemeriksaan.signedBy', 'pemeriksaan.clinicalNoteVersions.actor', 'resep.resepObat.obat',
             'tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'suratMedis.template',
             'rujukanInternal.dariPoli', 'rujukanInternal.kePoli', 'rujukanInternal.kunjunganTujuanTerakhir',
@@ -281,7 +281,7 @@ class PemeriksaanController extends Controller
                 'recordUrl' => ($kunjungan->dokter_id !== null && auth()->user()->role === 'dokter' && (int) $kunjungan->dokter_id === $this->doctorAccess->doctorId(auth()->user())) ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id) : null,
                 'clinicId' => $kunjungan->poliklinik_id,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
-                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi',
+                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'patient' => [
                     'id' => $kunjungan->pasien->id,
                     'name' => $kunjungan->pasien->nama,
@@ -1309,7 +1309,7 @@ class PemeriksaanController extends Controller
                 throw ValidationException::withMessages(['surat_template_id' => 'Pilih template rujukan internal.']);
             }
 
-            $kunjungan->loadMissing(['pasien', 'dokter', 'poliklinik', 'pemeriksaan']);
+            $kunjungan->loadMissing(['pasien', 'dokter', 'poliklinik', 'layananPoli:id,kode,nama', 'pemeriksaan']);
             $date = now();
             $template ??= $correspondence->defaultTemplate('rujukan_internal');
             $number = $correspondence->nextNumber($template, $date);

@@ -13,6 +13,7 @@ interface Ticket {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     doctor: string;
 }
 
@@ -62,6 +63,7 @@ export default function QueueTicket({
                         <TicketField label="Nama pasien" value={ticket.patient} />
                         <TicketField label="No. rekam medis" value={ticket.medicalRecordNumber} />
                         <TicketField label="Poliklinik" value={ticket.clinic} />
+                        <TicketField label="Jenis layanan" value={ticket.serviceName ?? 'Belum diisi'} />
                         <TicketField label="Dokter" value={ticket.doctor} />
                     </dl>
                     <footer className="mt-4 space-y-2 text-xs leading-relaxed text-neutral-600">

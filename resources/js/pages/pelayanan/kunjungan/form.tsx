@@ -20,6 +20,7 @@ interface Visit {
     id: number;
     patient: SelectedPatient;
     clinicId: number | null;
+    serviceId: number | null;
     doctorId: number | null;
     date: string;
     patientType: string;
@@ -32,6 +33,7 @@ interface Props {
     patients?: (Option & { medicalRecordNumber: string })[];
     patientSearchUrl?: string;
     clinics: Option[];
+    clinicServices: { id: number; clinicId: number; name: string }[];
     clinicLocked?: boolean;
     scopedClinicId?: number | null;
     doctorsUrl: string;
@@ -39,10 +41,11 @@ interface Props {
     returnUrl?: string;
 }
 
-export default function VisitForm({ patient, visit, patients, patientSearchUrl, clinics, doctorsUrl, today, returnUrl = '/pelayanan/kunjungan', clinicLocked = false, scopedClinicId = null }: Props) {
+export default function VisitForm({ patient, visit, patients, patientSearchUrl, clinics, clinicServices, doctorsUrl, today, returnUrl = '/pelayanan/kunjungan', clinicLocked = false, scopedClinicId = null }: Props) {
     const form = useForm<VisitFormData>({
         pasien_id: (patient?.id ?? visit?.patient.id)?.toString() ?? '',
         poliklinik_id: (visit?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '',
+        layanan_poli_id: visit?.serviceId?.toString() ?? '',
         dokter_id: visit?.doctorId?.toString() ?? '',
         tanggal: visit?.date ?? today,
         jenis_pasien: visit?.patientType ?? (patient ? 'lama' : 'baru'),
@@ -63,7 +66,7 @@ export default function VisitForm({ patient, visit, patients, patientSearchUrl, 
             <Head title={visit ? `Edit kunjungan ${visit.patient.name}` : 'Daftarkan kunjungan'} />
             <form className="space-y-6" onSubmit={submit}>
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-neutral-700">Layanan pasien</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">{visit ? 'Edit data kunjungan' : 'Daftarkan kunjungan baru'}</h2><p className="mt-1 text-sm text-neutral-500">Tentukan pasien terdaftar, poliklinik tujuan, dokter terjadwal, dan tanggal kunjungan. Nomor kunjungan dibuat otomatis setelah tersimpan.</p></div><Button asChild variant="secondary"><Link href={visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl} onClick={(event) => handleBackNavigation(event, visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl)}><ArrowLeft className="size-4" />Kembali</Link></Button></div>
-                <Card><CardHeader><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><CalendarPlus className="size-5" /></span><div><CardTitle>Informasi kunjungan</CardTitle><CardDescription className="mt-1">Pastikan poliklinik tujuan dan dokter terjadwal sesuai dengan jadwal praktik aktif.</CardDescription></div></div></CardHeader><CardContent className="space-y-6"><VisitFields clinicLocked={clinicLocked} today={today} data={form.data} errors={form.errors} clinics={clinics} doctorsUrl={doctorsUrl} patientSearchUrl={patientSearchUrl} onChange={(field, value) => form.setData(field, value)} patients={patients} selectedPatient={!patients ? patient ?? visit?.patient : undefined} /><div className="flex flex-col-reverse justify-end gap-3 border-t border-neutral-100 pt-5 sm:flex-row"><Button asChild variant="secondary"><Link href={visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl} onClick={(event) => handleBackNavigation(event, visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl)}>Batalkan</Link></Button><Button disabled={form.processing} type="submit"><Save className="size-4" />{form.processing ? 'Menyimpan…' : visit ? 'Simpan perubahan' : 'Daftarkan kunjungan'}</Button></div></CardContent></Card>
+                <Card><CardHeader><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><CalendarPlus className="size-5" /></span><div><CardTitle>Informasi kunjungan</CardTitle><CardDescription className="mt-1">Pastikan poliklinik tujuan dan dokter terjadwal sesuai dengan jadwal praktik aktif.</CardDescription></div></div></CardHeader><CardContent className="space-y-6"><VisitFields clinicLocked={clinicLocked} today={today} data={form.data} errors={form.errors} clinics={clinics} clinicServices={clinicServices} doctorsUrl={doctorsUrl} patientSearchUrl={patientSearchUrl} onChange={(field, value) => form.setData(field, value)} patients={patients} selectedPatient={!patients ? patient ?? visit?.patient : undefined} /><div className="flex flex-col-reverse justify-end gap-3 border-t border-neutral-100 pt-5 sm:flex-row"><Button asChild variant="secondary"><Link href={visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl} onClick={(event) => handleBackNavigation(event, visit ? `/pelayanan/kunjungan/${visit.id}` : returnUrl)}>Batalkan</Link></Button><Button disabled={form.processing} type="submit"><Save className="size-4" />{form.processing ? 'Menyimpan…' : visit ? 'Simpan perubahan' : 'Daftarkan kunjungan'}</Button></div></CardContent></Card>
             </form>
         </>
     );

@@ -28,6 +28,7 @@ interface Visit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     doctor: string;
     date: string;
     status: string;
@@ -45,6 +46,7 @@ interface Filters {
     status: string;
     isReservation?: boolean;
     poliklinikId: number | '';
+    serviceId?: number | '';
     dokterId?: number | '';
 }
 
@@ -52,6 +54,7 @@ interface Props {
     exportUrl: string | null;
     filters: Filters;
     clinics: Clinic[];
+    clinicServices?: { id: number; clinicId: number; name: string }[];
     doctors?: Clinic[];
     personal?: boolean;
     visits: PaginationData & { data: Visit[] };
@@ -59,8 +62,8 @@ interface Props {
 
 const statusOptions = Object.entries(visitStatusFilterLabels);
 
-export default function RegistrationVisitReport({ filters: initialFilters, clinics, doctors = [], visits, exportUrl, personal = false }: Props) {
-    const [filters, setFilters] = useState({ ...initialFilters, dokterId: initialFilters.dokterId ?? '' });
+export default function RegistrationVisitReport({ filters: initialFilters, clinics, clinicServices = [], doctors = [], visits, exportUrl, personal = false }: Props) {
+    const [filters, setFilters] = useState({ ...initialFilters, dokterId: initialFilters.dokterId ?? '', serviceId: initialFilters.serviceId ?? '' });
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -69,6 +72,7 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
             tanggal: filters.tanggal,
             status: filters.status,
             poliklinik_id: filters.poliklinikId,
+            layanan_poli_id: filters.serviceId,
             dokter_id: filters.dokterId,
         }, { preserveState: true, preserveScroll: true, replace: true });
     }
@@ -97,9 +101,15 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                     <DatePicker id="registration-visits-date" onChange={(event) => setFilters({ ...filters, tanggal: event.target.value })} value={filters.tanggal} />
                                 </Field>
                                 <Field htmlFor="registration-visits-clinic" label="Poliklinik">
-                                    <Select id="registration-visits-clinic" onChange={(event) => setFilters({ ...filters, poliklinikId: event.target.value ? Number(event.target.value) : '' })} value={filters.poliklinikId}>
+                                    <Select id="registration-visits-clinic" onChange={(event) => setFilters({ ...filters, poliklinikId: event.target.value ? Number(event.target.value) : '', serviceId: '' })} value={filters.poliklinikId}>
                                         <option value="">Semua poliklinik</option>
                                         {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
+                                    </Select>
+                                </Field>
+                                <Field htmlFor="registration-visits-service" label="Jenis layanan">
+                                    <Select id="registration-visits-service" onChange={(event) => setFilters({ ...filters, serviceId: event.target.value ? Number(event.target.value) : '' })} value={filters.serviceId}>
+                                        <option value="">Semua layanan</option>
+                                        {clinicServices.filter((service) => !filters.poliklinikId || service.clinicId === filters.poliklinikId).map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
                                     </Select>
                                 </Field>
                                 {doctors.length > 0 && (
@@ -135,7 +145,7 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
                                             <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                                            <TableCell className="text-neutral-600">{visit.clinic}</TableCell>
+                                            <TableCell className="text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
                                             <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                             <TableCell>

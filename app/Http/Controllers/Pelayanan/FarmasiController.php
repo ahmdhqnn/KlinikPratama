@@ -48,14 +48,14 @@ class FarmasiController extends Controller
         $kunjungan = $pharmacyVisits($history)
             ->when($pharmacyStatus === 'menunggu', fn (Builder $query) => $query->whereDoesntHave('farmasi', fn (Builder $records) => $records->whereIn('status', ['diproses', 'selesai'])))
             ->when(in_array($pharmacyStatus, ['diproses', 'selesai'], true), fn (Builder $query) => $query->whereHas('farmasi', fn (Builder $records) => $records->where('status', $pharmacyStatus)))
-            ->with(['pasien', 'poliklinik', 'dokter', 'farmasi', 'resep.resepObat'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'farmasi', 'resep.resepObat'])
             ->latest('tanggal')->latest('id')
             ->paginate(10)
             ->withQueryString();
         $activeVisits = Kunjungan::query()->forClinicType($poli)->where('status', 'farmasi')
             ->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'selesai'));
         $todayActive = (clone $activeVisits)->whereDate('tanggal', today());
-        $todayVisits = (clone $todayActive)->with(['pasien', 'poliklinik', 'dokter', 'farmasi', 'resep.resepObat'])
+        $todayVisits = (clone $todayActive)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'farmasi', 'resep.resepObat'])
             ->orderBy('created_at')->orderBy('id')->paginate(10, ['*'], 'today_page')->withQueryString();
         $mapVisit = fn (Kunjungan $visit): array => [
             'id' => $visit->id,
@@ -63,7 +63,7 @@ class FarmasiController extends Controller
             'date' => $visit->tanggal?->format('d/m/Y'),
             'patient' => $visit->pasien?->nama ?? 'Belum diisi',
             'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
-            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'doctor' => $visit->dokter?->nama,
             'itemCount' => $visit->resep?->resepObat->count() ?? 0,
             'pharmacyStatus' => $visit->farmasi?->status ?? 'menunggu',
@@ -120,10 +120,10 @@ class FarmasiController extends Controller
             ->whereHas('resep.resepObat', fn (Builder $items) => $items->where(fn (Builder $item) => $item
                 ->where('is_resep_luar', true)->orWhereHas('farmasiResepLuar')));
         $records = $query($this->searchPrescriptions($visits, $filters)->forClinicType($poli))
-            ->with(['pasien', 'poliklinik', 'dokter', 'resep.resepObat.farmasiResepLuar'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'resep.resepObat.farmasiResepLuar'])
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
         $todayRecords = $query(Kunjungan::query()->forClinicType($poli)->whereDate('tanggal', today()))
-            ->with(['pasien', 'poliklinik', 'dokter', 'resep.resepObat.farmasiResepLuar'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'resep.resepObat.farmasiResepLuar'])
             ->orderBy('created_at')->orderBy('id')->paginate(10, ['*'], 'today_page')->withQueryString();
         $mapRecord = fn (Kunjungan $visit): array => [
             'id' => $visit->id,
@@ -132,7 +132,7 @@ class FarmasiController extends Controller
             'visitNumber' => $visit->no_kunjungan,
             'patient' => $visit->pasien?->nama ?? 'Belum diisi',
             'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
-            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
             'itemCount' => $visit->resep?->resepObat->filter(fn (ResepObat $item): bool => $item->is_resep_luar || $item->farmasiResepLuar !== null)->count() ?? 0,
             'printUrl' => route('farmasi.resep-luar.cetak', $visit),
@@ -326,7 +326,7 @@ class FarmasiController extends Controller
         abort_unless($kunjungan->status === 'farmasi' || $kunjungan->farmasi()->where('status', 'selesai')->exists(), 404);
         $this->scheduling->ensureServiceDate($kunjungan);
         $kunjungan->load([
-            'pasien', 'screening', 'pemeriksaan', 'poliklinik', 'dokter',
+            'pasien', 'screening', 'pemeriksaan', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter',
             'resep.resepObat.obat.batches',
             'resep.resepObat.farmasiResepLuar',
             'farmasi.items.obat', 'farmasi.items.resepObat',
@@ -364,6 +364,7 @@ class FarmasiController extends Controller
             'visit' => [
                 'id' => $kunjungan->id,
                 'number' => $kunjungan->no_kunjungan,
+                'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'status' => $kunjungan->status,
                 'examinationSigned' => $kunjungan->pemeriksaan?->signed_at !== null,
                 'prescriptionNumber' => $kunjungan->resep?->no_resep,

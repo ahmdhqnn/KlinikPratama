@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
@@ -28,6 +29,9 @@ class KunjunganInertiaTest extends TestCase
             'is_active' => true,
         ]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin->update(['poliklinik_id' => $clinic->id]);
+        LayananPoli::seedDefaults($clinic);
+        $serviceId = $clinic->layananPoli()->where('kode', 'PU-UMUM')->value('id');
         $doctor = Nakes::create(['kode' => 'DR-UJI', 'nama' => 'Dokter Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-000001', 'nama' => 'Pasien Uji']);
@@ -37,6 +41,7 @@ class KunjunganInertiaTest extends TestCase
             'no_kunjungan' => 'KNJ-20261007-0001',
             'pasien_id' => $patient->id,
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'tanggal' => today(),
             'status' => 'menunggu',
             'jenis_pasien' => 'lama',
@@ -52,7 +57,7 @@ class KunjunganInertiaTest extends TestCase
 
         $otherTodayVisit = Kunjungan::create([
             'no_kunjungan' => 'KNJ-20261016-0002', 'pasien_id' => $patient->id,
-            'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai', 'jenis_pasien' => 'lama',
+            'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $serviceId, 'tanggal' => today(), 'status' => 'selesai', 'jenis_pasien' => 'lama',
         ]);
         $this->get(route('pelayanan.kunjungan.index', ['status' => 'selesai']))->assertInertia(fn (Assert $page) => $page
             ->where('todayVisits.total', 2)
@@ -110,6 +115,7 @@ class KunjunganInertiaTest extends TestCase
 
         $this->put(route('pelayanan.kunjungan.update', $visit), [
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'tanggal' => today()->toDateString(),
             'jenis_pasien' => 'lama',
         ])->assertRedirect(route('pelayanan.kunjungan.show', $visit));
@@ -124,6 +130,7 @@ class KunjunganInertiaTest extends TestCase
 
         $this->put(route('pelayanan.kunjungan.update', $visit), [
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'tanggal' => today()->toDateString(),
             'jenis_pasien' => 'lama',
         ])->assertUnprocessable();
@@ -135,7 +142,7 @@ class KunjunganInertiaTest extends TestCase
 
     public function test_visit_form_limits_patient_choices_and_supports_server_side_search(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         for ($index = 1; $index <= 12; $index++) {
             Pasien::create([
                 'no_rm' => sprintf('RM-LOOKUP-%02d', $index),
@@ -161,6 +168,9 @@ class KunjunganInertiaTest extends TestCase
         $this->travelTo('2026-10-09 09:00:00');
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin->update(['poliklinik_id' => $clinic->id]);
+        LayananPoli::seedDefaults($clinic);
+        $serviceId = $clinic->layananPoli()->where('kode', 'PU-UMUM')->value('id');
         $patient = Pasien::create(['no_rm' => 'RM-000002', 'nama' => 'Peserta Uji']);
         $member = Kepesertaan::factory()->create(['nama' => $patient->nama]);
         $patient->update(['kepesertaan_id' => $member->id, 'nik' => $member->nik]);
@@ -188,6 +198,7 @@ class KunjunganInertiaTest extends TestCase
         $this->post(route('pelayanan.kunjungan.store'), [
             'pasien_id' => $patient->id,
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'dokter_id' => $unscheduledDoctor->id,
             'tanggal' => '2026-10-09',
             'jenis_pasien' => 'lama',
@@ -198,6 +209,7 @@ class KunjunganInertiaTest extends TestCase
         $this->post(route('pelayanan.kunjungan.store'), [
             'pasien_id' => $patient->id,
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'tanggal' => '2026-10-09',
             'jenis_pasien' => 'lama',
         ])->assertSessionHasNoErrors();

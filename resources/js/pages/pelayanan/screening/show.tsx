@@ -97,7 +97,7 @@ interface Visit {
     medicationCategories?: Record<string, string>;
     attachmentArchive?: ClinicalAttachment[]; attachments?: ClinicalAttachment[]; attachmentUploadUrl?: string;
     versions?: ScreeningVersionSummary[];
-    id: number; number: string; status: string; examinationStarted: boolean; editable: boolean; submitted: boolean; clinic: string; clinicType: 'umum' | 'gigi'; doctor: string;
+    id: number; number: string; status: string; examinationStarted: boolean; editable: boolean; submitted: boolean; clinic: string; serviceName?: string; clinicType: 'umum' | 'gigi'; doctor: string;
     maternalApplicable?: boolean;
     patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null; bloodType: string | null; allergyHistory: string | null };
     screening: Record<string, string | number | boolean | string[] | Record<string, string> | null>;
@@ -839,6 +839,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             {!assessmentStarted && <p role="status" className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm">Klik Mulai pengkajian untuk membuka formulir pengkajian awal pasien.</p>}
             {assessmentStarted && (
                 <PatientContextBar
+                    serviceName={visit.serviceName}
                     age={visit.patient.age}
                     allergyText={form.data.status_alergi === 'ada' ? (form.data.riwayat_alergi || visit.patient.allergyHistory) : form.data.status_alergi === 'tidak_ada' ? 'Tidak ada alergi' : visit.patient.allergyHistory}
                     bloodPressure={liveBloodPressure}

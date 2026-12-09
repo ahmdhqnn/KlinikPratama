@@ -26,7 +26,7 @@ class ScreeningExport extends SafeSpreadsheetValueBinder implements FromQuery, W
     public function headings(): array
     {
         return array_merge([
-            'Tanggal Kunjungan', 'No. Kunjungan', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Petugas',
+            'Tanggal Kunjungan', 'No. Kunjungan', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Jenis Layanan', 'Petugas',
             'Status Pengkajian', 'Waktu Terkirim', 'Keluhan', 'Triase', 'Prioritas',
             'Sistole (mmHg)', 'Diastole (mmHg)', 'Nadi (/menit)', 'Suhu (C)', 'SpO2 (%)',
             'Respirasi (/menit)', 'Berat Badan (kg)', 'Tinggi Badan (cm)', 'Riwayat Alergi',
@@ -42,7 +42,7 @@ class ScreeningExport extends SafeSpreadsheetValueBinder implements FromQuery, W
         $draft = $screening->submitted_at === null && ($screening->started_at !== null || in_array($visit->status, ['menunggu', 'screening'], true));
         $values = [
             $visit->tanggal?->format('d/m/Y'), $visit->no_kunjungan, $visit->pasien?->no_rm,
-            $visit->pasien?->nama, $visit->poliklinik?->nama, $screening->petugas?->nama,
+            $visit->pasien?->nama, $visit->poliklinik?->nama, $visit->layananPoli?->nama, $screening->petugas?->nama,
             $draft ? 'Draf pengkajian' : 'Pengkajian terkirim', $screening->submitted_at?->format('d/m/Y H:i'),
             $screening->keluhan, $screening->kesimpulan_triase, $screening->prioritas_layanan,
             $screening->td_sistole, $screening->td_diastole, $screening->nadi, $screening->suhu,

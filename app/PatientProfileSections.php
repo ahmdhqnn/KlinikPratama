@@ -157,7 +157,7 @@ final class PatientProfileSections
             }
         }
 
-        $with = ['poliklinik:id,nama,jenis', 'ruangPoli:id,nama', 'dokter:id,nama,user_id', 'pemeriksaan:id,kunjungan_id,started_at,anamnesis', 'farmasi:id,kunjungan_id,status'];
+        $with = ['poliklinik:id,nama,jenis', 'layananPoli:id,kode,nama', 'ruangPoli:id,nama', 'dokter:id,nama,user_id', 'pemeriksaan:id,kunjungan_id,started_at,anamnesis', 'farmasi:id,kunjungan_id,status'];
         if (in_array($role, ['dokter', 'perawat'], true)) {
             $with[] = 'screening:id,kunjungan_id,keluhan';
         }
@@ -173,7 +173,7 @@ final class PatientProfileSections
             'number' => $visit->no_kunjungan,
             'date' => $visit->tanggal?->locale('id')->isoFormat('D MMM Y'),
             'time' => $visit->arrived_at?->format('H:i'),
-            'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat',
+            'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'room' => $visit->ruangPoli?->nama,
             'complaint' => $canSeeClinical ? ($visit->screening?->keluhan ?: $visit->pemeriksaan?->anamnesis) : null,
             'visitType' => $visit->kontrol_asal_id

@@ -30,7 +30,7 @@ class PemeriksaanExport extends SafeSpreadsheetValueBinder implements FromQuery,
 
     public function headings(): array
     {
-        $headings = ['Tanggal', 'No. Kunjungan', 'No. RM', 'Pasien', 'Poliklinik', 'Status Pemeriksaan', 'Waktu Finalisasi', 'Diagnosis', 'Kontrol Berikutnya'];
+        $headings = ['Tanggal', 'No. Kunjungan', 'No. RM', 'Pasien', 'Poliklinik', 'Jenis Layanan', 'Status Pemeriksaan', 'Waktu Finalisasi', 'Diagnosis', 'Kontrol Berikutnya'];
 
         return $this->doctorId === null ? [...$headings, 'Dokter Pemeriksa'] : $headings;
     }
@@ -41,7 +41,7 @@ class PemeriksaanExport extends SafeSpreadsheetValueBinder implements FromQuery,
 
         return array_map(fn ($value) => is_string($value) && preg_match('/^[=+@-]/', $value) ? chr(39).$value : $value, [
             $visit->tanggal?->format('d/m/Y'), $visit->no_kunjungan, $visit->pasien?->no_rm, $visit->pasien?->nama,
-            $visit->poliklinik?->nama, $exam->signed_at ? 'Final' : 'Draf', $exam->signed_at?->format('d/m/Y H:i'),
+            $visit->poliklinik?->nama, $visit->layananPoli?->nama, $exam->signed_at ? 'Final' : 'Draf', $exam->signed_at?->format('d/m/Y H:i'),
             $exam->diagnosa->map(fn ($diagnosis) => $diagnosis->kode_icd10.' - '.$diagnosis->nama_diagnosa)->implode('; '),
             $exam->kontrol_berikutnya?->format('d/m/Y'),
             ...($this->doctorId === null ? [$exam->dokter?->nama] : []),

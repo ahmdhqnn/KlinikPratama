@@ -28,6 +28,7 @@ interface Visit {
     doctor: string;
     date: string;
     clinic: string;
+    serviceName?: string;
     status: string;
     examinationStarted?: boolean;
     pendingReservation?: boolean;
@@ -185,7 +186,7 @@ export default function ClinicVisits({
                                             {reservations.data.map(visit => <TableRow key={visit.id}>
                                                 <TableCell className="whitespace-nowrap">{visit.date}</TableCell>
                                                 <TableCell><p className="font-medium">{visit.patient}</p><p className="text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                                                <TableCell><p>{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.doctor}</p></TableCell>
+                                                <TableCell><p>{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p><p className="text-xs text-neutral-500">{visit.doctor}</p></TableCell>
                                                 <TableCell><StatusBadge status={visit.status} reservation pendingReservation={visit.pendingReservation} /></TableCell>
                                                 <TableCell><VisitActions visit={visit} manageVisits={access.manageVisits} /></TableCell>
                                             </TableRow>)}

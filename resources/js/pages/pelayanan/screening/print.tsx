@@ -15,6 +15,7 @@ interface Props {
         patient: { name: string | null; medicalRecordNumber: string | null; gender: string | null; age: number | null; address: string | null };
         visitNumber: string;
         clinicName: string;
+        serviceName?: string;
         clinicType: string | null;
         doctorName: string | null;
         nurseName: string | null;
@@ -48,7 +49,7 @@ export default function ScreeningPrint({ document }: Props) {
         ['Alamat', patient.address?.trim() || 'Belum tercatat'],
     ] as Array<[string, string | null]>;
     const visitDetails = [
-        ['Kunjungan', document.visitNumber], ['Poliklinik', document.clinicName],
+        ['Kunjungan', document.visitNumber], ['Poliklinik', document.clinicName], ['Jenis layanan', document.serviceName ?? 'Belum diisi'],
         ['Petugas', document.nurseName], ['Dokter tujuan', document.doctorName],
         ...(document.recordedBy ? [['Diinput oleh', document.recordedBy] as [string, string]] : []),
     ] as Array<[string, string | null]>;

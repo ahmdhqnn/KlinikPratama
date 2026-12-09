@@ -113,7 +113,7 @@ class TindakanPerawatController extends Controller
             ->where(fn ($query) => $query->where($doctorInProgress)
                 ->orWhere(fn ($ready) => $ready->whereHas('tindakanKunjungan', $nurseTreatments)
                     ->whereHas('pemeriksaan', fn ($examination) => $examination->whereNotNull('signed_at'))));
-        $withDetails = fn ($query) => $query->with(['pasien', 'poliklinik', 'dokter'])
+        $withDetails = fn ($query) => $query->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter'])
             ->withCount([
                 'tindakanKunjungan as pending_count' => $pendingTreatments,
                 'tindakanKunjungan as completed_count' => $completedTreatments,
@@ -133,7 +133,7 @@ class TindakanPerawatController extends Controller
         $todaySummary = (clone $clinicVisits)->whereDate('tanggal', today());
         $mapVisit = fn (Kunjungan $visit): array => [
             'id' => $visit->id, 'number' => $visit->no_kunjungan, 'patient' => $visit->pasien?->nama ?? 'Belum diisi',
-            'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi', 'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+            'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi', 'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan', 'date' => $visit->tanggal->format('d/m/Y'),
             'status' => $visit->status, 'examinationStarted' => $visit->status === 'pemeriksaan',
             'treatmentStarted' => $visit->tindakan_started_at !== null,
@@ -159,7 +159,7 @@ class TindakanPerawatController extends Controller
     {
         $this->authorizeVisit($request, $kunjungan, $clinics);
         $kunjungan->load([
-            'pasien', 'poliklinik', 'dokter', 'screening', 'pemeriksaan.signedBy',
+            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening', 'pemeriksaan.signedBy',
             'tindakanKunjungan.performedBy', 'tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents.recordedBy',
         ]);
         abort_unless($kunjungan->tindakanKunjungan->contains('execution_role', 'perawat'), 404);
@@ -172,7 +172,7 @@ class TindakanPerawatController extends Controller
         return Inertia::render('pelayanan/tindakan/show', [
             'visit' => [
                 'id' => $kunjungan->id, 'number' => $kunjungan->no_kunjungan, 'patient' => $kunjungan->pasien->nama,
-                'medicalRecordNumber' => $kunjungan->pasien->no_rm, 'clinic' => $kunjungan->poliklinik->nama,
+                'medicalRecordNumber' => $kunjungan->pasien->no_rm, 'clinic' => $kunjungan->poliklinik->nama, 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'doctor' => $kunjungan->dokter?->nama, 'status' => $kunjungan->status,
                 'treatmentStartedAt' => $kunjungan->tindakan_started_at?->format('d/m/Y H:i'),
                 'startUrl' => route('pelayanan.tindakan.start', $kunjungan),

@@ -6,6 +6,7 @@ export interface PatientContextBarProps {
     patientName: string;
     medicalRecordNumber: string;
     visitNumber?: string | null;
+    serviceName?: string | null;
     gender?: string | null;
     age?: number | null;
     weight?: number | string | null;
@@ -26,6 +27,7 @@ export function PatientContextBar({
     patientName,
     medicalRecordNumber,
     visitNumber,
+    serviceName,
     gender,
     age,
     weight,
@@ -72,6 +74,7 @@ export function PatientContextBar({
                         {medicalRecordNumber}
                     </span>
                     {visitNumber && <span className="font-sans text-xs font-medium tabular-nums text-neutral-500">{visitNumber}</span>}
+                    {serviceName && <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">{serviceName}</span>}
                     {demographics && <span className="text-xs font-medium text-neutral-600">{demographics}</span>}
                 </div>
 

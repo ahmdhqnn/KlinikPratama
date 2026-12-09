@@ -20,6 +20,6 @@ class DoctorExaminationReport
                 ->where('no_kunjungan', 'like', "%{$search}%")
                 ->orWhereHas('pasien', fn (Builder $patients) => $patients
                     ->where(fn (Builder $names) => $names->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")))))
-            ->with(['pasien', 'poliklinik', 'pemeriksaan.diagnosa'])->latest('tanggal')->latest('id');
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'pemeriksaan.diagnosa'])->latest('tanggal')->latest('id');
     }
 }

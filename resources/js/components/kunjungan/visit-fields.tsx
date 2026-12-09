@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 export interface VisitFormData {
     pasien_id: string;
     poliklinik_id: string;
+    layanan_poli_id: string;
     dokter_id: string;
     tanggal: string;
     jenis_pasien: string;
@@ -26,6 +27,7 @@ interface Props {
     data: VisitFormData;
     errors: Partial<Record<keyof VisitFormData, string>>;
     clinics: Option[];
+    clinicServices?: { id: number; clinicId: number; name: string }[];
     clinicLocked?: boolean;
     doctorsUrl: string;
     patients?: (Option & { medicalRecordNumber: string })[];
@@ -34,7 +36,7 @@ interface Props {
     onChange: (field: keyof VisitFormData, value: string) => void;
 }
 
-export function VisitFields({ today, data, errors, clinics, doctorsUrl, patients, patientSearchUrl, selectedPatient, onChange, clinicLocked = false }: Props) {
+export function VisitFields({ today, data, errors, clinics, clinicServices = [], doctorsUrl, patients, patientSearchUrl, selectedPatient, onChange, clinicLocked = false }: Props) {
     const isDental = clinics.find((clinic) => String(clinic.id) === data.poliklinik_id)?.type === 'gigi';
     const [doctors, setDoctors] = useState<Option[]>([]);
     const [patientOptions, setPatientOptions] = useState(patients ?? []);
@@ -147,7 +149,8 @@ export function VisitFields({ today, data, errors, clinics, doctorsUrl, patients
                 </>
             )}
             {selectedPatient && <Field error={errors.pasien_id} htmlFor="pasien_id" label="Pasien" required><Input aria-readonly="true" readOnly value={`${selectedPatient.medicalRecordNumber ?? ''} · ${selectedPatient.name}`} /><input name="pasien_id" type="hidden" value={selectedPatient.id} /></Field>}
-            <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required><Select disabled={clinicLocked} id="poliklinik_id" onChange={(event) => { onChange('poliklinik_id', event.target.value); onChange('dokter_id', ''); onChange('tanggal', data.tanggal >= today ? data.tanggal : today); }} required value={data.poliklinik_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
+            <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required><Select disabled={clinicLocked} id="poliklinik_id" onChange={(event) => { onChange('poliklinik_id', event.target.value); onChange('layanan_poli_id', ''); onChange('dokter_id', ''); onChange('tanggal', data.tanggal >= today ? data.tanggal : today); }} required value={data.poliklinik_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
+            <Field error={errors.layanan_poli_id} htmlFor="layanan_poli_id" label="Jenis layanan" required><Select disabled={!data.poliklinik_id} id="layanan_poli_id" required value={data.layanan_poli_id} onChange={(event) => onChange('layanan_poli_id', event.target.value)}><option value="">Pilih jenis layanan</option>{clinicServices.filter((service) => String(service.clinicId) === data.poliklinik_id).map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</Select></Field>
             <Field error={doctorLoadError ? 'Jadwal dokter gagal dimuat. Ubah tanggal atau poliklinik untuk mencoba lagi.' : errors.dokter_id} htmlFor="dokter_id" label="Dokter" required>
                 <LoadingField label="Memuat jadwal dokter…" loading={loadingDoctors}>
                     <Select required disabled={!data.poliklinik_id || loadingDoctors || doctorLoadError} id="dokter_id" onChange={(event) => onChange('dokter_id', event.target.value)} value={data.dokter_id}>

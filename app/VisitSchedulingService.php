@@ -3,14 +3,29 @@
 namespace App;
 
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use Carbon\Carbon;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\ValidationException;
 
 final class VisitSchedulingService
 {
     public function __construct(private JadwalPraktikResolver $schedule) {}
+
+    public function serviceRule(int $clinicId, ?Kunjungan $visit = null): Exists
+    {
+        return Rule::exists('layanan_poli', 'id')->where(function ($query) use ($clinicId, $visit): void {
+            $query->where('poliklinik_id', $clinicId)->where(function ($active) use ($clinicId, $visit): void {
+                $active->where('is_active', true);
+                if ($visit && (int) $visit->poliklinik_id === $clinicId && $visit->layanan_poli_id) {
+                    $active->orWhere('id', $visit->layanan_poli_id);
+                }
+            });
+        });
+    }
 
     public function resolveDoctor(?int $doctorId, int $clinicId, string $date): int
     {
@@ -119,6 +134,8 @@ final class VisitSchedulingService
         ]);
         $reservation->fill([
             'poliklinik_id' => $source->poliklinik_id,
+            'layanan_poli_id' => LayananPoli::query()->where('poliklinik_id', $source->poliklinik_id)->active()->where('kode', 'like', '%-KONTROL')->ordered()->value('id')
+                ?? LayananPoli::query()->whereKey($source->layanan_poli_id)->active()->value('id'),
             'dokter_id' => $source->dokter_id,
             'tanggal' => $date,
             'status' => 'menunggu',

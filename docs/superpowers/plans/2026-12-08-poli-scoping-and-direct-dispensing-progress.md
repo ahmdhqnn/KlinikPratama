@@ -1,0 +1,29 @@
+# Progres implementasi poli dan obat langsung
+
+Rujukan: `2026-12-08-poli-scoping-and-direct-dispensing.md` dan spesifikasi pasangannya.
+Metode: implementer baru per task, review independen, perbaikan temuan sebelum lanjut, review menyeluruh setelah semua task.
+
+| Task | Status | Bukti |
+| --- | --- | --- |
+| 1. Role, migrasi akun, resolver, seeder | Disetujui reviewer independen | 37 tes, 128 assertion; Pint lulus. SQLite upgrade/rollback diuji. |
+| 2. Middleware, route, policy, shared props | Disetujui reviewer independen setelah perbaikan | 29 tes, 517 assertion; GeneralConsentFlow 12/132; reviewer mengulang regresi 1/63. Pint dan diff-check lulus. |
+| 3. Scoping controller | Disetujui reviewer independen | 111 tes, 1497 assertion; perbaikan provenance audit 44/791; reviewer audit 9/96 dan laporan audit 12/115. |
+| 4. Navigasi dan UI role/poli | Disetujui reviewer independen | TypeScript lulus; 338 tes frontend lulus, diulang reviewer. Visual browser belum diuji. |
+| 5. Master layanan poli | Disetujui reviewer independen setelah perbaikan | 4 tes, 35 assertion; seeder menjaga pilihan kunjungan dan hanya memilih layanan aktif. TypeScript/Pint lulus. |
+| 6. Integrasi layanan lintas role | Disetujui reviewer independen setelah perbaikan | 40 tes PHP fokus, 589 assertion; regresi terbaru 6/6, 144 assertion; TypeScript, 338 tes frontend, Pint, diff-check lulus. Agregat layanan identik dibedakan dengan ID/kode; layanan nonaktif lama tetap tersedia saat edit. |
+| 7. State machine dan transaksi obat langsung | Menunggu | |
+| 8. Alur dan UI apoteker | Menunggu | |
+| 9. Alur dan UI dokter, profil pasien | Menunggu | |
+| 10. Notifikasi dan laporan agregat | Menunggu | |
+| 11. Regresi dan verifikasi menyeluruh | Menunggu | |
+
+## Batas verifikasi
+
+- Pengujian dilakukan pada database terisolasi; migrasi dan seeder belum dijalankan pada database aplikasi.
+- Dukungan migrasi PostgreSQL/MySQL/MariaDB/SQL Server belum dibuktikan dengan eksekusi pada masing-masing engine.
+- Review akhir dan pemeriksaan tampilan belum dilakukan.
+
+## Keputusan implementasi
+
+- SQLite memakai ALTER native pada kolom users agar indeks ekspresi email tetap utuh.
+- Rollback role menolak data dengan beberapa slot aktif yang tidak kompatibel dengan aturan lama, tanpa menonaktifkan akun secara diam-diam.

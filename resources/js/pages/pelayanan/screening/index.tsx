@@ -28,6 +28,7 @@ interface Visit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     hasScreening: boolean;
     status: string;
     examinationStarted: boolean;
@@ -141,7 +142,7 @@ function VisitList({ title, description, icon, visits }: { title: string; descri
                 <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
                 <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                 <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                <TableCell className="text-neutral-600">{visit.clinic}</TableCell>
+                <TableCell className="text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                 <TableCell><Badge variant={visit.screeningState === 'Terkirim' ? 'complete' : 'default'}>{visit.screeningState}</Badge></TableCell>
                 <TableCell><StatusBadge context="nurse" examinationStarted={visit.examinationStarted} status={visit.status} /></TableCell>
                 <TableCell><div className="flex justify-center gap-2"><ActionButton asChild action="detail" label="Detail kunjungan"><Link href={visit.visitUrl} /></ActionButton><ActionButton asChild action="screening" disabled={!visit.canUpdateScreening} disabledReason={visit.status === 'batal' ? 'Kunjungan telah dibatalkan.' : 'Pengkajian tersedia mulai tanggal kunjungan dan sebelum dokter mulai memeriksa.'} label={visit.actionLabel.includes('pengkajian') ? visit.actionLabel : 'Perbarui pengkajian'}><Link href={visit.screeningUrl} /></ActionButton><ActionButton asChild action="rme" disabled={!visit.recordUrl} disabledReason="Rekam medis pasien tidak tersedia." label="Lihat RME"><Link href={visit.recordUrl ?? ''} /></ActionButton><ActionButton disabledReason="Dokumen belum tersedia untuk dicetak." disabled={!visit.printUrl} asChild action="print" label={`Cetak pengkajian ${visit.number}`}><Link href={visit.printUrl ?? ''} /></ActionButton></div></TableCell>

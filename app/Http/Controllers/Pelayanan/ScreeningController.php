@@ -70,13 +70,13 @@ class ScreeningController extends Controller
                 ->where('no_kunjungan', 'like', "%{$search}%")
                 ->orWhereHas('pasien', fn ($patients) => $patients->where(fn ($identity) => $identity
                     ->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")))))
-            ->with(['pasien', 'poliklinik', 'screening', 'pemeriksaan'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan'])
             ->orderByDesc('tanggal')->latest('created_at')->latest('id')
             ->paginate(10)->withQueryString();
         $todayVisits = (clone $clinicVisits)->whereDate('tanggal', today())
             ->whereIn('status', ['menunggu', 'screening'])->where('kontrol_pending', false)
             ->whereDoesntHave('screening', fn ($query) => $query->whereNotNull('submitted_at'))
-            ->with(['pasien', 'poliklinik', 'screening', 'pemeriksaan'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan'])
             ->orderBy('created_at')->orderBy('id')
             ->paginate(10, ['*'], 'today_page')->withQueryString();
 
@@ -96,7 +96,7 @@ class ScreeningController extends Controller
                 'date' => $visit->tanggal?->format('d/m/Y') ?? 'Belum diisi',
                 'patient' => $visit->pasien?->nama ?? 'Belum diisi',
                 'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
-                'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+                'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                 'status' => $visit->status,
                 'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                 'hasScreening' => $visit->screening !== null,
@@ -200,6 +200,7 @@ class ScreeningController extends Controller
                     'patient' => $screening->kunjungan?->pasien?->nama ?? 'Belum diisi',
                     'medicalRecordNumber' => $screening->kunjungan?->pasien?->no_rm ?? 'Belum diisi',
                     'clinic' => $screening->kunjungan?->poliklinik?->nama ?? 'Belum diisi',
+                    'serviceName' => $screening->kunjungan?->layananPoli?->nama ?? 'Belum diisi',
                     'staff' => $screening->petugas?->nama ?? 'Belum diisi',
                     'triage' => $screening->kesimpulan_triase,
                     'priority' => $screening->prioritas_layanan,
@@ -275,7 +276,7 @@ class ScreeningController extends Controller
 
     public function print(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, CorrespondenceService $correspondence): HttpResponse
     {
-        $kunjungan->load(['pasien', 'poliklinik', 'dokter', 'screening.petugas.user', 'screening.recordedBy']);
+        $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas.user', 'screening.recordedBy']);
         if ($request->user()->role === 'perawat') {
             abort_unless((int) $kunjungan->poliklinik_id === $this->perawatClinicResolver->clinicId($request->user()), 404);
         }
@@ -324,6 +325,7 @@ class ScreeningController extends Controller
                 ],
                 'visitNumber' => $kunjungan->no_kunjungan,
                 'clinicName' => $kunjungan->poliklinik?->nama ?? 'Poliklinik',
+                'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'doctorName' => $kunjungan->dokter?->nama,
                 'nurseName' => $screening->petugas?->nama,
@@ -425,7 +427,7 @@ class ScreeningController extends Controller
     public function show(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): Response
     {
         $this->scheduling->ensureServiceDate($kunjungan);
-        $kunjungan->load(['pasien', 'poliklinik', 'dokter', 'screening.petugas', 'pemeriksaan']);
+        $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas', 'pemeriksaan']);
         abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $isNurse = $request->user()->role === 'perawat';
         $nurse = $isNurse ? $this->perawatClinicResolver->nakes($request->user()) : null;
@@ -485,7 +487,7 @@ class ScreeningController extends Controller
                     'bloodType' => $kunjungan->pasien?->golongan_darah,
                     'allergyHistory' => $this->allergies->recordedBeforeVisit($kunjungan)['riwayat_alergi'] ?? $screeningValues['riwayat_alergi'],
                 ],
-                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi',
+                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'doctor' => $kunjungan->dokter?->nama ?? 'Belum ditentukan',
                 'maternalApplicable' => ClinicalSafetyService::isReproductiveAgeFemale($kunjungan->pasien),

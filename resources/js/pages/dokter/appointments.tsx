@@ -23,6 +23,7 @@ interface Visit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     status: string;
     examinationStarted?: boolean;
     canExamine: boolean;
@@ -135,7 +136,7 @@ export default function DoctorAppointments({ filters, clinics = [], visits, isRe
                                             <TableCell className="font-sans tabular-nums text-xs font-semibold text-neutral-700">{visit.number}</TableCell>
                                             <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                                            <TableCell className="text-neutral-600">{visit.clinic}</TableCell>
+                                            <TableCell className="text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                                             {isAdmin && <TableCell>{visit.doctor ?? 'Belum tercatat'}</TableCell>}
                                             <TableCell className="text-center">{isReport ? <div><span className="font-medium">{visit.finalizedAt ? 'Final' : 'Draf'}</span>{visit.finalizedAt && <p className="mt-1 text-xs text-neutral-500">{visit.finalizedAt}</p>}</div> : <StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} />}</TableCell>
                                             <TableCell className="text-center">{isReport ? <p className="max-w-xs whitespace-normal">{visit.diagnoses || 'Belum dicatat'}</p> : <PriorityBadge triage={visit.triage} priority={visit.priority} />}</TableCell>

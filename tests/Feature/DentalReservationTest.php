@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
@@ -26,7 +27,7 @@ class DentalReservationTest extends TestCase
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'selasa', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
         ])->assertSessionHasNoErrors();
 
         $visit = Kunjungan::sole();
@@ -41,7 +42,7 @@ class DentalReservationTest extends TestCase
         [$user, $clinic, $doctor, $patient] = $this->registrationData();
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
         ])->assertSessionHasErrors('dokter_id');
 
         $this->assertDatabaseCount('kunjungan', 0);
@@ -51,7 +52,7 @@ class DentalReservationTest extends TestCase
     {
         $this->travelTo('2026-10-20 09:00:00');
         [$user, $clinic, $doctor, $patient] = $this->registrationData();
-        $data = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-21'];
+        $data = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-21'];
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), $data)->assertSessionHasNoErrors();
 
@@ -90,7 +91,7 @@ class DentalReservationTest extends TestCase
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'selasa', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id,
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('2026-10-20', Kunjungan::sole()->tanggal->toDateString());
@@ -122,7 +123,7 @@ class DentalReservationTest extends TestCase
         [$user, $clinic, $doctor, $patient] = $this->registrationData('umum');
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id,
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id,
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertSame('2026-10-21', Kunjungan::sole()->tanggal->toDateString());
@@ -138,7 +139,7 @@ class DentalReservationTest extends TestCase
         $visit = Kunjungan::create(['no_kunjungan' => 'RES-MOVE', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-21', 'status' => 'menunggu']);
 
         $this->actingAs($user)->put(route('pendaftaran.update-kunjungan', $visit), [
-            'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
+            'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-20',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertSame('2026-10-20', $visit->fresh()->tanggal->toDateString());
@@ -154,7 +155,7 @@ class DentalReservationTest extends TestCase
             ->where('today', '2026-10-21')->where('clinics.0.type', 'gigi')
             ->where('doctorsUrl', route('pendaftaran.dokter.terjadwal')));
         $this->put(route('pendaftaran.update-kunjungan', $visit), [
-            'poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-21', 'catatan' => 'Pasien mengonfirmasi kehadiran.',
+            'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'dokter_id' => $doctor->id, 'tanggal' => '2026-10-21', 'catatan' => 'Pasien mengonfirmasi kehadiran.',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertSame('Pasien mengonfirmasi kehadiran.', $visit->fresh()->catatan);
@@ -166,6 +167,8 @@ class DentalReservationTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'RES', 'nama' => 'Poli '.ucfirst($type), 'jenis' => $type, 'is_active' => true]);
+        $user->update(['poliklinik_id' => $clinic->id]);
+        LayananPoli::seedDefaults($clinic);
         $doctor = Nakes::create(['kode' => 'DR-RES', 'nama' => 'Dokter Reservasi', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         $member = Kepesertaan::factory()->create(['verified_by' => $user->id]);
         $patient = Pasien::create(['no_rm' => 'RM-RES', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);

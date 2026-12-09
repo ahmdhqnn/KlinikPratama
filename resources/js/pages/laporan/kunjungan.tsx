@@ -21,6 +21,7 @@ interface Visit {
     medicalRecordNumber: string;
     patient: string;
     clinic: string;
+    serviceName?: string;
     doctor: string | null;
     unit: string;
     status: string;
@@ -28,25 +29,27 @@ interface Visit {
 }
 
 interface Props {
-    filters: { search?: string; from: string; to: string; clinicId: string | number; doctorId?: string | number; status: string };
+    filters: { search?: string; from: string; to: string; clinicId: string | number; serviceId?: string | number; doctorId?: string | number; status: string };
     clinics: { id: number; name: string }[];
+    clinicServices?: { id: number; clinicId: number; name: string }[];
     doctors?: { id: number; name: string }[];
     stats: { total: number; completed: number; verified: number };
     visits: PaginationData & { data: Visit[] };
     exportUrl: string;
 }
 
-export default function VisitReport({ filters, clinics, doctors = [], stats, visits, exportUrl }: Props) {
+export default function VisitReport({ filters, clinics, clinicServices = [], doctors = [], stats, visits, exportUrl }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [from, setFrom] = useState(filters.from);
     const [to, setTo] = useState(filters.to);
     const [clinicId, setClinicId] = useState(String(filters.clinicId));
+    const [serviceId, setServiceId] = useState(String(filters.serviceId ?? ''));
     const [doctorId, setDoctorId] = useState(String(filters.doctorId ?? ''));
     const [status, setStatus] = useState(filters.status);
 
     function filterReport(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        router.get('/laporan/kunjungan', { search, dari: from, sampai: to, poliklinik_id: clinicId, dokter_id: doctorId, status }, { preserveState: true, preserveScroll: true, replace: true });
+        router.get('/laporan/kunjungan', { search, dari: from, sampai: to, poliklinik_id: clinicId, layanan_poli_id: serviceId, dokter_id: doctorId, status }, { preserveState: true, preserveScroll: true, replace: true });
     }
 
     return (
@@ -58,7 +61,8 @@ export default function VisitReport({ filters, clinics, doctors = [], stats, vis
                 <FilterPanel actions={<Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}><form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${doctors.length > 0 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`} onSubmit={filterReport}>
                     <Field htmlFor="visit-report-search" label="Cari pasien atau kunjungan"><Input id="visit-report-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nama, No. RM, atau No. kunjungan" /></Field>
                     <Field htmlFor="visit-report-period" label="Periode kunjungan"><DateRangePicker id="visit-report-period" from={from} onChange={(range) => { setFrom(range.from); setTo(range.to); }} to={to} /></Field>
-                    <Field htmlFor="visit-report-clinic" label="Poliklinik"><Select id="visit-report-clinic" onChange={(event) => setClinicId(event.target.value)} value={clinicId}><option value="">Semua poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
+                    <Field htmlFor="visit-report-clinic" label="Poliklinik"><Select id="visit-report-clinic" onChange={(event) => { setClinicId(event.target.value); setServiceId(''); }} value={clinicId}><option value="">Semua poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
+                    <Field htmlFor="visit-report-service" label="Jenis layanan"><Select id="visit-report-service" onChange={(event) => setServiceId(event.target.value)} value={serviceId}><option value="">Semua layanan</option>{clinicServices.filter((service) => !clinicId || String(service.clinicId) === clinicId).map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</Select></Field>
                     {doctors.length > 0 && <Field htmlFor="visit-report-doctor" label="Dokter"><Select id="visit-report-doctor" onChange={(event) => setDoctorId(event.target.value)} value={doctorId}><option value="">Semua dokter</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</Select></Field>}
                     <Field htmlFor="visit-report-status" label="Status kunjungan"><Select id="visit-report-status" onChange={(event) => setStatus(event.target.value)} value={status}><option value="">Semua status</option>{Object.entries(visitStatusFilterLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
                     <FilterSubmit />
@@ -66,7 +70,7 @@ export default function VisitReport({ filters, clinics, doctors = [], stats, vis
                 <ReportTableCard title="Daftar kunjungan pasien" description={`${new Intl.NumberFormat('id-ID').format(visits.total)} kunjungan tercatat.`} icon={<Activity className="size-5" />} pagination={visits}>
                     <Table className="min-w-[850px]">
                         <TableHeader><TableRow><TableHead>No. kunjungan</TableHead><TableHead>Tanggal</TableHead><TableHead>Pasien</TableHead><TableHead>Poliklinik</TableHead><TableHead>Dokter</TableHead><TableHead>Unit kerja</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                        <TableBody>{visits.data.length ? visits.data.map((visit) => <TableRow key={visit.id}><TableCell className="font-sans tabular-nums text-xs font-semibold">{visit.number}</TableCell><TableCell>{visit.date ?? 'Belum diisi'}</TableCell><TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell><TableCell>{visit.clinic}</TableCell><TableCell>{visit.doctor ?? 'Belum diisi'}</TableCell><TableCell>{visit.unit}</TableCell><TableCell><StatusBadge examinationStarted={visit.examinationStarted} status={visit.status} /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Tidak ada data kunjungan pada filter ini." /></TableCell></TableRow>}</TableBody>
+                        <TableBody>{visits.data.length ? visits.data.map((visit) => <TableRow key={visit.id}><TableCell className="font-sans tabular-nums text-xs font-semibold">{visit.number}</TableCell><TableCell>{visit.date ?? 'Belum diisi'}</TableCell><TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell><TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell><TableCell>{visit.doctor ?? 'Belum diisi'}</TableCell><TableCell>{visit.unit}</TableCell><TableCell><StatusBadge examinationStarted={visit.examinationStarted} status={visit.status} /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Tidak ada data kunjungan pada filter ini." /></TableCell></TableRow>}</TableBody>
                     </Table>
                 </ReportTableCard>
             </div>

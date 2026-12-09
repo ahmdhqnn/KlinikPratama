@@ -48,7 +48,7 @@ class DokterDashboardController extends Controller
 
         $kunjunganTerkini = (clone $base)->with([
             'pasien' => fn ($query) => $query->withExists(['kunjungan as doctor_can_access_record' => fn ($visits) => $visits->where('dokter_id', $dokterId)]),
-            'poliklinik', 'screening', 'pemeriksaan.clinicalNoteVersions',
+            'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan.clinicalNoteVersions',
         ])
             ->whereDate('tanggal', $today)
             ->orderByDesc('created_at')->orderByDesc('id')
@@ -70,7 +70,7 @@ class DokterDashboardController extends Controller
                     'number' => $visit->no_kunjungan,
                     'patient' => $visit->pasien->nama,
                     'medicalRecordNumber' => $visit->pasien->no_rm,
-                    'clinic' => $visit->poliklinik->nama,
+                    'clinic' => $visit->poliklinik->nama, 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'status' => $visit->status,
                     'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                     'pendingReservation' => $visit->isPendingReservation(),
@@ -135,7 +135,7 @@ class DokterDashboardController extends Controller
             $audit->record($request, 'admin.report.examination.view', metadata: ['from' => $period->from, 'to' => $period->to]);
         }
         $kunjungan = (clone $base)
-            ->with(['pasien', 'poliklinik', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan.diagnosa', 'pemeriksaan.clinicalNoteVersions'])
             ->when($isAdmin, fn (Builder $query) => $query->with('pemeriksaan.dokter'))
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
 
@@ -170,7 +170,7 @@ class DokterDashboardController extends Controller
                     'number' => $visit->no_kunjungan,
                     'patient' => $visit->pasien?->nama ?? 'Pasien tidak tersedia',
                     'medicalRecordNumber' => $visit->pasien?->no_rm ?? '—',
-                    'clinic' => $visit->poliklinik?->nama ?? 'Poliklinik tidak tersedia',
+                    'clinic' => $visit->poliklinik?->nama ?? 'Poliklinik tidak tersedia', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'status' => $visit->status,
                     'doctor' => $isAdmin ? $visit->pemeriksaan?->dokter?->nama : null,
                     'diagnoses' => $visit->pemeriksaan?->diagnosa->map(fn ($diagnosis) => $diagnosis->kode_icd10.' - '.$diagnosis->nama_diagnosa)->implode('; ') ?? '',

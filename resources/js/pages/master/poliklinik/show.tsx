@@ -49,7 +49,7 @@ interface ClinicServiceItem {
 }
 
 interface Props {
-    clinic: { id: number; code: string; name: string; type?: string; rooms: RoomItem[]; treatments?: ClinicTreatmentItem[]; services: ClinicServiceItem[] };
+    clinic: { id: number; code: string; name: string; type?: string; rooms: RoomItem[]; treatments?: ClinicTreatmentItem[]; services?: ClinicServiceItem[] };
     consentModes?: Record<string, string>;
 }
 
@@ -67,7 +67,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
     const rooms = clinic.rooms.filter((room) => (room.name.toLocaleLowerCase('id-ID').includes(search) || (room.code ?? '').toLocaleLowerCase('id-ID').includes(search))
         && (!status || room.active === (status === 'aktif')));
     const treatments = clinic.treatments ?? [];
-    const services = clinic.services;
+    const services = clinic.services ?? [];
     const [roomPage, setRoomPage] = useState(1);
     const [treatmentPage, setTreatmentPage] = useState(1);
     const [servicePage, setServicePage] = useState(1);

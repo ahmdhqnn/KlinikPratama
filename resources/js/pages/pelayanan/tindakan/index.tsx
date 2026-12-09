@@ -21,6 +21,7 @@ interface Visit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     doctor: string;
     date: string;
     status: string;
@@ -95,7 +96,7 @@ function VisitList({ title, description, icon, visits }: { title: string; descri
                 <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
                 <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                 <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                <TableCell>{visit.doctor}<p className="mt-0.5 text-xs text-neutral-500">{visit.clinic}</p></TableCell>
+                <TableCell>{visit.doctor}<p className="mt-0.5 text-xs text-neutral-500">{visit.clinic} · {visit.serviceName ?? 'Belum diisi'}</p></TableCell>
                 <TableCell>{visit.url ? <><span className="font-medium text-neutral-700">{visit.pendingCount > 0 ? 'Tertunda' : 'Selesai'}</span><p className="mt-0.5 text-xs text-neutral-500">{visit.completedCount} selesai</p></> : <span className="text-sm text-neutral-500">Menunggu instruksi dokter</span>}</TableCell>
                 <TableCell><StatusBadge context="nurse" examinationStarted={visit.examinationStarted} status={visit.status} treatmentStarted={visit.treatmentStarted} /></TableCell>
                 <TableCell className="text-center"><div className="flex justify-center gap-2"><ActionButton asChild action="detail" disabled={!visit.url} disabledReason="Instruksi tindakan perawat belum tersedia." label="Lihat pelaksanaan"><Link href={visit.url ?? ''} /></ActionButton><ActionButton asChild action="procedure" disabled={!visit.url || visit.pendingCount === 0 || visit.status !== 'tindakan'} disabledReason="Tindakan hanya dapat diproses saat ada instruksi tertunda pada tahap tindakan." label={visit.treatmentStarted ? 'Lanjutkan tindakan' : 'Mulai tindakan'}><Link href={visit.url ? `${visit.url}#pelaksanaan-tindakan` : ''} /></ActionButton></div></TableCell>

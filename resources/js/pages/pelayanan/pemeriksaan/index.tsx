@@ -23,6 +23,7 @@ interface Visit {
     medicalRecordNumber: string;
     gender: string | null;
     clinic: string;
+    serviceName?: string;
     doctor: string | null;
     status: string;
     priority?: string | null;
@@ -156,7 +157,7 @@ function VisitList({ title, description, icon, visits, emptyTitle, emptyDescript
                                     <TableCell className="text-center whitespace-nowrap font-sans tabular-nums text-xs font-semibold text-neutral-700">{visit.number}</TableCell>
                                     <TableCell className="text-center whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                     <TableCell className="text-center"><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 font-sans tabular-nums text-xs text-neutral-500">{visit.medicalRecordNumber} · {visit.gender ?? 'Belum diisi'}</p></TableCell>
-                                    <TableCell className="text-center text-neutral-600">{visit.clinic}</TableCell>
+                                    <TableCell className="text-center text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                                     <TableCell className="text-center text-neutral-600">{visit.doctor ?? 'Belum ditentukan'}</TableCell>
                                     <TableCell className="text-center"><StatusBadge examinationStarted={visit.examinationStarted} status={visit.status} />
                                         {visit.status === 'pemeriksaan' && visit.priority === 'darurat' && <p className="mt-1 text-xs font-semibold text-red-700">Darurat</p>}

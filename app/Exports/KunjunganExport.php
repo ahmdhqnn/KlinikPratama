@@ -23,21 +23,22 @@ class KunjunganExport extends SafeSpreadsheetValueBinder implements FromQuery, W
         private readonly ?string $date = null,
         private readonly ?int $registrarId = null,
         private readonly ?int $doctorId = null,
+        private readonly ?int $serviceId = null,
     ) {}
 
     public function query(): Builder
     {
         return (new VisitQueryService)->filtered(
-            ['poliklinik_id' => $this->clinicId, 'dokter_id' => $this->doctorId, 'status' => $this->status, 'search' => $this->search, 'tanggal' => $this->date],
+            ['poliklinik_id' => $this->clinicId, 'dokter_id' => $this->doctorId, 'layanan_poli_id' => $this->serviceId, 'status' => $this->status, 'search' => $this->search, 'tanggal' => $this->date],
             period: new DateRangeFilter($this->dari, $this->sampai),
         )->when($this->registrarId, fn (Builder $query, int $id) => $query->where('registered_by', $id))
-            ->with(['pasien', 'poliklinik', 'dokter'])->latest('tanggal')->latest('id');
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter'])->latest('tanggal')->latest('id');
     }
 
     public function headings(): array
     {
         return [
-            'No. Kunjungan', 'Tanggal', 'No. RM', 'Nama Pasien', 'Poliklinik',
+            'No. Kunjungan', 'Tanggal', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Jenis Layanan',
             'Dokter', 'Kategori Peserta', 'Unit Kerja', 'Status', 'Verifikasi Hak Layanan',
         ];
     }
@@ -50,6 +51,7 @@ class KunjunganExport extends SafeSpreadsheetValueBinder implements FromQuery, W
             $kunjungan->pasien?->no_rm ?? '-',
             $kunjungan->pasien?->nama ?? '-',
             $kunjungan->poliklinik?->nama ?? '-',
+            $kunjungan->layananPoli?->nama ?? '-',
             $kunjungan->dokter?->nama ?? '-',
             $kunjungan->kategori_peserta ?? 'Historis',
             $kunjungan->unit_kerja,

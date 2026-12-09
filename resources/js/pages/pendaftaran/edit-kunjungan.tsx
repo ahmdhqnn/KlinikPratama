@@ -11,16 +11,17 @@ interface Visit {
     id: number;
     patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null };
     clinicId: string;
+    serviceId: string;
     doctorId: string;
     doctor?: { id: number; name: string } | null;
     date: string;
     notes: string | null;
     pendingReservation?: boolean;
 }
-interface Props { visit: Visit; clinics: Clinic[]; today: string; doctorsUrl: string; updateUrl: string; backUrl: string; clinicLocked?: boolean; scopedClinicId?: number | null }
+interface Props { visit: Visit; clinics: Clinic[]; clinicServices: { id: number; clinicId: number; name: string }[]; today: string; doctorsUrl: string; updateUrl: string; backUrl: string; clinicLocked?: boolean; scopedClinicId?: number | null }
 
-export default function EditRegistrationVisit({ visit, clinics, today, doctorsUrl, updateUrl, backUrl, clinicLocked = false }: Props) {
-    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, dokter_id: visit.doctorId, catatan: visit.notes ?? '', tanggal: visit.date });
+export default function EditRegistrationVisit({ visit, clinics, clinicServices, today, doctorsUrl, updateUrl, backUrl, clinicLocked = false }: Props) {
+    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, layanan_poli_id: visit.serviceId, dokter_id: visit.doctorId, catatan: visit.notes ?? '', tanggal: visit.date });
 
     const plannedDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(visit.date + 'T00:00:00Z'));
 
@@ -60,7 +61,7 @@ export default function EditRegistrationVisit({ visit, clinics, today, doctorsUr
                         : 'Pilih tanggal dan dokter yang tersedia untuk poli tujuan.'}</CardDescription></CardHeader>
                     <CardContent>
                         <form className="space-y-5" onSubmit={submit}>
-                            <VisitFields clinicLocked={clinicLocked} plannedDoctor={visit.pendingReservation ? visit.doctor : null} clinics={clinics} doctorsUrl={doctorsUrl} errors={form.errors} today={today} values={form.data} onChange={(fields) => form.setData((data) => ({ ...data, ...fields }))} />
+                            <VisitFields clinicLocked={clinicLocked} plannedDoctor={visit.pendingReservation ? visit.doctor : null} clinics={clinics} clinicServices={clinicServices} doctorsUrl={doctorsUrl} errors={form.errors} today={today} values={form.data} onChange={(fields) => form.setData((data) => ({ ...data, ...fields }))} />
                             <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end">
                                 <Button asChild variant="secondary"><Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}>Batalkan</Link></Button>
                                 <Button disabled={form.processing} type="submit"><Save className="size-4" />{form.processing ? 'Menyimpan…' : visit.pendingReservation ? 'Konfirmasi reservasi' : 'Simpan perubahan'}</Button>

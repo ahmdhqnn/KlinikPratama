@@ -16,6 +16,7 @@ import { paginateItems } from '@/lib/client-pagination';
 
 const groups = {
     status: 'Status kunjungan',
+    layanan: 'Jenis layanan',
     unit: 'Unit kerja',
     kepesertaan: 'Kategori peserta',
     pengkajian: 'Pengkajian terkirim',
@@ -29,7 +30,7 @@ const groups = {
 
 interface Props {
     filters: { from: string; to: string; group: keyof typeof groups; clinic: string; status: string; unit: string; category: string; employment: string };
-    rows: { clinic: string; status: string; total: number }[];
+    rows: { clinic: string; status: string; serviceId?: number | null; serviceCode?: string | null; total: number }[];
     exportUrl: string;
     canChooseGroup: boolean;
 }
@@ -38,7 +39,7 @@ export default function AggregateReport({ filters, rows, exportUrl, canChooseGro
     const [draft, setDraft] = useState(filters);
     const [page, setPage] = useState(1);
     const pagedRows = paginateItems(rows, page, 10);
-    const isGroupedByMembership = filters.group === 'unit' || filters.group === 'kepesertaan';
+    const isGroupedByMembership = filters.group === 'unit' || filters.group === 'kepesertaan' || filters.group === 'layanan';
     const total = rows.reduce((sum, row) => sum + row.total, 0);
     const clinicCount = new Set(rows.map((row) => row.clinic)).size;
 
@@ -131,9 +132,9 @@ export default function AggregateReport({ filters, rows, exportUrl, canChooseGro
                         </TableHeader>
                         <TableBody>
                             {pagedRows.items.length ? pagedRows.items.map((row) => (
-                                <TableRow key={JSON.stringify([row.clinic, row.status])}>
+                                <TableRow key={JSON.stringify([row.clinic, row.serviceId ?? row.status])}>
                                     <TableCell>{row.clinic}</TableCell>
-                                    <TableCell>{isGroupedByMembership ? row.status : <StatusBadge status={row.status} />}</TableCell>
+                                    <TableCell>{isGroupedByMembership ? (row.serviceCode ? `${row.status} (${row.serviceCode})` : row.status) : <StatusBadge status={row.status} />}</TableCell>
                                     <TableCell className="text-right tabular-nums">{row.total.toLocaleString('id-ID')}</TableCell>
                                 </TableRow>
                             )) : (

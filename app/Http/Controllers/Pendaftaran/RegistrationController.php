@@ -18,6 +18,7 @@ use App\JadwalPraktikResolver;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
@@ -64,7 +65,7 @@ class RegistrationController extends Controller
                 ->filter(fn (array $schedule) => $clinicId === null || (int) $schedule['id'] === $clinicId)
                 ->map(fn (array $schedule): array => [...$schedule, 'doctor' => $doctor->nama, 'doctorId' => $doctor->id]))
             ->sortBy(['clinic', 'start', 'doctor'])->values();
-        $visits = (clone $base)->with(['pasien', 'poliklinik', 'dokter', 'pemeriksaan'])
+        $visits = (clone $base)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan'])
             ->whereDate('tanggal', $today)->latest('created_at')->latest('id')->paginate(3)->withQueryString();
 
         return Inertia::render('pendaftaran/dashboard', [
@@ -75,7 +76,7 @@ class RegistrationController extends Controller
                     'date' => $visit->tanggal?->format('d/m/Y') ?? 'Belum diisi',
                     'patient' => $visit->pasien?->nama ?? 'Pasien tidak tersedia',
                     'medicalRecordNumber' => $visit->pasien?->no_rm ?? '-',
-                    'clinic' => $visit->poliklinik?->nama ?? '-', 'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
+                    'clinic' => $visit->poliklinik?->nama ?? '-', 'serviceName' => $visit->layananPoli?->nama ?? '-', 'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
                     'status' => $visit->status, 'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                     'detailUrl' => route('pendaftaran.kunjungan.show', $visit),
                     'pendingReservation' => $visit->isPendingReservation(),
@@ -104,7 +105,7 @@ class RegistrationController extends Controller
         $filters = $visits->filters($request);
         $kunjungan = $visits->filtered($filters)
             ->when(! $request->user()->isAdmin(), fn ($query) => $query->where('registered_by', $request->user()->id))
-            ->with(['pasien', 'poliklinik', 'dokter', 'pemeriksaan'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan'])
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
 
         $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
@@ -120,6 +121,7 @@ class RegistrationController extends Controller
                 'status' => $filters['status'] ?? '',
                 'poliklinikId' => isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : '',
                 'dokterId' => isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : '',
+                'serviceId' => isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : '',
             ],
             'clinics' => $poliklinikList->map(fn (Poliklinik $clinic): array => [
                 'id' => $clinic->id,
@@ -129,6 +131,7 @@ class RegistrationController extends Controller
                 'id' => $doctor->id,
                 'name' => $doctor->nama,
             ])->values(),
+            'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->ordered()->get(['id', 'poliklinik_id', 'nama'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama])->values(),
             'visits' => [
                 'data' => $kunjungan->getCollection()->map(fn (Kunjungan $visit): array => [
                     'id' => $visit->id,
@@ -136,6 +139,7 @@ class RegistrationController extends Controller
                     'patient' => $visit->pasien?->nama ?? 'Belum diisi',
                     'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
                     'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+                    'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
                     'date' => $visit->tanggal?->format('d/m/Y') ?? 'Belum diisi',
                     'status' => $visit->status,
@@ -173,6 +177,7 @@ class RegistrationController extends Controller
             date: $filters['tanggal'] ?? null,
             registrarId: $request->user()->isAdmin() ? null : $request->user()->id,
             doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null,
+            serviceId: isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : null,
         ), 'laporan-kunjungan-'.today()->toDateString().'.xlsx');
     }
 
@@ -250,6 +255,7 @@ class RegistrationController extends Controller
             'telepon' => ['nullable', 'string', 'max:20'],
             'riwayat_alergi' => ['exclude'],
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
+            'layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule($request->integer('poliklinik_id'))],
             'dokter_id' => ['nullable', 'exists:nakes,id'],
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
             'catatan' => ['nullable', 'string', 'max:2000'],
@@ -319,6 +325,7 @@ class RegistrationController extends Controller
                 'no_antrian' => Kunjungan::nextQueueNumber((int) $validated['poliklinik_id'], $validated['tanggal']),
                 'pasien_id' => $pasien->id,
                 'poliklinik_id' => $validated['poliklinik_id'],
+                'layanan_poli_id' => $validated['layanan_poli_id'],
                 'ruang_poli_id' => $defaultRoomId,
                 'dokter_id' => $validated['dokter_id'] ?? null,
                 'tanggal' => $validated['tanggal'],
@@ -433,6 +440,7 @@ class RegistrationController extends Controller
             'rujukan_internal_id' => ['nullable', 'integer', 'min:1'],
             'pasien_id' => ['required', 'exists:pasien,id'],
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
+            'layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule($request->integer('poliklinik_id'))],
             'dokter_id' => ['nullable', 'exists:nakes,id'],
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
 
@@ -474,6 +482,7 @@ class RegistrationController extends Controller
                 'no_antrian' => Kunjungan::nextQueueNumber((int) $validated['poliklinik_id'], $validated['tanggal']),
                 'pasien_id' => $pasien->id,
                 'poliklinik_id' => $validated['poliklinik_id'],
+                'layanan_poli_id' => $validated['layanan_poli_id'],
                 'ruang_poli_id' => $defaultRoomId,
                 'dokter_id' => $validated['dokter_id'] ?? null,
                 'tanggal' => $validated['tanggal'],
@@ -603,9 +612,9 @@ class RegistrationController extends Controller
                 ->orWhereHas('pasien', fn ($p) => $p->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%"))));
         $summaryQuery = Kunjungan::query()
             ->when($assignedClinicId, fn ($query, int $clinicId) => $query->where('poliklinik_id', $clinicId));
-        $kunjungan = (clone $visitsQuery)->with(['pasien', 'dokter', 'poliklinik', 'pemeriksaan'])
+        $kunjungan = (clone $visitsQuery)->with(['pasien', 'dokter', 'poliklinik', 'layananPoli:id,kode,nama', 'pemeriksaan'])
             ->latest('created_at')->latest('id')->paginate(10)->withQueryString();
-        $kunjunganTerbaru = Kunjungan::with(['pasien', 'dokter', 'poliklinik', 'pemeriksaan'])->whereDate('tanggal', today())
+        $kunjunganTerbaru = Kunjungan::with(['pasien', 'dokter', 'poliklinik', 'layananPoli:id,kode,nama', 'pemeriksaan'])->whereDate('tanggal', today())
             ->when($assignedClinicId, fn ($query, int $clinicId) => $query->where('poliklinik_id', $clinicId))
             ->latest('tanggal')->latest('created_at')->latest('id')
             ->paginate(10, ['*'], 'recent_page')
@@ -617,7 +626,7 @@ class RegistrationController extends Controller
             ->when($filters['res_search'] ?? null, fn ($query, string $search) => $query->where(fn ($sub) => $sub
                 ->where('no_kunjungan', 'like', "%{$search}%")
                 ->orWhereHas('pasien', fn ($p) => $p->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%"))))
-            ->with(['pasien', 'dokter', 'poliklinik', 'pemeriksaan'])
+            ->with(['pasien', 'dokter', 'poliklinik', 'layananPoli:id,kode,nama', 'pemeriksaan'])
             ->orderBy('tanggal')->orderBy('id')->paginate(10, ['*'], 'reservations_page')->withQueryString();
         $mapVisit = fn (Kunjungan $visit): array => [
             'id' => $visit->id,
@@ -627,6 +636,7 @@ class RegistrationController extends Controller
             'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
             'date' => $visit->tanggal->format('d/m/Y'),
             'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+            'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'status' => $visit->status,
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'pendingReservation' => $visit->isPendingReservation(),
@@ -1140,7 +1150,7 @@ class RegistrationController extends Controller
         abort_if($kunjungan->status === 'batal', 422, 'Kunjungan yang dibatalkan tidak memiliki tiket antrian.');
 
         $auditRecorder->record($request, 'queue_ticket.print', $kunjungan->pasien_id, $kunjungan->id);
-        $kunjungan->load(['pasien', 'poliklinik', 'dokter', 'pemeriksaan']);
+        $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan']);
         $antrian = $kunjungan->no_antrian ?? Kunjungan::where('poliklinik_id', $kunjungan->poliklinik_id)
             ->when(
                 $kunjungan->getConnection()->getDriverName() === 'sqlite',
@@ -1166,6 +1176,7 @@ class RegistrationController extends Controller
                 'patient' => $kunjungan->pasien?->nama ?? 'Belum diisi',
                 'medicalRecordNumber' => $kunjungan->pasien?->no_rm ?? 'Belum diisi',
                 'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi',
+                'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'doctor' => $kunjungan->dokter?->nama ?? 'Belum ditentukan',
             ],
             'backUrl' => route('pendaftaran.laporan-kunjungan'),
@@ -1177,8 +1188,11 @@ class RegistrationController extends Controller
         app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $kunjungan->poliklinik_id);
         abort_unless($kunjungan->status === 'menunggu', 422, 'Kunjungan yang sudah dilayani tidak dapat diubah dari pendaftaran.');
 
-        $kunjungan->load(['pasien', 'poliklinik', 'dokter', 'pemeriksaan']);
+        $kunjungan->load(['pasien', 'poliklinik', 'layananPoli', 'dokter', 'pemeriksaan']);
         $data = $this->registrationFormData();
+        if ($kunjungan->layananPoli && ! $kunjungan->layananPoli->is_active) {
+            $data['clinicServices'][] = ['id' => $kunjungan->layananPoli->id, 'clinicId' => $kunjungan->poliklinik_id, 'name' => $kunjungan->layananPoli->nama.' (nonaktif)'];
+        }
         $data['kunjungan'] = $kunjungan;
         $data['day'] = strtolower($kunjungan->tanggal->locale('id')->dayName);
 
@@ -1192,6 +1206,7 @@ class RegistrationController extends Controller
                     'age' => $kunjungan->pasien?->umur,
                 ],
                 'clinicId' => (string) $kunjungan->poliklinik_id,
+                'serviceId' => (string) ($kunjungan->layanan_poli_id ?? ''),
                 'doctorId' => (string) ($kunjungan->dokter_id ?? ''),
                 'doctor' => $kunjungan->dokter ? ['id' => $kunjungan->dokter->id, 'name' => $kunjungan->dokter->nama] : null,
                 'date' => $kunjungan->tanggal->toDateString(),
@@ -1200,6 +1215,7 @@ class RegistrationController extends Controller
                 'pendingReservation' => $kunjungan->isPendingReservation(),
             ],
             'clinics' => $data['clinics'],
+            'clinicServices' => $data['clinicServices'],
             'clinicLocked' => $data['clinicLocked'],
             'scopedClinicId' => $data['scopedClinicId'],
             'day' => $data['day'],
@@ -1220,6 +1236,7 @@ class RegistrationController extends Controller
 
         $validated = $request->validate([
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
+            'layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule($request->integer('poliklinik_id'), $kunjungan)],
             'dokter_id' => ['nullable', 'exists:nakes,id'],
             'tanggal' => ['nullable', 'date_format:Y-m-d'],
 
@@ -1233,6 +1250,7 @@ class RegistrationController extends Controller
             $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $lockedVisit->poliklinik_id);
             abort_unless($lockedVisit->status === 'menunggu', 422, 'Kunjungan yang sudah dilayani tidak dapat diubah dari pendaftaran.');
+            $request->validate(['layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule((int) $validated['poliklinik_id'], $lockedVisit)]]);
             if ($lockedVisit->rujukan_internal_id && $lockedVisit->poliklinik_id !== (int) $validated['poliklinik_id']) {
                 throw ValidationException::withMessages(['poliklinik_id' => 'Poli tujuan terkunci sesuai rujukan internal.']);
             }
@@ -1278,6 +1296,7 @@ class RegistrationController extends Controller
             'clinics' => Poliklinik::registrable()->when($clinicId !== null, fn ($query) => $query->whereKey($clinicId))->orderBy('nama')->get(['id', 'nama', 'jenis'])
                 ->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama, 'type' => $clinic->jenis])
                 ->all(),
+            'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->active()->ordered()->get(['id', 'poliklinik_id', 'nama'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama])->all(),
             'today' => today()->toDateString(),
             'day' => strtolower(today()->locale('id')->dayName),
             'doctorsUrl' => route('pendaftaran.dokter.terjadwal'),

@@ -47,7 +47,7 @@ class PerawatDashboardController extends Controller
         ];
 
         $kunjungan = (clone $todayVisits)
-            ->with(['pasien', 'poliklinik', 'screening', 'pemeriksaan:id,kunjungan_id,started_at,signed_at'])
+            ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan:id,kunjungan_id,started_at,signed_at'])
             ->withExists(['tindakanKunjungan as has_pending_nurse_treatment' => fn ($query) => $query
                 ->where('execution_role', 'perawat')->where('execution_status', 'pending')])
             ->latest('created_at')->latest('id')
@@ -85,7 +85,7 @@ class PerawatDashboardController extends Controller
                         'number' => $visit->no_kunjungan,
                         'patient' => $visit->pasien->nama,
                         'medicalRecordNumber' => $visit->pasien->no_rm,
-                        'clinic' => $visit->poliklinik->nama,
+                        'clinic' => $visit->poliklinik->nama, 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                         'status' => $visit->status,
                         'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                         'pendingReservation' => $visit->isPendingReservation(),

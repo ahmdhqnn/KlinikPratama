@@ -34,6 +34,7 @@ interface Visit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     doctor: string | null;
     status: string;
     examinationStarted: boolean;
@@ -75,7 +76,7 @@ function QueueTable({ title, description, icon, visits }: { title: string; descr
                                 <TableRow key={visit.id}>
                                     <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell><TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                     <TableCell><p className="font-medium">{visit.patient}</p><p className="font-sans tabular-nums text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
-                                    <TableCell>{visit.clinic}</TableCell><TableCell>{visit.doctor ?? 'Belum ditentukan'}</TableCell>
+                                    <TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell><TableCell>{visit.doctor ?? 'Belum ditentukan'}</TableCell>
                                     <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                     <TableCell><div className="mx-auto grid w-fit grid-cols-5 gap-2">
                                         {visit.actions.map((action) => action.method === 'post'
@@ -125,7 +126,7 @@ export default function VisitQueue({ visits, todayVisits, today, queueUrl, servi
                             <CardContent className="max-h-96 min-h-56 flex-1 space-y-3 overflow-y-auto p-5 sm:p-6">
                                 {queue.data.length ? queue.data.map((visit) => <article className="rounded-xl border border-neutral-200 bg-neutral-50 p-4" key={visit.id}>
                                     <div className="flex flex-wrap items-start justify-between gap-2"><span className="break-all font-sans tabular-nums text-xs font-semibold text-neutral-700">{visit.number}</span><StatusBadge examinationStarted={visit.examinationStarted} status={visit.status} /></div>
-                                    <p className="mt-3 break-words font-semibold leading-5 text-neutral-900">{visit.patient}</p><p className="mt-1 break-words text-xs leading-5 text-neutral-600">{visit.clinic}{visit.doctor ? ` · ${visit.doctor}` : ''}</p>
+                                    <p className="mt-3 break-words font-semibold leading-5 text-neutral-900">{visit.patient}</p><p className="mt-1 break-words text-xs leading-5 text-neutral-600">{visit.clinic} · {visit.serviceName ?? 'Belum diisi'}{visit.doctor ? ` · ${visit.doctor}` : ''}</p>
                                     <div className="mt-4 flex justify-end border-t border-neutral-200 pt-3"><ActionButton asChild action="detail" label={`Detail kunjungan ${visit.number}`}><Link href={visit.actions[0].href ?? ''} /></ActionButton></div>
                                 </article>) : <div className="flex min-h-48 items-center justify-center"><Empty description="Pasien pada tahap ini akan muncul di antrean." icon={<Activity aria-hidden="true" className="size-5" />} size="compact" title="Tidak ada antrean" /></div>}
                             </CardContent>

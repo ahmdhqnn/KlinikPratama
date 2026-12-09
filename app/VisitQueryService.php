@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 final class VisitQueryService
 {
     /**
-     * @return array{search?: string|null, tanggal?: string|null, status?: string|null, poliklinik_id?: int|string|null, dokter_id?: int|string|null}
+     * @return array{search?: string|null, tanggal?: string|null, status?: string|null, poliklinik_id?: int|string|null, dokter_id?: int|string|null, layanan_poli_id?: int|string|null}
      */
     public function filters(Request $request): array
     {
@@ -25,13 +25,14 @@ final class VisitQueryService
             'status' => ['nullable', 'in:'.implode(',', Kunjungan::STATUSES)],
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
             'dokter_id' => ['nullable', 'integer', 'exists:nakes,id'],
+            'layanan_poli_id' => ['nullable', 'integer', 'exists:layanan_poli,id'],
         ]);
 
         return [...$filters, ...($clinicId !== null ? ['poliklinik_id' => $clinicId] : [])];
     }
 
     /**
-     * @param  array{search?: string|null, tanggal?: string|null, status?: string|null, poliklinik_id?: int|string|null, dokter_id?: int|string|null}  $filters
+     * @param  array{search?: string|null, tanggal?: string|null, status?: string|null, poliklinik_id?: int|string|null, dokter_id?: int|string|null, layanan_poli_id?: int|string|null}  $filters
      * @return Builder<Kunjungan>
      */
     public function filtered(array $filters, ?int $assignedClinicId = null, ?DateRangeFilter $period = null): Builder
@@ -47,6 +48,7 @@ final class VisitQueryService
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($assignedClinicId ?? ($filters['poliklinik_id'] ?? null), fn (Builder $query, int|string $clinicId) => $query->where('poliklinik_id', $clinicId))
             ->when($filters['dokter_id'] ?? null, fn (Builder $query, int|string $doctorId) => $query->where('dokter_id', $doctorId));
+        $query->when($filters['layanan_poli_id'] ?? null, fn (Builder $query, int|string $serviceId) => $query->where('layanan_poli_id', $serviceId));
 
         return ($period ?? new DateRangeFilter)->apply($query);
     }

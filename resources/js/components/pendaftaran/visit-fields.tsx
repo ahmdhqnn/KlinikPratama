@@ -14,12 +14,14 @@ interface Option {
 export interface VisitFormValues {
     tanggal: string;
     poliklinik_id: string;
+    layanan_poli_id: string;
     dokter_id: string;
     catatan: string;
 }
 
 interface Props {
     clinics: Option[];
+    clinicServices?: { id: number; clinicId: number; name: string }[];
     clinicLocked?: boolean;
     plannedDoctor?: Option | null;
     today: string;
@@ -36,7 +38,7 @@ interface ScheduledDoctor {
     poliklinik_nama: string;
 }
 
-export function VisitFields({ clinics, today, doctorsUrl, values, errors, onChange, clinicLocked = false, plannedDoctor }: Props) {
+export function VisitFields({ clinics, clinicServices = [], today, doctorsUrl, values, errors, onChange, clinicLocked = false, plannedDoctor }: Props) {
     const isDental = clinics.find((clinic) => String(clinic.id) === values.poliklinik_id)?.type === 'gigi';
     const [doctors, setDoctors] = useState<ScheduledDoctor[]>([]);
     const [loadedDate, setLoadedDate] = useState<string | null>(null);
@@ -113,7 +115,7 @@ export function VisitFields({ clinics, today, doctorsUrl, values, errors, onChan
     function selectDoctor(value: string) {
         if (!values.poliklinik_id && value) {
             const [clinicId, doctorId] = value.split(':');
-            onChange({ poliklinik_id: clinicId, dokter_id: doctorId });
+            onChange({ poliklinik_id: clinicId, layanan_poli_id: '', dokter_id: doctorId });
 
             return;
         }
@@ -126,10 +128,16 @@ export function VisitFields({ clinics, today, doctorsUrl, values, errors, onChan
             <div className="grid gap-4 md:grid-cols-2">
                 <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required>
                     <Select disabled={clinicLocked} aria-describedby={errors.poliklinik_id ? 'poliklinik_id-error' : undefined} id="poliklinik_id" onChange={(event) => {
-                        onChange({ poliklinik_id: event.target.value, dokter_id: '', tanggal: values.tanggal >= today ? values.tanggal : today });
+                        onChange({ poliklinik_id: event.target.value, layanan_poli_id: '', dokter_id: '', tanggal: values.tanggal >= today ? values.tanggal : today });
                     }} required value={values.poliklinik_id}>
                         <option value="">Pilih poliklinik</option>
                         {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
+                    </Select>
+                </Field>
+                <Field error={errors.layanan_poli_id} htmlFor="layanan_poli_id" label="Jenis layanan" required>
+                    <Select id="layanan_poli_id" disabled={!values.poliklinik_id} required value={values.layanan_poli_id} onChange={(event) => onChange({ layanan_poli_id: event.target.value })}>
+                        <option value="">Pilih jenis layanan</option>
+                        {clinicServices.filter((service) => String(service.clinicId) === values.poliklinik_id).map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
                     </Select>
                 </Field>
                 <Field error={doctorLoadError ? 'Jadwal dokter gagal dimuat. Muat ulang halaman untuk mencoba kembali.' : errors.dokter_id} htmlFor="dokter_id" label="Dokter terjadwal" required>

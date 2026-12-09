@@ -144,6 +144,7 @@ class SeedDemoClinic extends Command
                 'no_antrian' => $queue,
                 'pasien_id' => $patient->id,
                 'poliklinik_id' => $clinic->id,
+                'layanan_poli_id' => $clinic->layananPoli()->active()->ordered()->value('id'),
                 'ruang_poli_id' => $room->id,
                 'dokter_id' => $doctor->id,
                 'registered_by' => $registrar->id,

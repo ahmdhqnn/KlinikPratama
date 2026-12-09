@@ -8,6 +8,7 @@ use App\DateRangeFilter;
 use App\Exports\KunjunganExport;
 use App\Exports\OperationalReportExport;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Poliklinik;
@@ -26,12 +27,12 @@ class LaporanController extends Controller
     {
         $period = DateRangeFilter::fromRequest($request);
         $visits = new VisitQueryService;
-        $filters = array_intersect_key($visits->filters($request), array_flip(['poliklinik_id', 'dokter_id', 'status', 'search']));
+        $filters = array_intersect_key($visits->filters($request), array_flip(['poliklinik_id', 'layanan_poli_id', 'dokter_id', 'status', 'search']));
         $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $dari = $period->from ?? '';
         $sampai = $period->to ?? '';
         $summary = $visits->filtered($filters, period: $period);
-        $kunjungan = (clone $summary)->with(['pasien', 'poliklinik', 'dokter', 'pemeriksaan'])
+        $kunjungan = (clone $summary)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan'])
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
 
         $totalKunjungan = (clone $summary)->count();
@@ -44,6 +45,7 @@ class LaporanController extends Controller
                 'from' => $dari,
                 'to' => $sampai,
                 'clinicId' => isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : '',
+                'serviceId' => isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : '',
                 'doctorId' => isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : '',
                 'status' => $filters['status'] ?? '',
             ],
@@ -55,6 +57,7 @@ class LaporanController extends Controller
                 'id' => $doctor->id,
                 'name' => $doctor->nama,
             ])->values(),
+            'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->ordered()->get(['id', 'poliklinik_id', 'nama'])->map(fn (LayananPoli $service): array => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama])->values(),
             'exportUrl' => route('laporan.kunjungan.export', [...$filters, 'dari' => $dari, 'sampai' => $sampai]),
             'stats' => ['total' => $totalKunjungan, 'completed' => $totalCompleted, 'verified' => $totalVerified],
             'visits' => $this->pagination($kunjungan, fn (Kunjungan $visit): array => [
@@ -64,6 +67,7 @@ class LaporanController extends Controller
                 'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
                 'patient' => $visit->pasien?->nama ?? 'Belum diisi',
                 'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+                'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                 'doctor' => $visit->dokter?->nama,
                 'unit' => $visit->unit_kerja ?? 'Belum dicatat',
                 'status' => $visit->status,
@@ -111,11 +115,11 @@ class LaporanController extends Controller
         $period = DateRangeFilter::fromRequest($request);
         $from = $period->from;
         $to = $period->to;
-        $filters = array_intersect_key((new VisitQueryService)->filters($request), array_flip(['poliklinik_id', 'dokter_id', 'status', 'search']));
+        $filters = array_intersect_key((new VisitQueryService)->filters($request), array_flip(['poliklinik_id', 'layanan_poli_id', 'dokter_id', 'status', 'search']));
         $audit->record($request, 'visit_report.export', metadata: ['from' => $from, 'to' => $to, ...$filters]);
 
         return Excel::download(
-            new KunjunganExport($from, $to, $filters['poliklinik_id'] ?? null, $filters['status'] ?? null, $filters['search'] ?? null, doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null),
+            new KunjunganExport($from, $to, $filters['poliklinik_id'] ?? null, $filters['status'] ?? null, $filters['search'] ?? null, doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null, serviceId: isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : null),
             'laporan-kunjungan-'.date('Y-m-d').'.xlsx'
         );
     }

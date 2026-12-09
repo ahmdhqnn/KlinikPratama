@@ -23,6 +23,7 @@ interface ScreeningRecord {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     staff: string;
     triage: string | null;
     priority: string | null;
@@ -120,7 +121,7 @@ export default function ScreeningHistory({ filters: initialFilters, canSelectCli
                             <TableCell className="font-sans tabular-nums text-xs">{record.visitNumber}</TableCell>
                             <TableCell>{record.date}</TableCell>
                             <TableCell><p className="font-medium text-neutral-900">{record.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{record.medicalRecordNumber}</p></TableCell>
-                            <TableCell>{record.clinic}</TableCell>
+                            <TableCell>{record.clinic}<p className="mt-0.5 text-xs text-neutral-500">{record.serviceName ?? 'Belum diisi'}</p></TableCell>
                             <TableCell>{record.staff}<p className="mt-1 text-xs text-neutral-500">{record.isDraft ? 'Draf pengkajian' : 'Pengkajian terkirim'}</p></TableCell>
                             <TableCell className="text-center"><PriorityBadge triage={record.triage} priority={record.priority} /></TableCell>
                             <TableCell className="text-center"><div className="flex flex-wrap justify-center gap-2"><ActionButton disabledReason="Data ini belum dapat diubah pada tahap pelayanan saat ini." disabled={!record.editUrl} asChild action="screening" label="Perbarui pengkajian"><Link href={record.editUrl ?? ''} /></ActionButton><ActionButton disabledReason="Dokumen belum tersedia untuk dicetak." disabled={!record.printUrl} asChild action="print" label="Cetak pengkajian"><Link href={record.printUrl ?? ''} /></ActionButton><ActionButton disabledReason="Detail kunjungan belum tersedia." disabled={!record.visitUrl} asChild action="detail" label="Lihat kunjungan"><Link href={record.visitUrl ?? ''} /></ActionButton></div></TableCell>

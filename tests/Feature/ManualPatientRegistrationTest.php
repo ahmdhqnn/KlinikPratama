@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Exports\PasienExport;
+use App\GeneralConsentService;
 use App\HakLayananVerifier;
 use App\Models\ClinicalTerminology;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -32,12 +34,13 @@ class ManualPatientRegistrationTest extends TestCase
         $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         Nakes::where('kode', 'DR-TEST')->firstOrFail()->update(['user_id' => $doctor->id]);
         $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
+        Nakes::create(['kode' => 'PHARM-FLOW', 'nama' => 'Farmasi Uji', 'jabatan' => 'farmasi', 'kategori' => 'medis', 'user_id' => $pharmacist->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $medicine = Obat::create(['kode' => 'MED-FLOW', 'nama' => 'Obat uji', 'jenis' => 'obat', 'satuan_kecil' => 'tablet', 'stok' => 10, 'is_active' => true]);
         ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 10]);
 
         $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'riwayat_alergi' => 'Penisilin',
+            ...$this->identity(), 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'riwayat_alergi' => 'Penisilin',
         ])->assertSessionHasNoErrors();
         $visit = Kunjungan::sole();
         $this->actingAs($pharmacist)->post(route('pelayanan.farmasi.store', $visit), ['items' => []])->assertUnprocessable();
@@ -78,6 +81,7 @@ class ManualPatientRegistrationTest extends TestCase
         $this->post(route('pelayanan.farmasi.store', $visit), ['items' => [[
             'resep_obat_id' => $prescriptionItem->id, 'obat_id' => $medicine->id, 'jumlah_diberikan' => 2,
         ]]])->assertSessionHasNoErrors();
+        User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $this->reviewSyntheticPharmacyPlan($visit, $pharmacist);
         $this->post(route('pelayanan.farmasi.selesai', $visit), $this->syntheticPharmacyHandover())->assertSessionHasNoErrors();
         $this->assertSame('selesai', $visit->fresh()->status);
@@ -92,7 +96,7 @@ class ManualPatientRegistrationTest extends TestCase
         [$user, $clinic] = $this->registrationContext();
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $patient = Pasien::sole();
@@ -110,7 +114,7 @@ class ManualPatientRegistrationTest extends TestCase
         $this->getJson(route('pendaftaran.pasien.search', ['q' => $patient->no_rm]))
             ->assertJsonPath('0.generalConsentSignedAt', '20-10-2026');
         $this->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => '2026-10-21',
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'tanggal' => '2026-10-21',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('general_consents', 1);
         $this->assertSame($visit->general_consent_id, Kunjungan::latest('id')->firstOrFail()->general_consent_id);
@@ -121,7 +125,7 @@ class ManualPatientRegistrationTest extends TestCase
         [$user, $clinic] = $this->registrationContext();
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasErrors('general_consent_confirmed');
 
         $this->assertDatabaseCount('pasien', 0);
@@ -134,7 +138,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertDatabaseCount('pasien', 1);
@@ -152,7 +156,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$identity, 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$identity, 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasNoErrors();
 
         $patient = Pasien::sole();
@@ -172,7 +176,7 @@ class ManualPatientRegistrationTest extends TestCase
 
     public function test_membership_verification_accepts_address_only_and_keeps_existing_area_data_on_edit(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         $identity = $this->identity();
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$identity]);
         unset($identity['rt'], $identity['rw'], $identity['kelurahan'], $identity['kecamatan']);
@@ -210,7 +214,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ]);
         $response->assertSessionHasNoErrors()->assertRedirect(route('pendaftaran.kunjungan-per-poli', ['tanggal' => today()->toDateString()]));
         $this->get($response->headers->get('Location'))->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -224,7 +228,7 @@ class ManualPatientRegistrationTest extends TestCase
         [$user, $clinic] = $this->registrationContext();
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'tanggal' => '2026-10-19',
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'tanggal' => '2026-10-19',
         ])->assertSessionHasErrors('tanggal');
         $this->assertDatabaseCount('pasien', 0);
         $this->assertDatabaseCount('kunjungan', 0);
@@ -233,7 +237,7 @@ class ManualPatientRegistrationTest extends TestCase
     public function test_manual_dental_registration_supports_a_future_reservation(): void
     {
         [$user, $clinic] = $this->registrationContext('gigi');
-        $data = [...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id];
+        $data = [...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id')];
         $this->actingAs($user);
         $this->post(route('pendaftaran.store-pasien-baru'), [...$data, ...$this->consentConfirmation(), 'tanggal' => '2026-10-21'])->assertSessionHasNoErrors();
         $this->assertSame('2026-10-21', Kunjungan::sole()->tanggal->toDateString());
@@ -245,7 +249,7 @@ class ManualPatientRegistrationTest extends TestCase
         [$user, $clinic] = $this->registrationContext('gigi');
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasNoErrors();
         $visit = Kunjungan::sole();
         $this->assertSame(today()->toDateString(), $visit->tanggal->toDateString());
@@ -265,7 +269,7 @@ class ManualPatientRegistrationTest extends TestCase
         Pasien::create(['no_rm' => 'RM-000001', 'nama' => 'Pasien terdaftar', $field => $this->identity()[$field]]);
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasErrors($field);
         $this->assertDatabaseCount('pasien', 1);
         $this->assertDatabaseCount('kunjungan', 0);
@@ -277,7 +281,7 @@ class ManualPatientRegistrationTest extends TestCase
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
             ...$this->identity(), 'nik' => '123', 'nip' => 'ABC123',
-            'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasErrors(['nik', 'nip']);
         $this->assertDatabaseCount('pasien', 0);
     }
@@ -288,7 +292,7 @@ class ManualPatientRegistrationTest extends TestCase
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$this->identity()]);
         $this->actingAs($user)->getJson(route('pendaftaran.pasien.search', ['q' => $patient->nip]))
             ->assertOk()->assertJsonPath('0.id', $patient->id)->assertJsonPath('0.eligibilityReason', null);
-        $data = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id];
+        $data = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id')];
         $this->post(route('pendaftaran.store-pasien-lama'), $data)->assertSessionHasNoErrors();
         $this->post(route('pendaftaran.store-pasien-lama'), $data)->assertSessionHasErrors('tanggal');
         $this->assertDatabaseCount('kunjungan', 1);
@@ -301,7 +305,7 @@ class ManualPatientRegistrationTest extends TestCase
         $member = Kepesertaan::factory()->create(['hak_layanan' => false, 'status_kepegawaian' => 'nonaktif']);
         $patient = Pasien::create(['no_rm' => 'RM-000001', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
         $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
-            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id,
+            'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasErrors('pasien_id');
         $this->assertDatabaseCount('kunjungan', 0);
     }
@@ -315,7 +319,7 @@ class ManualPatientRegistrationTest extends TestCase
     #[DataProvider('categories')]
     public function test_admin_verifies_membership_separately_in_a_normal_category(string $category): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$this->identity()]);
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$this->identity(), 'kategori' => $category, 'jenis_lainnya' => 'staf', 'status_kepegawaian' => 'aktif',
@@ -333,7 +337,7 @@ class ManualPatientRegistrationTest extends TestCase
 
     public function test_verification_links_a_matching_directory_entry_without_duplicates(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$this->identity()]);
         $member = Kepesertaan::factory()->create($this->identity());
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
@@ -346,7 +350,7 @@ class ManualPatientRegistrationTest extends TestCase
 
     public function test_admin_can_verify_patient_with_custom_internal_participant_type(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         $patient = Pasien::create(['no_rm' => 'RM-CUSTOM-001', ...$this->identity()]);
 
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
@@ -367,7 +371,7 @@ class ManualPatientRegistrationTest extends TestCase
         $this->actingAs($user)->post(route('pelayanan.pasien.verify-membership', $patient), [])->assertRedirect(route('pendaftaran.dashboard'));
         $this->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'registration_type' => 'manual', 'grant_special_access' => true, 'poliklinik_id' => $clinic->id,
+            ...$this->identity(), 'registration_type' => 'manual', 'grant_special_access' => true, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasErrors('grant_special_access');
         $this->assertDatabaseCount('kepesertaan', 0);
         $this->assertDatabaseCount('kunjungan', 0);
@@ -375,7 +379,7 @@ class ManualPatientRegistrationTest extends TestCase
 
     public function test_admin_can_correct_pending_patient_without_creating_membership(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$this->identity()]);
         $this->actingAs($admin)->put(route('pelayanan.pasien.update', $patient), [...$this->identity(), 'telepon' => '081234567890'])
             ->assertSessionHasNoErrors();
@@ -385,7 +389,7 @@ class ManualPatientRegistrationTest extends TestCase
 
     public function test_directory_exposes_pending_verification_and_normalizes_legacy_special_labels(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = $this->admin();
         Pasien::create(['no_rm' => 'RM-000001', ...$this->identity(), 'unit_kerja' => 'Biro Umum']);
         $this->actingAs($admin)->get(route('pelayanan.pasien.index'))->assertInertia(fn (Assert $page) => $page
             ->where('patients.data.0.canVerify', true)->where('patients.data.0.verificationData.nip', $this->identity()['nip'])
@@ -396,12 +400,21 @@ class ManualPatientRegistrationTest extends TestCase
         $this->assertNotNull(app(HakLayananVerifier::class)->reason($member));
     }
 
+    private function admin(): User
+    {
+        $clinic = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+
+        return User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+    }
+
     /** @return array{User, Poliklinik} */
     private function registrationContext(string $type = 'umum'): array
     {
         $this->travelTo('2026-10-20 09:00:00');
         $user = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'POL-TEST', 'nama' => 'Poli Uji', 'jenis' => $type, 'is_active' => true]);
+        $user->update(['poliklinik_id' => $clinic->id]);
+        LayananPoli::seedDefaults($clinic);
         $doctor = Nakes::create(['kode' => 'DR-TEST', 'nama' => 'Dokter Uji', 'jabatan' => 'dokter', 'kategori' => 'medis', 'is_active' => true]);
         foreach (['selasa', 'rabu'] as $day) {
             JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => $day, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
@@ -414,7 +427,7 @@ class ManualPatientRegistrationTest extends TestCase
     {
         return [
             'general_consent_confirmed' => true,
-            'general_consent_version' => \App\GeneralConsentService::VERSION,
+            'general_consent_version' => GeneralConsentService::VERSION,
             'general_consent_relationship' => 'patient',
         ];
     }

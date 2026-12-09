@@ -374,6 +374,7 @@ class PasienController extends Controller
                 ->whereHas('pemeriksaan')
                 ->with([
                     'poliklinik:id,nama',
+                    'layananPoli:id,kode,nama',
                     'dokter:id,nama',
                     'pemeriksaan.diagnosa',
                     'screening:id,kunjungan_id,keluhan',
@@ -390,7 +391,7 @@ class PasienController extends Controller
                         'visitId' => $visit->id,
                         'visitNumber' => $visit->no_kunjungan,
                         'date' => $visit->tanggal?->locale('id')->isoFormat('D MMM Y'),
-                        'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat',
+                        'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                         'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
                         'title' => $primaryDiag
                             ? trim(($primaryDiag->kode_icd10 ? $primaryDiag->kode_icd10.' — ' : '').$primaryDiag->nama_diagnosa)
@@ -767,7 +768,7 @@ class PasienController extends Controller
             ->orderBy('nama')
             ->get(['id', 'nama']);
         $visits = $visitQuery->with([
-            'poliklinik:id,nama,jenis',
+            'poliklinik:id,nama,jenis', 'layananPoli:id,kode,nama',
             'dokter:id,nama,no_sip,no_str',
             'screening.recordedBy', 'screening.petugas.user',
             'pemeriksaan.diagnosa',
@@ -888,7 +889,7 @@ class PasienController extends Controller
                     'issuedDocuments' => array_map(fn (array $document): array => ['name' => $document['name'], 'type' => $document['type']], $issuedDocuments),
                     'id' => $visit->id,
                     'number' => $visit->no_kunjungan,
-                    'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+                    'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'clinicType' => $visit->poliklinik?->jenis,
                     'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
                     'doctorSip' => $effectiveNote['doctor']['sip'] ?? $visit->dokter?->no_sip,

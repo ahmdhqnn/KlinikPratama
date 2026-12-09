@@ -12,6 +12,7 @@ export interface DashboardVisit {
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
+    serviceName?: string;
     status: string;
     examinationStarted?: boolean;
     treatmentStarted?: boolean;
@@ -53,7 +54,7 @@ export function VisitTable({ visits, nursing = false }: { visits: DashboardVisit
                                 <p className="font-medium text-neutral-900">{visit.patient}</p>
                                 <p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p>
                             </TableCell>
-                            <TableCell className="text-center text-neutral-600">{visit.clinic}</TableCell>
+                            <TableCell className="text-center text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                             <TableCell className="text-center">
                                 <PriorityBadge triage={visit.triage} priority={visit.priority} />
                             </TableCell>
