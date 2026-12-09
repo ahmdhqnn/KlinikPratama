@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicDocumentProfile;
+use App\DirectMedicinePatientPresenter;
 use App\DirectMedicineWorkflowService;
 use App\Exports\FarmasiMandiriExport;
 use App\FarmasiClinicResolver;
@@ -47,7 +48,7 @@ class FarmasiMandiriController extends Controller
             ->latest('created_at')->paginate(10, ['*'], 'waiting_page')->withQueryString();
         $mapRecord = fn (FarmasiMandiri $record): array => [
             'id' => $record->id, 'status' => $record->status,
-            'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            'source' => $record->sourceLabel(),
             'doctor' => $record->verifiedBy?->name,
             'adjustedFrom' => $record->adjusted_from, 'rejectionReason' => $record->rejection_reason,
             'number' => $record->nomor,
@@ -57,6 +58,7 @@ class FarmasiMandiriController extends Controller
             'medicine' => $record->obat->nama,
             'quantity' => $record->jumlah,
             'unit' => $record->obat->satuan_kecil,
+            'instruction' => $record->aturan_pakai,
             'pharmacist' => $record->petugas?->name,
             'printUrl' => $record->status === FarmasiMandiri::STATUS_DISPENSED ? route('farmasi.pemberian-obat.cetak', $record) : null,
             'handoverUrl' => $canManageDirectMedicine && $record->status === FarmasiMandiri::STATUS_READY_TO_DISPENSE ? route('farmasi.pemberian-obat.handover.form', $record) : null,
@@ -90,18 +92,13 @@ class FarmasiMandiriController extends Controller
         ]);
     }
 
-    public function create(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
+    public function create(Request $request, FarmasiClinicResolver $pharmacyClinics, DirectMedicinePatientPresenter $presenter): Response
     {
         abort_unless(app(PharmacyStaffAccess::class)->current($request->user())?->qualification === 'apoteker', 403);
         $clinicId = $pharmacyClinics->clinicId($request->user());
         $depoId = $clinicId !== null ? $pharmacyClinics->depoId($request->user()) : null;
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
-        $search = $filters['search'] ?? '';
-        $patients = Pasien::query()
-            ->when($search, fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
-                ->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")->orWhere('nik', 'like', "%{$search}%")))
-            ->when($search, fn (Builder $query) => $query->orderBy('nama'), fn (Builder $query) => $query->latest('created_at')->latest('id'))
-            ->limit(10)->get(['id', 'nama', 'no_rm', 'riwayat_alergi']);
+        $filters = $request->validate(['pasien_id' => ['nullable', 'integer', 'exists:pasien,id']]);
+        $selected = isset($filters['pasien_id']) ? Pasien::with('kepesertaan')->find($filters['pasien_id']) : null;
         $medicines = Obat::query()->where('is_active', true)->where('jenis', 'obat')
             ->forClinicType($pharmacyClinics->clinicType($request->user()))
             ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
@@ -113,8 +110,8 @@ class FarmasiMandiriController extends Controller
 
         return Inertia::render('farmasi/pemberian-obat/form', [
             'requestKey' => (string) Str::uuid(),
-            'search' => $search,
-            'patients' => $patients->map(fn (Pasien $patient): array => ['id' => $patient->id, 'name' => $patient->nama, 'medicalRecordNumber' => $patient->no_rm, 'allergies' => app(PatientAllergyHistory::class)->forPatient($patient)['riwayat_alergi']]),
+            'initialPatient' => $selected ? $presenter->present($selected) : null,
+            'searchUrls' => ['patients' => route('farmasi.pemberian-obat.patients.search'), 'members' => route('farmasi.pemberian-obat.members.search')],
             'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'stock' => (float) $medicine->usable_stock]),
             'doctors' => $doctors->map(fn (Nakes $doctor): array => ['id' => $doctor->id, 'name' => $doctor->nama]),
         ]);
@@ -142,7 +139,7 @@ class FarmasiMandiriController extends Controller
             'allergies' => app(PatientAllergyHistory::class)->forPatient($farmasiMandiri->pasien)['riwayat_alergi'],
             'medicine' => $farmasiMandiri->obat->nama, 'quantity' => $farmasiMandiri->jumlah,
             'unit' => $farmasiMandiri->obat->satuan_kecil, 'instruction' => $farmasiMandiri->aturan_pakai,
-            'source' => $farmasiMandiri->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            'source' => $farmasiMandiri->sourceLabel(),
             'doctor' => $farmasiMandiri->verifiedBy->name,
             'verifiedAt' => $farmasiMandiri->verified_at?->format('d/m/Y H:i'),
             'doctorClinicalChecked' => $farmasiMandiri->doctor_clinical_checked,
@@ -185,14 +182,18 @@ class FarmasiMandiriController extends Controller
             'recipientRelationship' => $review['recipient_relationship'] ?? 'Pasien sendiri',
             'counselingNotes' => $review['counseling_notes'] ?? null,
             'pharmacist' => $farmasiMandiri->petugas->name,
-            'source' => $farmasiMandiri->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            'source' => $farmasiMandiri->sourceLabel(),
             'doctor' => $farmasiMandiri->verifiedBy?->name ?? 'Catatan lama',
             'verifiedAt' => $farmasiMandiri->verified_at?->format('d/m/Y H:i'),
             'doctorClinicalChecked' => $farmasiMandiri->doctor_clinical_checked,
             'doctorCounselingGiven' => $farmasiMandiri->doctor_counseling_given,
-        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
-            ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
-            : route('farmasi.pemberian-obat.index')]);
+        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => match ($request->query('asal')) {
+            'profil' => ! $farmasiMandiri->pasien->trashed()
+                ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
+                : route('farmasi.pemberian-obat.index'),
+            'laporan' => route('farmasi.laporan.pemberian-langsung'),
+            default => route('farmasi.pemberian-obat.index'),
+        }]);
     }
 
     public function patients(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
@@ -243,7 +244,7 @@ class FarmasiMandiriController extends Controller
                 'patient' => $record->pasien->nama, 'medicalRecordNumber' => $record->pasien->no_rm,
                 'profileUrl' => $record->pasien->trashed() ? null : route('pelayanan.pasien.show', [$record->pasien, 'bagian' => 'obat-langsung']),
                 'medicine' => $record->obat->nama, 'quantity' => $record->jumlah, 'unit' => $record->obat->satuan_kecil,
-                'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+                'source' => $record->sourceLabel(),
                 'doctor' => $record->verifiedBy?->name ?? 'Catatan lama',
             ])->values(),
             'directRecordsPagination' => [
@@ -337,9 +338,9 @@ class FarmasiMandiriController extends Controller
                     'patient' => $record->pasien->nama, 'medicalRecordNumber' => $record->pasien->no_rm,
                     'medicine' => $record->obat->nama, 'quantity' => $record->jumlah, 'unit' => $record->obat->satuan_kecil,
                     'instruction' => $record->aturan_pakai, 'pharmacist' => $record->petugas->name,
-                    'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+                    'source' => $record->sourceLabel(),
                     'doctor' => $record->verifiedBy?->name ?? 'Catatan lama',
-                    'printUrl' => route('farmasi.pemberian-obat.cetak', $record),
+                    'printUrl' => route('farmasi.pemberian-obat.cetak', [$record, 'asal' => 'laporan']),
                 ])->values(),
                 'currentPage' => $records->currentPage(), 'lastPage' => $records->lastPage(), 'from' => $records->firstItem(), 'to' => $records->lastItem(),
                 'total' => $records->total(), 'previousUrl' => $records->previousPageUrl(), 'nextUrl' => $records->nextPageUrl(),

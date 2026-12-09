@@ -36,8 +36,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('kunjungan', function (Blueprint $table): void {
+            $table->dropForeign(['layanan_poli_id']);
             $table->dropIndex(['poliklinik_id', 'layanan_poli_id']);
-            $table->dropConstrainedForeignId('layanan_poli_id');
+            $table->dropColumn('layanan_poli_id');
         });
         $this->restoreSqliteRetentionTrigger();
         Schema::dropIfExists('layanan_poli');

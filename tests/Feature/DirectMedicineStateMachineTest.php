@@ -158,6 +158,13 @@ class DirectMedicineStateMachineTest extends TestCase
             'aturan_pakai' => 'Satu tablet sehari',
         ]);
         $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
+
+        $record->forceFill(['status' => FarmasiMandiri::STATUS_DISPENSED, 'petugas_id' => $pharmacist->id, 'diserahkan_pada' => now()])->save();
+        $migration = require database_path('migrations/2026_12_08_120000_upgrade_farmasi_mandiris_for_two_way_verification.php');
+        $migration->down();
+        $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
+        $migration->up();
+        $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
     }
 
     public function test_request_key_is_idempotent_and_doctor_rejection_and_cancellation_preserve_stock(): void

@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\ClinicalAuditRecorder;
 use App\ClinicDocumentProfile;
 use App\ClinicScopeResolver;
+use App\DateRangeFilter;
+use App\DirectMedicinePatientPresenter;
 use App\DirectMedicineWorkflowService;
 use App\DoctorAccessService;
+use App\Exports\DoctorDirectMedicineExport;
 use App\Models\FarmasiMandiri;
 use App\Models\Obat;
 use App\Models\Pasien;
@@ -17,6 +20,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DokterObatLangsungController extends Controller
 {
@@ -24,10 +29,22 @@ class DokterObatLangsungController extends Controller
     {
         $clinicId = $clinics->requireClinicId($request->user());
         $doctorId = $doctors->doctorId($request->user());
-        $filters = $request->validate(['status' => ['nullable', 'in:menunggu_verifikasi,siap_diserahkan,diserahkan,ditolak,dibatalkan']]);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:menunggu_verifikasi,siap_diserahkan,diserahkan,ditolak,dibatalkan'],
+            'dari' => ['nullable', 'date_format:Y-m-d'],
+            'sampai' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:dari'],
+        ]);
         $base = FarmasiMandiri::query()->forClinic($clinicId);
         $pending = (clone $base)->waitingVerification()->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $doctorId));
-        $records = (clone $base)->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
+        $records = (clone $base)
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['dari'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($filters['sampai'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
+            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $matches) => $matches
+                ->where('nomor', 'like', "%{$search}%")
+                ->orWhereHas('pasien', fn (Builder $patients) => $patients->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%"))
+                ->orWhereHas('obat', fn (Builder $medicines) => $medicines->where('nama', 'like', "%{$search}%"))));
         $stock = Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinics->clinic($request->user())?->jenis)
             ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($clinics->depoId($request->user()))], 'stok')
             ->pluck('usable_stock', 'id');
@@ -49,36 +66,36 @@ class DokterObatLangsungController extends Controller
                 'myRecommendations' => (clone $base)->where('initiated_by_role', FarmasiMandiri::INITIATED_BY_DOCTOR)->where('requested_by', $request->user()->id)->count(),
             ],
             'status' => $filters['status'] ?? '',
+            'filters' => [
+                'search' => $filters['search'] ?? '',
+                'status' => $filters['status'] ?? '',
+                'dari' => $filters['dari'] ?? '',
+                'sampai' => $filters['sampai'] ?? '',
+            ],
             'pendingRequests' => $page((clone $pending)->with(['pasien', 'obat', 'verifiedBy', 'petugas'])->latest('created_at')->paginate(10, ['*'], 'pending_page')->withQueryString()),
             'records' => $page($records->with(['pasien', 'obat', 'verifiedBy', 'petugas'])->latest('created_at')->paginate(10)->withQueryString()),
         ]);
     }
 
-    public function create(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors): Response
+    public function create(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, DirectMedicinePatientPresenter $presenter): Response
     {
         $doctors->doctorId($request->user());
         $clinic = $clinics->clinic($request->user());
         $depoId = $clinics->depoId($request->user());
         abort_unless($clinic && $depoId, 403);
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'pasien_id' => ['nullable', 'integer', 'exists:pasien,id']]);
-        $search = $filters['search'] ?? '';
-        $patients = Pasien::query()->when($search, fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
-            ->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%")->orWhere('nik', 'like', "%{$search}%")))
-            ->when($search, fn (Builder $query) => $query->orderBy('nama'), fn (Builder $query) => $query->latest('created_at')->latest('id'))
-            ->limit(10)->get(['id', 'nama', 'no_rm', 'riwayat_alergi']);
-        if (isset($filters['pasien_id']) && ! $patients->contains('id', $filters['pasien_id'])) {
-            $selected = Pasien::find($filters['pasien_id']);
-            if ($selected) {
-                $patients->prepend($selected);
-            }
-        }
+        $filters = $request->validate(['pasien_id' => ['nullable', 'integer', 'exists:pasien,id']]);
+        $selected = isset($filters['pasien_id']) ? Pasien::with('kepesertaan')->find($filters['pasien_id']) : null;
         $medicines = Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinic->jenis)
             ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
             ->orderBy('nama')->get();
 
         return Inertia::render('dokter/obat-langsung/form', [
-            'selectedPatientId' => isset($filters['pasien_id']) ? (int) $filters['pasien_id'] : null, 'search' => $search,
-            'patients' => $patients->map(fn (Pasien $patient): array => ['id' => $patient->id, 'name' => $patient->nama, 'medicalRecordNumber' => $patient->no_rm, 'allergies' => app(PatientAllergyHistory::class)->forPatient($patient)['riwayat_alergi']]),
+            'selectedPatientId' => $selected?->id,
+            'initialPatient' => $selected ? $presenter->present($selected) : null,
+            'searchUrls' => [
+                'patients' => route('dokter.obat-langsung.patients.search'),
+                'members' => route('dokter.obat-langsung.members.search'),
+            ],
             'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'stock' => (float) $medicine->usable_stock]),
         ]);
     }
@@ -119,12 +136,122 @@ class DokterObatLangsungController extends Controller
             'medicine' => $farmasiMandiri->obat->nama, 'quantity' => $farmasiMandiri->jumlah, 'unit' => $farmasiMandiri->obat->satuan_kecil,
             'instruction' => $farmasiMandiri->aturan_pakai, 'recipientName' => $review['recipient_name'] ?? $farmasiMandiri->pasien->nama,
             'recipientRelationship' => $review['recipient_relationship'] ?? 'Pasien sendiri', 'counselingNotes' => $review['counseling_notes'] ?? null,
-            'pharmacist' => $farmasiMandiri->petugas?->name, 'source' => $farmasiMandiri->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            'pharmacist' => $farmasiMandiri->petugas?->name, 'source' => $farmasiMandiri->sourceLabel(),
             'doctor' => $farmasiMandiri->verifiedBy?->name ?? 'Catatan lama', 'verifiedAt' => $farmasiMandiri->verified_at?->format('d/m/Y H:i'),
             'doctorClinicalChecked' => $farmasiMandiri->doctor_clinical_checked, 'doctorCounselingGiven' => $farmasiMandiri->doctor_counseling_given,
-        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => $request->query('asal') === 'profil' && ! $farmasiMandiri->pasien->trashed()
-            ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
-            : route('dokter.obat-langsung.index')]);
+        ], 'clinic' => app(ClinicDocumentProfile::class)->data(), 'backUrl' => match ($request->query('asal')) {
+            'profil' => ! $farmasiMandiri->pasien->trashed()
+                ? route('pelayanan.pasien.show', [$farmasiMandiri->pasien_id, 'bagian' => 'obat-langsung'])
+                : route('dokter.obat-langsung.index'),
+            'laporan' => route('dokter.laporan.obat-langsung'),
+            default => route('dokter.obat-langsung.index'),
+        }]);
+    }
+
+    public function report(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors): Response
+    {
+        $clinicId = $clinics->requireClinicId($request->user());
+        $doctorId = $doctors->doctorId($request->user());
+        [$statsQuery, $period, $filters] = $this->reportQuery($request, $clinicId, $doctorId);
+        $records = (clone $statsQuery)
+            ->with(['pasien', 'obat', 'petugas', 'verifiedBy'])
+            ->latest('verified_at')
+            ->latest('id')
+            ->paginate(10)
+            ->withQueryString();
+
+        return Inertia::render('dokter/obat-langsung/laporan', [
+            'filters' => [
+                'dari' => $period->from ?? '',
+                'sampai' => $period->to ?? '',
+                'search' => $filters['search'] ?? '',
+                'status' => $filters['status'] ?? '',
+            ],
+            'stats' => [
+                'total' => (clone $statsQuery)->count(),
+                'dispensed' => (clone $statsQuery)->where('status', FarmasiMandiri::STATUS_DISPENSED)->count(),
+                'patients' => (clone $statsQuery)->distinct('pasien_id')->count('pasien_id'),
+                'items' => (clone $statsQuery)->distinct('obat_id')->count('obat_id'),
+            ],
+            'rows' => [
+                'data' => $records->getCollection()->map(fn (FarmasiMandiri $record): array => [
+                    'id' => $record->id,
+                    'date' => ($record->verified_at ?? $record->created_at)?->format('d/m/Y H:i') ?? '—',
+                    'number' => $record->nomor,
+                    'patient' => $record->pasien?->nama ?? 'Pasien tidak tersedia',
+                    'medicalRecordNumber' => $record->pasien?->no_rm ?? '—',
+                    'medicine' => $record->obat?->nama ?? 'Obat tidak tersedia',
+                    'quantity' => $record->jumlah,
+                    'unit' => $record->obat?->satuan_kecil ?? '',
+                    'instruction' => $record->aturan_pakai,
+                    'source' => $record->sourceLabel(),
+                    'status' => $record->status,
+                    'pharmacist' => $record->petugas?->name,
+                    'printUrl' => $record->status === FarmasiMandiri::STATUS_DISPENSED
+                        ? route('dokter.obat-langsung.print', [$record, 'asal' => 'laporan'])
+                        : null,
+                ])->values(),
+                'currentPage' => $records->currentPage(),
+                'lastPage' => $records->lastPage(),
+                'from' => $records->firstItem(),
+                'to' => $records->lastItem(),
+                'total' => $records->total(),
+                'previousUrl' => $records->previousPageUrl(),
+                'nextUrl' => $records->nextPageUrl(),
+            ],
+            'exportUrl' => route('dokter.laporan.obat-langsung.export', [
+                'dari' => $period->from,
+                'sampai' => $period->to,
+                'search' => $filters['search'] ?? '',
+                'status' => $filters['status'] ?? '',
+            ]),
+        ]);
+    }
+
+    public function exportReport(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, ClinicalAuditRecorder $audit): BinaryFileResponse
+    {
+        $clinicId = $clinics->requireClinicId($request->user());
+        $doctorId = $doctors->doctorId($request->user());
+        [$query, $period] = $this->reportQuery($request, $clinicId, $doctorId);
+        $audit->record($request, 'doctor.obat_langsung.report_export', metadata: [
+            'doctor_id' => $doctorId,
+            'from' => $period->from,
+            'to' => $period->to,
+        ]);
+
+        return Excel::download(
+            new DoctorDirectMedicineExport($query),
+            'laporan-obat-langsung-dokter-'.today()->format('Y-m-d').'.xlsx'
+        );
+    }
+
+    /** @return array{0: Builder, 1: DateRangeFilter, 2: array<string, mixed>} */
+    private function reportQuery(Request $request, int $clinicId, int $doctorId): array
+    {
+        $period = DateRangeFilter::fromRequest($request);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:siap_diserahkan,diserahkan,ditolak,dibatalkan'],
+        ]);
+        $userId = $request->user()->id;
+
+        $query = FarmasiMandiri::query()
+            ->forClinic($clinicId)
+            ->where(fn (Builder $q) => $q->where('dokter_id', $doctorId)->orWhere('verified_by', $userId))
+            ->where('status', '!=', FarmasiMandiri::STATUS_WAITING_VERIFICATION)
+            ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $q->where('status', $status))
+            ->when($period->from, fn (Builder $q, string $from) => $q->where(fn (Builder $dates) => $dates
+                ->where(fn (Builder $v) => $v->whereNotNull('verified_at')->whereDate('verified_at', '>=', $from))
+                ->orWhere(fn (Builder $c) => $c->whereNull('verified_at')->whereDate('created_at', '>=', $from))))
+            ->when($period->to, fn (Builder $q, string $to) => $q->where(fn (Builder $dates) => $dates
+                ->where(fn (Builder $v) => $v->whereNotNull('verified_at')->whereDate('verified_at', '<=', $to))
+                ->orWhere(fn (Builder $c) => $c->whereNull('verified_at')->whereDate('created_at', '<=', $to))))
+            ->when($filters['search'] ?? null, fn (Builder $q, string $search) => $q->where(fn (Builder $matches) => $matches
+                ->where('nomor', 'like', "%{$search}%")
+                ->orWhereHas('pasien', fn (Builder $patients) => $patients->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%"))
+                ->orWhereHas('obat', fn (Builder $medicines) => $medicines->where('nama', 'like', "%{$search}%"))));
+
+        return [$query, $period, $filters];
     }
 
     private function record(FarmasiMandiri $record, $stock, int $userId, int $doctorId, array &$allergies): array
@@ -137,13 +264,13 @@ class DokterObatLangsungController extends Controller
 
         return [
             'id' => $record->id, 'number' => $record->nomor, 'status' => $record->status,
-            'date' => $record->created_at->format('d/m/Y H:i'), 'patient' => $record->pasien?->nama,
+            'date' => ($record->diserahkan_pada ?? $record->created_at)->format('d/m/Y H:i'), 'patient' => $record->pasien?->nama,
             'medicalRecordNumber' => $record->pasien?->no_rm,
             'allergies' => $canVerify ? ($allergies[$record->pasien_id] ?? null) : null,
             'medicine' => $record->obat?->nama, 'quantity' => $record->jumlah, 'unit' => $record->obat?->satuan_kecil,
             'instruction' => $record->aturan_pakai, 'stock' => (float) ($stock[$record->obat_id] ?? 0),
             'pharmacistNotes' => $record->catatan, 'doctor' => $record->verifiedBy?->name,
-            'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            'source' => $record->sourceLabel(),
             'adjustedFrom' => $record->adjusted_from, 'rejectionReason' => $record->rejection_reason,
             'verifyUrl' => $canVerify ? route('dokter.obat-langsung.verify', $record) : null,
             'cancelUrl' => $record->status === FarmasiMandiri::STATUS_READY_TO_DISPENSE && $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR && (int) $record->requested_by === $userId ? route('dokter.obat-langsung.cancel', $record) : null,

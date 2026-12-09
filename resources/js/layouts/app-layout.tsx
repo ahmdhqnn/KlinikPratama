@@ -222,6 +222,7 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
             { label: 'Laporan pemeriksaan', href: '/dokter/laporan-pemeriksaan', icon: ClipboardCheck },
             { label: 'Laporan tindakan', href: '/dokter/laporan/tindakan', icon: ClipboardCheck },
             { label: 'Laporan obat', href: '/dokter/laporan/obat', icon: Pill },
+            { label: 'Laporan obat langsung', href: '/dokter/laporan/obat-langsung', icon: FileText },
             { label: 'Diagnosis terbanyak', href: '/dokter/laporan-top-diagnosa', icon: ChartNoAxesCombined },
         ] },
     ],
@@ -316,6 +317,7 @@ function getPageTitle(component: string): string {
         'farmasi/pemberian-obat/cetak': 'Bukti pemberian obat',
         'dokter/obat-langsung/index': 'Obat langsung',
         'dokter/obat-langsung/form': 'Rekomendasi obat langsung',
+        'dokter/obat-langsung/laporan': 'Laporan obat langsung',
         'laporan/obat-langsung-agregat': 'Laporan obat langsung',
         'farmasi/laporan': 'Laporan obat langsung',
         'farmasi/laporan-penyerahan': 'Laporan penyerahan obat',
@@ -358,6 +360,9 @@ const breadcrumbLabels: Record<string, string> = {
     'jadwal-praktik': 'Jadwal praktik',
     'terminologi-klinis': 'Terminologi klinis',
     'pemberian-obat': 'Obat langsung',
+    'obat-langsung': 'Obat langsung',
+    'pemberian-langsung': 'Laporan obat langsung',
+    'penyerahan-obat': 'Laporan penyerahan obat',
     'resep-luar': 'Resep luar',
     'rekam-medis': 'Rekam medis',
     nakes: 'Tenaga kesehatan',
@@ -536,10 +541,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         '/admin/laporan/pengkajian': 'Laporan pengkajian awal',
         '/admin/laporan/dokter/tindakan': 'Laporan tindakan dokter',
         '/admin/laporan/dokter/obat': 'Laporan resep dokter',
+        '/admin/laporan/obat-langsung': 'Laporan obat langsung',
         '/dokter/laporan-pemeriksaan': 'Laporan pemeriksaan',
         '/perawat/laporan-pengkajian': 'Laporan pengkajian awal',
         '/dokter/laporan/tindakan': 'Laporan tindakan',
         '/dokter/laporan/obat': 'Laporan obat',
+        '/dokter/laporan/obat-langsung': 'Laporan obat langsung',
     };
     const pageTitle = reportTitles[pathname] ?? getPageTitle(page.component);
     const validHrefs = new Set(groups.flatMap((group) => navigationLinks(group.items).map((item) => item.href)));

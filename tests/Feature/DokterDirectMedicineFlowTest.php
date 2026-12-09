@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DepoObat;
 use App\Models\FarmasiMandiri;
+use App\Models\Kepesertaan;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -117,6 +118,101 @@ class DokterDirectMedicineFlowTest extends TestCase
         $this->actingAs($otherDoctor)->get(route('dokter.obat-langsung.index'))
             ->assertInertia(fn (Assert $page) => $page->where('stats.waiting', 1)
                 ->where('pendingRequests.data.0.verifyUrl', route('dokter.obat-langsung.verify', $record)));
+    }
+
+    public function test_doctor_searches_patients_members_and_filters_direct_medicine_history(): void
+    {
+        [$doctor, $pharmacist, $patient, $medicine] = $this->context();
+        $memberWithoutRm = Kepesertaan::create([
+            'nama' => 'Pegawai Belum Daftar',
+            'nik' => '3171000000000099',
+            'nip' => '199201012016011099',
+            'kategori' => 'asn',
+            'status_kepegawaian' => 'aktif',
+            'hak_layanan' => true,
+            'unit_kerja' => 'Sekretariat',
+            'referensi_bukti' => 'SK-UJI-099',
+        ]);
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), $this->pharmacyRequest($patient, $medicine))->assertRedirect();
+
+        $this->actingAs($doctor)->getJson(route('dokter.obat-langsung.patients.search', ['q' => 'DIRECT-RM']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $patient->id);
+        $this->actingAs($doctor)->getJson(route('dokter.obat-langsung.patients.search', ['q' => '   ']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('q');
+
+        $this->actingAs($doctor)->getJson(route('dokter.obat-langsung.members.search', ['q' => $memberWithoutRm->nip]))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.patient', null)
+            ->assertJsonPath('0.reason', 'Peserta belum memiliki rekam medis. Daftarkan terlebih dahulu melalui Pendaftaran.');
+
+        $this->actingAs($doctor)->get(route('dokter.obat-langsung.index', [
+            'search' => 'Obat Uji',
+            'status' => FarmasiMandiri::STATUS_WAITING_VERIFICATION,
+            'dari' => today()->toDateString(),
+            'sampai' => today()->toDateString(),
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->where('filters.search', 'Obat Uji')
+            ->where('filters.status', FarmasiMandiri::STATUS_WAITING_VERIFICATION)
+            ->has('records.data', 1));
+    }
+
+    public function test_doctor_can_view_filter_and_export_own_direct_medicine_report(): void
+    {
+        [$doctor, $pharmacist, $patient, $medicine] = $this->context();
+        $otherDoctor = $this->doctor(Poliklinik::findOrFail($doctor->poliklinik_id), 'OTHER');
+
+        // Doctor's own recommendation -> dispensed
+        $this->actingAs($doctor)->post(route('dokter.obat-langsung.store'), $this->recommendation($patient, $medicine))->assertRedirect();
+        $dispensed = FarmasiMandiri::latest('id')->firstOrFail();
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.handover', $dispensed), [
+            'administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
+            'recipient_verified' => true, 'counseling_completed' => true,
+            'counseling_notes' => 'Pasien memahami dosis dan penyimpanan obat.',
+        ])->assertRedirect();
+
+        // Pharmacist request still waiting verification (must NOT appear in doctor's completed/decided report)
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), $this->pharmacyRequest($patient, $medicine))->assertRedirect();
+
+        // Another doctor's recommendation in same clinic (must NOT appear in $doctor's personal report)
+        $this->actingAs($otherDoctor)->post(route('dokter.obat-langsung.store'), $this->recommendation($patient, $medicine))->assertRedirect();
+
+        $this->actingAs($doctor)->get(route('dokter.laporan.obat-langsung'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('dokter/obat-langsung/laporan')
+                ->where('stats.total', 1)
+                ->where('stats.dispensed', 1)
+                ->where('stats.patients', 1)
+                ->where('stats.items', 1)
+                ->has('rows.data', 1)
+                ->where('rows.data.0.number', $dispensed->nomor)
+                ->where('rows.data.0.source', 'Rekomendasi dokter')
+                ->where('rows.data.0.printUrl', route('dokter.obat-langsung.print', [$dispensed, 'asal' => 'laporan'])));
+
+        $this->actingAs($doctor)->get(route('dokter.obat-langsung.print', [$dispensed, 'asal' => 'laporan']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('farmasi/pemberian-obat/cetak')
+                ->where('backUrl', route('dokter.laporan.obat-langsung')));
+
+        $this->actingAs($doctor)->get(route('dokter.laporan.obat-langsung', [
+            'status' => FarmasiMandiri::STATUS_REJECTED,
+        ]))->assertInertia(fn (Assert $page) => $page->where('stats.total', 0)->has('rows.data', 0));
+
+        $this->actingAs($doctor)->get(route('dokter.laporan.obat-langsung.export'))->assertDownload();
+
+        $verifiedAt = today()->subDay()->setTime(23, 55);
+        $dispensed->forceFill(['verified_at' => $verifiedAt, 'diserahkan_pada' => today()->setTime(0, 5)])->save();
+        $this->actingAs($doctor)->get(route('dokter.laporan.obat-langsung', [
+            'dari' => $verifiedAt->toDateString(), 'sampai' => $verifiedAt->toDateString(),
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->where('stats.total', 1)
+            ->where('rows.data.0.date', $verifiedAt->format('d/m/Y H:i')));
+        $this->actingAs($doctor)->get(route('dokter.laporan.obat-langsung', [
+            'dari' => today()->toDateString(), 'sampai' => today()->toDateString(),
+        ]))->assertInertia(fn (Assert $page) => $page->where('stats.total', 0));
     }
 
     private function context(): array

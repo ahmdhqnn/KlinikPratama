@@ -66,7 +66,7 @@ export function resolvePageSkeletonVariant(pathname: string): PageSkeletonVarian
     }
 
     if (
-        /\/(?:baru|create|edit|persetujuan-umum|persetujuan|tanda-tangan|kualifikasi-farmasi)$/.test(cleanPath) ||
+        /\/(?:baru|create|edit|serahkan|persetujuan-umum|persetujuan|tanda-tangan|kualifikasi-farmasi)$/.test(cleanPath) ||
         /\/diagnosa\/koreksi$/.test(cleanPath) ||
         /^\/persuratan\/(?:terbitkan|pelepasan-informasi)\/\d+$/.test(cleanPath)
     ) {

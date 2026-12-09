@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\DirectMedicineWorkflowService;
 use App\Models\DepoObat;
 use App\Models\FarmasiMandiri;
+use App\Models\Kepesertaan;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -55,7 +56,7 @@ class FarmasiDirectMedicineFlowTest extends TestCase
         $this->assertDatabaseCount('pharmacy_direct_reviews', 1);
         $this->get(route('farmasi.pemberian-obat.cetak', $record))->assertInertia(fn (Assert $page) => $page
             ->where('record.doctor', $doctor->name)->where('record.doctorClinicalChecked', true)
-            ->where('record.source', 'Permintaan Apoteker'));
+            ->where('record.source', 'Permintaan apoteker'));
         $this->get(route('farmasi.laporan.pemberian-langsung'))->assertInertia(fn (Assert $page) => $page
             ->where('stats.total', 1)->where('rows.data.0.doctor', $doctor->name));
         $this->get(route('farmasi.laporan.pemberian-langsung.export'))->assertDownload();
@@ -141,6 +142,51 @@ class FarmasiDirectMedicineFlowTest extends TestCase
         $this->get(route('farmasi.pemberian-obat.handover.form', $record))->assertForbidden();
         $this->post(route('farmasi.pemberian-obat.handover', $record), $this->handoverData())->assertForbidden();
         $this->post(route('farmasi.pemberian-obat.cancel', $record), ['rejection_reason' => 'Terapi berubah'])->assertForbidden();
+        $this->getJson(route('farmasi.pemberian-obat.patients.search', ['q' => 'Pasien']))->assertForbidden();
+        $this->getJson(route('farmasi.pemberian-obat.members.search', ['q' => 'Peserta']))->assertForbidden();
+    }
+
+    public function test_pharmacist_searches_registered_patients_and_membership_directory(): void
+    {
+        [$pharmacist, , , $patient] = $this->context();
+        $linkedMember = Kepesertaan::create([
+            'nama' => 'Peserta Terdaftar RM',
+            'nik' => '3171000000000001',
+            'nip' => '199001012015011001',
+            'kategori' => 'asn',
+            'status_kepegawaian' => 'aktif',
+            'hak_layanan' => true,
+            'unit_kerja' => 'Biro Umum',
+            'referensi_bukti' => 'SK-UJI-001',
+        ]);
+        $patient->update(['kepesertaan_id' => $linkedMember->id, 'nama' => 'Peserta Terdaftar RM', 'nik' => $linkedMember->nik, 'nip' => $linkedMember->nip]);
+        Kepesertaan::create([
+            'nama' => 'Peserta Tanpa RM',
+            'nik' => '3171000000000002',
+            'nip' => '199001012015011002',
+            'kategori' => 'asn',
+            'status_kepegawaian' => 'aktif',
+            'hak_layanan' => true,
+            'unit_kerja' => 'Biro Hukum',
+            'referensi_bukti' => 'SK-UJI-002',
+        ]);
+
+        $this->actingAs($pharmacist)->getJson(route('farmasi.pemberian-obat.patients.search', ['q' => 'Terdaftar']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $patient->id)
+            ->assertJsonPath('0.medicalRecordNumber', 'FLOW-RM')
+            ->assertJsonPath('0.unit', 'Biro Umum');
+
+        $this->actingAs($pharmacist)->getJson(route('farmasi.pemberian-obat.members.search', ['q' => 'Peserta']))
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonPath('0.name', 'Peserta Tanpa RM')
+            ->assertJsonPath('0.patient', null)
+            ->assertJsonPath('0.reason', 'Peserta belum memiliki rekam medis. Daftarkan terlebih dahulu melalui Pendaftaran.')
+            ->assertJsonPath('1.name', 'Peserta Terdaftar RM')
+            ->assertJsonPath('1.patient.id', $patient->id)
+            ->assertJsonPath('1.reason', null);
     }
 
     private function context(): array

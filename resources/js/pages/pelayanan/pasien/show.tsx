@@ -10,6 +10,7 @@ import {
     type DocumentPermissions,
     type PatientDocumentItem,
 } from '@/components/pasien/document-uploader-modal';
+import { DirectMedicineStatusBadge } from '@/components/obat-langsung/direct-medicine-status-badge';
 import { ActionButton } from '@/components/ui/action-button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -109,13 +110,6 @@ interface DirectRecord {
     verifyUrl: string | null;
     handoverUrl: string | null;
 }
-const directStatusLabels: Record<string, string> = {
-    menunggu_verifikasi: 'Menunggu verifikasi',
-    siap_diserahkan: 'Siap diserahkan',
-    diserahkan: 'Diserahkan',
-    ditolak: 'Ditolak',
-    dibatalkan: 'Dibatalkan',
-};
 interface ClinicalNoteSummary {
     visitId: number;
     visitNumber: string;
@@ -401,7 +395,7 @@ export default function PatientDetail({
                                     <Link href={recordUrl}><ClipboardList className="size-4" />Rekam medis lengkap</Link>
                                 </Button>
                             )}
-                            {directMedicineUrl && <Button asChild size="sm" variant="secondary"><Link href={directMedicineUrl}><Pill className="size-4" />Rekomendasikan obat</Link></Button>}
+                            {directMedicineUrl && <Button asChild size="sm" variant="secondary"><Link href={directMedicineUrl}><Pill className="size-4" />Obat langsung</Link></Button>}
                         </>
                     }
                     backHref={backUrl}
@@ -527,16 +521,30 @@ export default function PatientDetail({
                                                 <p className="text-sm font-medium text-neutral-950">{item.medicine ?? 'Obat belum tercatat'} · {item.quantity} {item.unit}</p>
                                                 <p className="mt-0.5 text-xs tabular-nums text-neutral-500">{item.number} · {item.date ?? 'Tanggal belum tercatat'}</p>
                                                 <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
-                                                    <span>{item.source}</span>
-                                                    <Badge variant={item.status === 'diserahkan' ? 'success' : item.status === 'ditolak' || item.status === 'dibatalkan' ? 'destructive' : item.status === 'menunggu_verifikasi' ? 'warning' : 'secondary'}>
-                                                        {directStatusLabels[item.status] ?? item.status}
-                                                    </Badge>
+                                                    <Badge variant="secondary">{item.source}</Badge>
+                                                    <DirectMedicineStatusBadge status={item.status} />
                                                     <span>{item.instruction}</span>
                                                 </div>
                                                 <p className="text-xs text-neutral-600">Dokter verifikator: {item.doctor ?? 'Belum diverifikasi'} · {item.doctorClinicalChecked ? '✓ Pemeriksaan klinis' : 'Pemeriksaan klinis belum dicatat'} · {item.doctorCounselingGiven ? '✓ Konseling dokter' : 'Konseling belum dicatat'}</p>
                                                 {item.pharmacist && <p className="text-xs text-neutral-600">Apoteker penyerah: {item.pharmacist}</p>}
                                             </div>
-                                            <div className="flex gap-2">{item.verifyUrl && <Button asChild size="sm"><Link href={item.verifyUrl}>Verifikasi</Link></Button>}{item.handoverUrl && <Button asChild size="sm"><Link href={item.handoverUrl}>Serahkan</Link></Button>}{item.url && <ActionButton action="print" asChild label={`Lihat bukti pemberian ${item.number}`}><Link href={item.url} /></ActionButton>}</div>
+                                            <div className="flex items-center gap-1.5">
+                                                {item.verifyUrl && (
+                                                    <ActionButton action="verify" asChild label={`Verifikasi ${item.number}`}>
+                                                        <Link href={item.verifyUrl} />
+                                                    </ActionButton>
+                                                )}
+                                                {item.handoverUrl && (
+                                                    <ActionButton action="pharmacy" asChild label={`Siapkan & serahkan ${item.number}`}>
+                                                        <Link href={item.handoverUrl} />
+                                                    </ActionButton>
+                                                )}
+                                                {item.url && (
+                                                    <ActionButton action="print" asChild label={`Lihat bukti pemberian ${item.number}`}>
+                                                        <Link href={item.url} />
+                                                    </ActionButton>
+                                                )}
+                                            </div>
                                         </div>
                                     )) : <Empty size="compact" title="Belum ada pemberian obat langsung." />}
                                 </CardContent>

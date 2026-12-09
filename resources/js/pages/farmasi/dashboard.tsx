@@ -51,7 +51,32 @@ export default function PharmacyDashboard({ stats, recentVisits, followUp, ready
                 <FollowUp data={followUp} showUpcoming={false}>
                     <StatCard description="Kunjungan dengan resep untuk ditebus di luar klinik" href={externalTodayUrl} icon={<FileText className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Resep luar hari ini" value={stats.externalToday} />
                 </FollowUp>
-                {readyDirectMedicines > 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6"><p className="text-sm font-medium">{readyDirectMedicines} obat langsung siap diserahkan.</p>{canManageDirectMedicine && <Button asChild size="sm"><Link href="/farmasi/pemberian-obat">Siapkan &amp; Serahkan</Link></Button>}</CardContent></Card>}
+                {readyDirectMedicines > 0 && (
+                    <Card>
+                        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 pt-5 sm:p-6 sm:pt-6">
+                            <div className="flex min-w-0 items-start gap-3">
+                                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
+                                    <Pill className="size-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-neutral-950">
+                                        {readyDirectMedicines.toLocaleString('id-ID')} obat langsung siap diserahkan
+                                    </p>
+                                    <p className="mt-1 text-xs text-neutral-500">
+                                        {canManageDirectMedicine
+                                            ? 'Rekomendasi atau persetujuan dokter telah terverifikasi dan menunggu telaah serta penyerahan apoteker.'
+                                            : 'Rekomendasi atau persetujuan dokter menunggu penyerahan oleh apoteker yang berwenang.'}
+                                    </p>
+                                </div>
+                            </div>
+                            {canManageDirectMedicine && (
+                                <Button asChild size="sm">
+                                    <Link href="/farmasi/pemberian-obat">Siapkan &amp; serahkan</Link>
+                                </Button>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
 
                 <Card>
                     <CardHeader>

@@ -80,6 +80,7 @@ test('service report links respect admin and clinical role destinations', async 
         ['admin', 'examinations', null],
         ['perawat', 'procedures', '/perawat/laporan-tindakan'],
         ['dokter', 'examinations', '/dokter/laporan-pemeriksaan'],
+        ['dokter', 'direct', '/dokter/laporan/obat-langsung'],
         ['admin', 'stock', '/laporan/stok'],
         ['super_admin', 'stock', '/laporan/stok'],
         ['admin', 'external', null],
@@ -1008,18 +1009,18 @@ test('completed dispensing displays the historical quantity independently of cur
 
 test('pharmacy direct request captures medicine and safe-use instructions for doctor verification', async () => {
     const html = await renderPage('farmasi/pemberian-obat/form', {
-        search: '',
-        patients: [{ id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: 'Alergi penisilin' }],
+        initialPatient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: 'Alergi penisilin' },
         medicines: [{ id: 1, name: 'Parasetamol', unit: 'tablet', stock: 10 }],
         doctors: [{ id: 2, name: 'dr. Uji' }],
     });
     assert.match(html, /Permintaan obat langsung/);
+    assert.match(html, /Kembali ke obat langsung/);
     assert.match(html, /Dokter tujuan \(opsional\)/);
     assert.match(html, /Catatan atau keluhan untuk dokter/);
     assert.match(html, /Kirim permintaan verifikasi/);
     assert.doesNotMatch(html, /Catatan konseling dan pemahaman penerima|Catat dan serahkan obat/);
-    assert.match(html, /Pilih dari daftar/);
-    assert.match(html, /Cari pasien/);
+    assert.match(html, /Pasien Terdaftar/);
+    assert.match(html, /Dari Kepesertaan/);
     assert.match(html, /role="tablist"/);
     assert.match(html, /Obat dan aturan pakai/);
 });
@@ -1028,13 +1029,64 @@ test('pharmacy operational pages show today before the full history', async () =
     const direct = await renderPage('farmasi/pemberian-obat/index', {
         stats: { ready: 1, waiting: 1, todayDispensed: 1, allDispensed: 2 },
         filters: { search: '', status: '', dari: '', sampai: '' }, canManageDirectMedicine: true,
-        readyRecords: pageOf([{ id: 1, number: 'FMD-1', date: '31/10/2026 10:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', pharmacist: 'Petugas', status: 'siap_diserahkan', source: 'Rekomendasi dokter', doctor: 'dr. Uji', adjustedFrom: null, rejectionReason: null, printUrl: null, handoverUrl: '/farmasi/pemberian-obat/1/serahkan', cancelUrl: null }]),
+        readyRecords: pageOf([{ id: 1, number: 'FMD-1', date: '31/10/2026 10:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '3 x 1 tablet', pharmacist: 'Petugas', status: 'siap_diserahkan', source: 'Rekomendasi dokter', doctor: 'dr. Uji', adjustedFrom: null, rejectionReason: null, printUrl: null, handoverUrl: '/farmasi/pemberian-obat/1/serahkan', cancelUrl: null }]),
         waitingRecords: pageOf([]), historyRecords: pageOf([]),
     });
-    assert.ok(direct.indexOf('Siap Diserahkan') < direct.indexOf('Menunggu Verifikasi Dokter'));
-    assert.ok(direct.indexOf('Menunggu Verifikasi Dokter') < direct.indexOf('Riwayat Obat Langsung'));
+    assert.ok(direct.indexOf('Siap diserahkan') < direct.indexOf('Menunggu verifikasi dokter'));
+    assert.ok(direct.indexOf('Menunggu verifikasi dokter') < direct.indexOf('Riwayat obat langsung'));
     assert.match(direct, /href="\/farmasi\/pemberian-obat\/baru"/);
     assert.match(direct, /href="\/farmasi\/pemberian-obat\/1\/serahkan"/);
+
+    const doctorIndex = await renderPage('dokter/obat-langsung/index', {
+        stats: { waiting: 1, ready: 1, dispensedToday: 0, myRecommendations: 1 },
+        filters: { search: '', status: '', dari: '', sampai: '' },
+        pendingRequests: pageOf([{ id: 1, number: 'FMD-2', status: 'menunggu_verifikasi', date: '31/10/2026 10:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: null, medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '3 x 1', stock: 10, pharmacistNotes: 'Demam', doctor: null, source: 'Permintaan apoteker', adjustedFrom: null, rejectionReason: null, verifyUrl: '/dokter/obat-langsung/1/verifikasi', cancelUrl: null, printUrl: null }]),
+        records: pageOf([]),
+    });
+    assert.match(doctorIndex, /Perlu verifikasi/);
+    assert.match(doctorIndex, /Riwayat obat langsung/);
+    assert.match(doctorIndex, /Filter/);
+    assert.match(doctorIndex, /href="\/dokter\/obat-langsung\/baru"/);
+
+    const doctorForm = await renderPage('dokter/obat-langsung/form', {
+        selectedPatientId: 1,
+        initialPatient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: null },
+        medicines: [{ id: 1, name: 'Parasetamol', unit: 'tablet', stock: 10 }],
+    });
+    assert.match(doctorForm, /Rekomendasi obat langsung/);
+    assert.match(doctorForm, /Kembali ke obat langsung/);
+    assert.match(doctorForm, /Pasien Terdaftar/);
+    assert.match(doctorForm, /Dari Kepesertaan/);
+
+    const doctorReport = await renderPage('dokter/obat-langsung/laporan', {
+        filters: { dari: '', sampai: '', search: '', status: '' },
+        stats: { total: 1, dispensed: 1, patients: 1, items: 1 },
+        rows: pageOf([{ id: 1, date: '31/10/2026 10:30', number: 'FMD-20261031-DOC1', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '3 x 1', source: 'Rekomendasi dokter', status: 'diserahkan', pharmacist: 'apt. Uji', printUrl: '/dokter/obat-langsung/1/cetak?asal=laporan' }]),
+        exportUrl: '/dokter/laporan/obat-langsung/export',
+    });
+    assert.match(doctorReport, /Laporan obat langsung/);
+    assert.match(doctorReport, /Ekspor Excel/);
+    assert.match(doctorReport, /Filter/);
+    assert.match(doctorReport, /Rekomendasi dokter/);
+    assert.match(doctorReport, /Diserahkan/);
+
+    const handoverForm = await renderPage('farmasi/pemberian-obat/serahkan', {
+        record: { id: 1, number: 'FMD-3', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: null, medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '3 x 1', source: 'Rekomendasi dokter', doctor: 'dr. Uji', verifiedAt: '31/10/2026 10:15', doctorClinicalChecked: true, doctorCounselingGiven: true, doctorNotes: null, adjustedFrom: null },
+    });
+    assert.match(handoverForm, /Siapkan &amp; serahkan obat langsung/);
+    assert.match(handoverForm, /Kembali ke obat langsung/);
+    assert.match(handoverForm, /Konfirmasi penyerahan &amp; potong stok/);
+
+    const aggregateReport = await renderPage('laporan/obat-langsung-agregat', {
+        filters: { from: '2026-10-01', to: '2026-10-31', clinic: '' },
+        canChooseClinic: true,
+        statuses: [{ clinicId: 1, clinic: 'Poli Umum', clinicType: 'umum', source: 'farmasi', status: 'diserahkan', total: 3 }],
+        medicines: [{ clinicId: 1, clinic: 'Poli Umum', clinicType: 'umum', medicineId: 1, medicineCode: 'OB-01', medicine: 'Parasetamol', unit: 'tablet', quantity: 6, total: 3 }],
+        exportUrl: '/admin/laporan/obat-langsung/export',
+    });
+    assert.match(aggregateReport, /Laporan obat langsung/);
+    assert.match(aggregateReport, /Permintaan apoteker/);
+    assert.match(aggregateReport, /Diserahkan/);
 
     const handover = await renderPage('pelayanan/farmasi/index', {
         stats: { today: 1, waiting: 1, processing: 0, completed: 0 }, date: '', search: '',
@@ -2126,8 +2178,8 @@ for (const [role, clinicType, dashboard, primary, categories, linkCount] of [
     ['pendaftaran', null, '/pendaftaran', '/pendaftaran/pendaftaran-baru', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Laporan', 'Akun'], 9],
     ['perawat', 'umum', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
     ['perawat', 'gigi', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
-    ['dokter', 'umum', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 14],
-    ['dokter', 'gigi', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 14],
+    ['dokter', 'umum', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 15],
+    ['dokter', 'gigi', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 15],
     ['farmasi', null, '/farmasi/dashboard', '/pelayanan/farmasi', ['Ringkasan', 'Operasional', 'Pengelolaan obat', 'Laporan', 'Akun'], 10],
 ]) {
     test(role + ' ' + (clinicType ?? '') + ' groups its menus and places primary work immediately after dashboard', async () => {

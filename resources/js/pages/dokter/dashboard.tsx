@@ -38,13 +38,34 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                     <StatCard description="Pemeriksaan dokter selesai dan diteruskan ke tahap layanan berikutnya" href="/dokter/kunjungan" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan selesai" value={stats.completedToday} />
                 </section>
                 <FollowUp data={followUp} />
-                {pendingDirectMedicines > 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6"><p className="text-sm font-medium">{pendingDirectMedicines} permintaan obat langsung perlu verifikasi.</p><Button asChild size="sm"><Link href="/dokter/obat-langsung">Verifikasi</Link></Button></CardContent></Card>}
+                {pendingDirectMedicines > 0 && (
+                    <Card>
+                        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 pt-5 sm:p-6 sm:pt-6">
+                            <div className="flex min-w-0 items-start gap-3">
+                                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
+                                    <Pill className="size-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-neutral-950">
+                                        {pendingDirectMedicines.toLocaleString('id-ID')} permintaan obat langsung perlu verifikasi
+                                    </p>
+                                    <p className="mt-1 text-xs text-neutral-500">
+                                        Tinjau indikasi klinis, dosis, dan riwayat alergi pasien sebelum obat dapat diserahkan oleh apoteker.
+                                    </p>
+                                </div>
+                            </div>
+                            <Button asChild size="sm">
+                                <Link href="/dokter/obat-langsung">Verifikasi permintaan</Link>
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
                 <Card>
                     <CardHeader>
                         <CardTitle>Akses cepat</CardTitle>
                         <CardDescription>Buka antrean pemeriksaan, tindakan, dan data pasien yang sering digunakan.</CardDescription>
                     </CardHeader>
-                    <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                         <QuickLink href="/pelayanan/pemeriksaan" icon={<Stethoscope className="size-4" />} label="Antrean pemeriksaan" />
                         <QuickLink href="/dokter/kunjungan" icon={<ClipboardList className="size-4" />} label="Kunjungan saya" />
                         <QuickLink href="/dokter/pasien" icon={<UsersRound className="size-4" />} label="Daftar pasien" />

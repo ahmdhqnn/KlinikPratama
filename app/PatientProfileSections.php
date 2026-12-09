@@ -101,7 +101,7 @@ final class PatientProfileSections
                 'unit' => $record->obat?->satuan_kecil,
                 'instruction' => $record->aturan_pakai,
                 'status' => $record->status,
-                'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+                'source' => $record->sourceLabel(),
                 'doctor' => $record->verifiedBy?->name,
                 'doctorClinicalChecked' => $record->doctor_clinical_checked,
                 'doctorCounselingGiven' => $record->doctor_counseling_given,

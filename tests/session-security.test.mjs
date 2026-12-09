@@ -117,3 +117,37 @@ test('account changes across tabs hide the old account without sending a logout 
     assert.equal(browser.requests.length, 0);
     browser.cleanup();
 });
+
+test('back navigation skips transient one-time handover form URLs after dispensing', () => {
+    const navSource = readFileSync(new URL('../resources/js/lib/navigation.ts', import.meta.url), 'utf8');
+    const navCompiled = ts.transpileModule(navSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+    const storage = new Map();
+    const visited = [];
+    const navExports = {};
+    const windowObj = {
+        location: { origin: 'http://localhost:8000', pathname: '/farmasi/pemberian-obat/1/cetak', search: '' },
+        document: { referrer: 'http://localhost:8000/farmasi/pemberian-obat/1/serahkan' },
+        sessionStorage: {
+            getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+            setItem: (key, value) => storage.set(key, value),
+        },
+    };
+    runInNewContext(navCompiled, {
+        exports: navExports,
+        window: windowObj,
+        URL,
+        require(name) {
+            if (name === '@inertiajs/react') {
+                return { router: { visit: (url) => visited.push(url), on() {} } };
+            }
+            throw new Error(`Unexpected dependency: ${name}`);
+        },
+    });
+
+    navExports.recordNavigationVisit('/farmasi/pemberian-obat?status=siap_diserahkan');
+    navExports.recordNavigationVisit('/farmasi/pemberian-obat/1/serahkan');
+    navExports.recordNavigationVisit('/farmasi/pemberian-obat/1/cetak');
+    navExports.returnToPreviousScreen('/farmasi/pemberian-obat');
+
+    assert.deepEqual(visited, ['/farmasi/pemberian-obat?status=siap_diserahkan']);
+});

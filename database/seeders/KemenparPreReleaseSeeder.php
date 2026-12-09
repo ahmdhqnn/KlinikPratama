@@ -34,6 +34,7 @@ use App\Models\Resep;
 use App\Models\ResepObat;
 use App\Models\RuangPoli;
 use App\Models\Screening;
+use App\Models\StokMutasi;
 use App\Models\SuratMedis;
 use App\Models\Tindakan;
 use App\Models\TindakanKunjungan;
@@ -42,6 +43,7 @@ use App\PersediaanRecorder;
 use App\ProcedureConsentService;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -386,7 +388,7 @@ class KemenparPreReleaseSeeder extends Seeder
             );
             $med->update($spec + ['is_active' => true]);
 
-            if ($batchNumber !== null && ! ObatBatch::query()->where('obat_id', $med->id)->where('nomor_batch', $batchNumber)->exists()) {
+            if ($batchNumber !== null && ! ObatBatch::query()->where('obat_id', $med->id)->where('depo_id', $depoUmum->id)->where('nomor_batch', $batchNumber)->exists()) {
                 app(PersediaanRecorder::class)->receive($med->id, [
                     'depo_id' => $depoUmum->id,
                     'nomor_batch' => $batchNumber,
@@ -398,7 +400,7 @@ class KemenparPreReleaseSeeder extends Seeder
             }
             if ($batchNumber !== null && in_array($spec['kode'], $dentalDepoCodes, true)) {
                 $dentalBatch = $batchNumber.'-PG';
-                if (! ObatBatch::query()->where('obat_id', $med->id)->where('nomor_batch', $dentalBatch)->exists()) {
+                if (! ObatBatch::query()->where('obat_id', $med->id)->where('depo_id', $depoGigi->id)->where('nomor_batch', $dentalBatch)->exists()) {
                     app(PersediaanRecorder::class)->receive($med->id, [
                         'depo_id' => $depoGigi->id,
                         'nomor_batch' => $dentalBatch,
@@ -1086,7 +1088,7 @@ class KemenparPreReleaseSeeder extends Seeder
 
         // Skenario 6: Kunjungan Selesai Lengkap + RME Final + Farmasi Selesai + Surat Sakit & Resume Medis ber-QR! (status: selesai)
         $visitDone = $ensureVisit('0105', $patients['pns_sdm'], $poliUmum, $ruangUmum, $dokterUmum, 'selesai', 5, 'Demam akut, nyeri ulu hati, dan lemas sejak 2 hari');
-        if (! $visitDone->pemeriksaan) {
+        DB::transaction(function () use ($visitDone, $perawatUmum, $users, $dokterUmum, $apotekerUmum, $medicines, $dateTag): void {
             Screening::query()->firstOrCreate(
                 ['kunjungan_id' => $visitDone->id],
                 [
@@ -1109,119 +1111,145 @@ class KemenparPreReleaseSeeder extends Seeder
                     'signature_path_snapshot' => $users['perawat_umum']->signature_path,
                 ]
             );
-            $examDone = Pemeriksaan::query()->create([
-                'kunjungan_id' => $visitDone->id,
-                'dokter_id' => $dokterUmum->id,
-                'started_at' => now()->subMinutes(78),
-                'anamnesis' => 'Febris hari ke-2 disertai odinofagia ringan dan nyeri tekan epigastrium minimal.',
-                'pemeriksaan_fisik' => 'KU tampak sakit ringan, kompos mentis. Faring hiperemis (+), tonsil T1-T1. Abdomen supel, nyeri tekan epigastrium ringan (+).',
-                'edukasi' => 'Istirahat cukup 2 hari, minum air putih minimal 2 liter/hari, makan porsi kecil tapi sering, hindari kopi dan makanan pedas.',
-                'non_farmakologis' => 'Istirahat rumah 2 hari dan kompres hangat bila demam.',
-                'kondisi_akhir' => 'Stabil, sadar penuh, rawat jalan dengan obat oral',
-                'disposisi' => 'pulang',
-                'kontrol_berikutnya' => today()->addDays(3)->toDateString(),
-                'status' => 'selesai',
-                'signed_at' => now()->subMinutes(65),
-                'signed_by_user_id' => $users['dokter_umum']->id,
-                'signature_path_snapshot' => $users['dokter_umum']->signature_path,
-            ]);
-            Diagnosa::query()->create([
-                'pemeriksaan_id' => $examDone->id,
-                'kode_icd10' => 'J06.9',
-                'code_system' => 'icd10_who',
-                'coding_status' => 'verified',
-                'nama_diagnosa' => 'Infeksi saluran napas atas akut, tidak spesifik',
-                'jenis' => 'utama',
-            ]);
-            Diagnosa::query()->create([
-                'pemeriksaan_id' => $examDone->id,
-                'kode_icd10' => 'K30',
-                'code_system' => 'icd10_who',
-                'coding_status' => 'verified',
-                'nama_diagnosa' => 'Dispepsia fungsional',
-                'jenis' => 'tambahan',
-            ]);
-            $rxDone = Resep::query()->create([
-                'no_resep' => "RSP-KP-{$dateTag}-0105",
-                'kunjungan_id' => $visitDone->id,
-                'dokter_id' => $dokterUmum->id,
-                'status' => 'selesai',
-            ]);
-            $itemPcm = ResepObat::query()->create([
-                'resep_id' => $rxDone->id,
-                'obat_id' => $medicines['KP-OBT-01']->id,
-                'nama_obat' => $medicines['KP-OBT-01']->nama,
-                'jumlah' => 10,
-                'satuan' => 'Tablet',
-                'rute_pemberian' => 'oral',
-                'aturan_pakai' => '3 x 1 tablet sesudah makan bila suhu ≥ 37,5°C',
-                'jenis' => 'jadi',
-                'stok_dikurangi' => true,
-            ]);
-            $itemOmp = ResepObat::query()->create([
-                'resep_id' => $rxDone->id,
-                'obat_id' => $medicines['KP-OBT-08']->id,
-                'nama_obat' => $medicines['KP-OBT-08']->nama,
-                'jumlah' => 10,
-                'satuan' => 'Kapsul',
-                'rute_pemberian' => 'oral',
-                'aturan_pakai' => '2 x 1 kapsul 30 menit sebelum makan',
-                'jenis' => 'jadi',
-                'stok_dikurangi' => true,
-            ]);
-            app(ClinicalNoteRecorder::class)->recordFinal($examDone, app(ClinicalNoteRecorder::class)->snapshot($visitDone->fresh(), $examDone), $users['dokter_umum']->id);
 
-            $farmasiDone = Farmasi::query()->create([
-                'kunjungan_id' => $visitDone->id,
-                'resep_id' => $rxDone->id,
-                'petugas_id' => $apotekerUmum->id,
-                'status' => 'selesai',
-                'prepared_at' => now()->subMinutes(58),
-                'dispensed_by' => $users['apoteker_umum']->id,
-                'dispensed_at' => now()->subMinutes(50),
-                'catatan' => 'Obat telah diserahkan lengkap disertai edukasi cara minum sebelum dan sesudah makan.',
-            ]);
-            foreach ([[$itemPcm, $medicines['KP-OBT-01'], 10], [$itemOmp, $medicines['KP-OBT-08'], 10]] as [$rxRow, $medModel, $qty]) {
-                $fItem = FarmasiItem::query()->create([
-                    'farmasi_id' => $farmasiDone->id,
-                    'resep_obat_id' => $rxRow->id,
-                    'obat_id' => $medModel->id,
-                    'jumlah_diberikan' => $qty,
-                    'aturan_pakai' => $rxRow->aturan_pakai,
+            $examDone = $visitDone->pemeriksaan()->first();
+            $isNewExam = $examDone === null;
+            if ($isNewExam) {
+                $examDone = Pemeriksaan::query()->create([
+                    'kunjungan_id' => $visitDone->id,
+                    'dokter_id' => $dokterUmum->id,
+                    'started_at' => now()->subMinutes(78),
+                    'anamnesis' => 'Febris hari ke-2 disertai odinofagia ringan dan nyeri tekan epigastrium minimal.',
+                    'pemeriksaan_fisik' => 'KU tampak sakit ringan, kompos mentis. Faring hiperemis (+), tonsil T1-T1. Abdomen supel, nyeri tekan epigastrium ringan (+).',
+                    'edukasi' => 'Istirahat cukup 2 hari, minum air putih minimal 2 liter/hari, makan porsi kecil tapi sering, hindari kopi dan makanan pedas.',
+                    'non_farmakologis' => 'Istirahat rumah 2 hari dan kompres hangat bila demam.',
+                    'kondisi_akhir' => 'Stabil, sadar penuh, rawat jalan dengan obat oral',
+                    'disposisi' => 'pulang',
+                    'kontrol_berikutnya' => today()->addDays(3)->toDateString(),
+                    'status' => 'selesai',
+                    'signed_at' => now()->subMinutes(65),
+                    'signed_by_user_id' => $users['dokter_umum']->id,
+                    'signature_path_snapshot' => $users['dokter_umum']->signature_path,
                 ]);
-                app(PersediaanRecorder::class)->issue($medModel->id, $qty, $users['apoteker_umum'], $visitDone, 'Farmasi', $farmasiDone->id, $fItem->id);
+                Diagnosa::query()->create([
+                    'pemeriksaan_id' => $examDone->id,
+                    'kode_icd10' => 'J06.9',
+                    'code_system' => 'icd10_who',
+                    'coding_status' => 'verified',
+                    'nama_diagnosa' => 'Infeksi saluran napas atas akut, tidak spesifik',
+                    'jenis' => 'utama',
+                ]);
+                Diagnosa::query()->create([
+                    'pemeriksaan_id' => $examDone->id,
+                    'kode_icd10' => 'K30',
+                    'code_system' => 'icd10_who',
+                    'coding_status' => 'verified',
+                    'nama_diagnosa' => 'Dispepsia fungsional',
+                    'jenis' => 'tambahan',
+                ]);
             }
-            $visitDone->forceFill(['finished_at' => now()->subMinutes(50)])->save();
+
+            $rxDone = Resep::query()->firstOrCreate(
+                ['kunjungan_id' => $visitDone->id],
+                [
+                    'no_resep' => "RSP-KP-{$dateTag}-0105",
+                    'dokter_id' => $dokterUmum->id,
+                    'status' => 'selesai',
+                ]
+            );
+            $itemPcm = ResepObat::query()->firstOrCreate(
+                ['resep_id' => $rxDone->id, 'obat_id' => $medicines['KP-OBT-01']->id],
+                [
+                    'nama_obat' => $medicines['KP-OBT-01']->nama,
+                    'jumlah' => 10,
+                    'satuan' => 'Tablet',
+                    'rute_pemberian' => 'oral',
+                    'aturan_pakai' => '3 x 1 tablet sesudah makan bila suhu ≥ 37,5°C',
+                    'jenis' => 'jadi',
+                    'stok_dikurangi' => true,
+                ]
+            );
+            $itemOmp = ResepObat::query()->firstOrCreate(
+                ['resep_id' => $rxDone->id, 'obat_id' => $medicines['KP-OBT-08']->id],
+                [
+                    'nama_obat' => $medicines['KP-OBT-08']->nama,
+                    'jumlah' => 10,
+                    'satuan' => 'Kapsul',
+                    'rute_pemberian' => 'oral',
+                    'aturan_pakai' => '2 x 1 kapsul 30 menit sebelum makan',
+                    'jenis' => 'jadi',
+                    'stok_dikurangi' => true,
+                ]
+            );
+            if ($isNewExam) {
+                app(ClinicalNoteRecorder::class)->recordFinal($examDone, app(ClinicalNoteRecorder::class)->snapshot($visitDone->fresh(), $examDone), $users['dokter_umum']->id);
+            }
+
+            $farmasiDone = Farmasi::query()->firstOrCreate(
+                ['kunjungan_id' => $visitDone->id],
+                [
+                    'resep_id' => $rxDone->id,
+                    'petugas_id' => $apotekerUmum->id,
+                    'status' => 'selesai',
+                    'prepared_at' => now()->subMinutes(58),
+                    'dispensed_by' => $users['apoteker_umum']->id,
+                    'dispensed_at' => now()->subMinutes(50),
+                    'catatan' => 'Obat telah diserahkan lengkap disertai edukasi cara minum sebelum dan sesudah makan.',
+                ]
+            );
+            foreach ([[$itemPcm, $medicines['KP-OBT-01'], 10], [$itemOmp, $medicines['KP-OBT-08'], 10]] as [$rxRow, $medModel, $qty]) {
+                $fItem = FarmasiItem::query()->firstOrCreate(
+                    ['farmasi_id' => $farmasiDone->id, 'resep_obat_id' => $rxRow->id],
+                    [
+                        'obat_id' => $medModel->id,
+                        'jumlah_diberikan' => $qty,
+                        'aturan_pakai' => $rxRow->aturan_pakai,
+                    ]
+                );
+                if (! StokMutasi::query()->where('kunjungan_id', $visitDone->id)->where('farmasi_item_id', $fItem->id)->exists()) {
+                    app(PersediaanRecorder::class)->issue($medModel->id, $qty, $users['apoteker_umum'], $visitDone, 'Farmasi', $farmasiDone->id, $fItem->id);
+                }
+            }
+            if ($visitDone->finished_at === null) {
+                $visitDone->forceFill(['finished_at' => now()->subMinutes(50)])->save();
+            }
 
             // Terbitkan Surat Istirahat Sakit & Resume Medis Resmi Kemenpar dengan QR Verification
-            $snapshot = app(MedicalLetterData::class)->snapshot($visitDone->fresh(), $dokterUmum, today());
-            $suratSakit = SuratMedis::query()->create([
-                'kunjungan_id' => $visitDone->id,
-                'dokter_id' => $dokterUmum->id,
-                'jenis' => 'sakit',
-                'nomor_surat' => 'SKS/0001/KP/'.today()->format('m/Y'),
-                'tanggal' => today(),
-                'konten' => 'Dianjurkan beristirahat cukup dan kontrol kembali bila demam masih berlanjut.',
-                'document_data' => $snapshot + [
-                    'details' => [
-                        'rest_start' => today()->toDateString(),
-                        'rest_end' => today()->addDay()->toDateString(),
-                    ],
-                    'replacement' => null,
-                ],
-            ]);
-            app(MedicalDocumentVerificationService::class)->issue($suratSakit, $users['dokter_umum']);
-
-            $resumeMedis = SuratMedis::query()->create([
-                'kunjungan_id' => $visitDone->id,
-                'dokter_id' => $dokterUmum->id,
-                'jenis' => 'ringkasan',
-                'nomor_surat' => 'RSM/0001/KP/'.today()->format('m/Y'),
-                'tanggal' => today(),
-                'konten' => null,
-                'document_data' => $snapshot + ['details' => [], 'replacement' => null],
-            ]);
-            app(MedicalDocumentVerificationService::class)->issue($resumeMedis, $users['dokter_umum']);
-        }
+            $hasSakit = SuratMedis::query()->where('kunjungan_id', $visitDone->id)->where('jenis', 'sakit')->exists();
+            $hasRingkasan = SuratMedis::query()->where('kunjungan_id', $visitDone->id)->where('jenis', 'ringkasan')->exists();
+            if (! $hasSakit || ! $hasRingkasan) {
+                $snapshot = app(MedicalLetterData::class)->snapshot($visitDone->fresh(), $dokterUmum, today());
+                if (! $hasSakit) {
+                    $suratSakit = SuratMedis::query()->create([
+                        'kunjungan_id' => $visitDone->id,
+                        'dokter_id' => $dokterUmum->id,
+                        'jenis' => 'sakit',
+                        'nomor_surat' => 'SKS/0001/KP/'.today()->format('m/Y'),
+                        'tanggal' => today(),
+                        'konten' => 'Dianjurkan beristirahat cukup dan kontrol kembali bila demam masih berlanjut.',
+                        'document_data' => $snapshot + [
+                            'details' => [
+                                'rest_start' => today()->toDateString(),
+                                'rest_end' => today()->addDay()->toDateString(),
+                            ],
+                            'replacement' => null,
+                        ],
+                    ]);
+                    app(MedicalDocumentVerificationService::class)->issue($suratSakit, $users['dokter_umum']);
+                }
+                if (! $hasRingkasan) {
+                    $resumeMedis = SuratMedis::query()->create([
+                        'kunjungan_id' => $visitDone->id,
+                        'dokter_id' => $dokterUmum->id,
+                        'jenis' => 'ringkasan',
+                        'nomor_surat' => 'RSM/0001/KP/'.today()->format('m/Y'),
+                        'tanggal' => today(),
+                        'konten' => null,
+                        'document_data' => $snapshot + ['details' => [], 'replacement' => null],
+                    ]);
+                    app(MedicalDocumentVerificationService::class)->issue($resumeMedis, $users['dokter_umum']);
+                }
+            }
+        });
     }
 }

@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 const NAV_STACK_KEY = 'klinik:nav-stack';
 const MAX_NAV_STACK = 30;
 const IGNORED_PATH_PREFIXES = ['/login', '/logout', '/bantuan-akses', '/verifikasi'];
+const IGNORED_PATH_PATTERNS = [/^\/farmasi\/pemberian-obat\/[^/]+\/serahkan$/];
 
 let trackerInstalled = false;
 
@@ -69,7 +70,10 @@ function normalizeRelativeUrl(rawUrl: string): string | null {
         }
 
         const path = parsed.pathname.replace(/\/+$/, '') || '/';
-        if (IGNORED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+        if (
+            IGNORED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
+            IGNORED_PATH_PATTERNS.some((pattern) => pattern.test(path))
+        ) {
             return null;
         }
 

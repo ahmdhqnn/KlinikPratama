@@ -7,6 +7,7 @@ use App\Http\Controllers\AggregateClinicalReportController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosisCodingCorrectionController;
+use App\Http\Controllers\DirectMedicinePatientSearchController;
 use App\Http\Controllers\DokterDashboardController;
 use App\Http\Controllers\DokterObatLangsungController;
 use App\Http\Controllers\DokterTindakanController;
@@ -179,6 +180,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('pasien/kunjungan/{kunjungan}', [FarmasiMandiriController::class, 'patientVisit'])->name('pasien.kunjungan');
         Route::get('pemberian-obat', [FarmasiMandiriController::class, 'index'])->name('pemberian-obat.index');
         Route::get('pemberian-obat/baru', [FarmasiMandiriController::class, 'create'])->name('pemberian-obat.create');
+        Route::get('pemberian-obat/pasien/search', [DirectMedicinePatientSearchController::class, 'patients'])->name('pemberian-obat.patients.search');
+        Route::get('pemberian-obat/kepesertaan/search', [DirectMedicinePatientSearchController::class, 'members'])->name('pemberian-obat.members.search');
         Route::post('pemberian-obat', [FarmasiMandiriController::class, 'store'])->name('pemberian-obat.store');
         Route::get('pemberian-obat/{farmasiMandiri}/serahkan', [FarmasiMandiriController::class, 'handoverForm'])->name('pemberian-obat.handover.form');
         Route::post('pemberian-obat/{farmasiMandiri}/serahkan', [FarmasiMandiriController::class, 'handover'])->name('pemberian-obat.handover');
@@ -192,6 +195,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
     Route::prefix('dokter')->name('dokter.')->middleware(EnsureRole::class.':dokter')->group(function (): void {
         Route::get('obat-langsung', [DokterObatLangsungController::class, 'index'])->name('obat-langsung.index');
         Route::get('obat-langsung/baru', [DokterObatLangsungController::class, 'create'])->name('obat-langsung.create');
+        Route::get('obat-langsung/pasien/search', [DirectMedicinePatientSearchController::class, 'patients'])->name('obat-langsung.patients.search');
+        Route::get('obat-langsung/kepesertaan/search', [DirectMedicinePatientSearchController::class, 'members'])->name('obat-langsung.members.search');
         Route::post('obat-langsung', [DokterObatLangsungController::class, 'store'])->name('obat-langsung.store');
         Route::post('obat-langsung/{farmasiMandiri}/verifikasi', [DokterObatLangsungController::class, 'verify'])->name('obat-langsung.verify');
         Route::post('obat-langsung/{farmasiMandiri}/batal', [DokterObatLangsungController::class, 'cancel'])->name('obat-langsung.cancel');
@@ -203,6 +208,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('stok-obat', [DokterDashboardController::class, 'stock'])->name('stok-obat');
         Route::get('laporan-pemeriksaan', [DokterDashboardController::class, 'appointments'])->name('laporan-pemeriksaan');
         Route::get('laporan-pemeriksaan/export', [DokterDashboardController::class, 'exportExaminations'])->name('laporan-pemeriksaan.export');
+        Route::get('laporan/obat-langsung/export', [DokterObatLangsungController::class, 'exportReport'])->name('laporan.obat-langsung.export');
+        Route::get('laporan/obat-langsung', [DokterObatLangsungController::class, 'report'])->name('laporan.obat-langsung');
         Route::get('laporan/{jenis}/export', [DokterDashboardController::class, 'exportActivityReport'])->where('jenis', 'tindakan|obat')->name('laporan.export');
         Route::get('laporan/{jenis}', [DokterDashboardController::class, 'reports'])->where('jenis', 'tindakan|obat')->name('laporan');
         Route::get('tindakan', [DokterTindakanController::class, 'index'])->name('tindakan');

@@ -37,6 +37,11 @@ class FarmasiMandiri extends Model
         'doctor_clinical_checked' => 'boolean', 'doctor_counseling_given' => 'boolean', 'adjusted_from' => 'array',
     ];
 
+    public function sourceLabel(): string
+    {
+        return $this->initiated_by_role === self::INITIATED_BY_DOCTOR ? 'Rekomendasi dokter' : 'Permintaan apoteker';
+    }
+
     public function scopeDispensed(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_DISPENSED);

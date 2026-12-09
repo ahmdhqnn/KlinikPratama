@@ -23,7 +23,7 @@ class FarmasiMandiriExport extends SafeSpreadsheetValueBinder implements FromQue
 
     public function headings(): array
     {
-        return ['Tanggal penyerahan', 'Nomor transaksi', 'No. RM', 'Nama pasien', 'Obat', 'Jumlah', 'Satuan', 'Aturan pakai', 'Sumber', 'Dokter Verifikator', 'Petugas'];
+        return ['Tanggal penyerahan', 'Nomor transaksi', 'No. RM', 'Nama pasien', 'Obat', 'Jumlah', 'Satuan', 'Aturan pakai', 'Sumber', 'Dokter verifikator', 'Petugas'];
     }
 
     public function map(mixed $record): array
@@ -34,7 +34,7 @@ class FarmasiMandiriExport extends SafeSpreadsheetValueBinder implements FromQue
         $values = [
             $record->diserahkan_pada->format('d/m/Y H:i'), $record->nomor, $record->pasien->no_rm, $record->pasien->nama,
             $record->obat->nama, $record->jumlah, $record->obat->satuan_kecil, $record->aturan_pakai,
-            $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            $record->sourceLabel(),
             $record->verifiedBy?->name ?? 'Catatan lama', $record->petugas->name,
         ];
 

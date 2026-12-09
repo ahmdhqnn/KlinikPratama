@@ -12,6 +12,7 @@ export function ServiceReportLinks({ kind, size = 'default' }: { kind: ReportKin
 
     if (kind === 'screening' && (role === 'perawat')) links = [{ href: '/perawat/laporan-pengkajian', label: 'Laporan pengkajian' }];
     if (kind === 'examinations' && (role === 'dokter')) links = [{ href: '/dokter/laporan-pemeriksaan', label: 'Laporan pemeriksaan' }];
+    if (kind === 'direct' && role === 'dokter') links = [{ href: '/dokter/laporan/obat-langsung', label: 'Laporan obat langsung' }];
     if (kind === 'procedures' && (role === 'perawat')) links = [{ href: '/perawat/laporan-tindakan', label: 'Laporan tindakan' }];
     if (['handover', 'direct', 'external', 'pharmacy-history'].includes(kind) && (role === 'farmasi')) {
         if (kind === 'handover' || kind === 'pharmacy-history') links.push({ href: '/farmasi/laporan/penyerahan-obat', label: 'Laporan penyerahan obat' });

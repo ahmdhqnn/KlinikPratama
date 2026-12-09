@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\ClinicScopeResolver;
 use App\Models\DepoObat;
 use App\Models\Nakes;
+use App\Models\Obat;
 use App\Models\Poliklinik;
 use App\Models\User;
+use App\PersediaanRecorder;
 use App\StaffAccountAccess;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\KemenparPreReleaseSeeder;
@@ -188,6 +190,42 @@ class ClinicScopeAndRoleSlotsTest extends TestCase
             }
         }
         Storage::disk('local')->assertExists('signatures/demo-admin_umum.png');
+    }
+
+    public function test_kemenpar_seeder_populates_clinic_depo_when_legacy_depo_already_has_same_batch_number(): void
+    {
+        Storage::fake('local');
+        $legacyDepo = DepoObat::create(['kode' => 'DEPO-KP-01', 'nama' => 'Depo Lama', 'is_active' => true]);
+        $legacyAdmin = User::factory()->create(['email' => 'admin@kemenpar.go.id', 'role' => 'super_admin']);
+        $paracetamol = Obat::create([
+            'kode' => 'KP-OBT-01',
+            'nama' => 'Paracetamol 500 mg',
+            'satuan_besar' => 'Box',
+            'satuan_kecil' => 'Tablet',
+            'konversi_satuan' => 100,
+            'stok' => 0,
+            'stok_minimum' => 30,
+            'jenis' => 'obat',
+            'is_active' => true,
+        ]);
+        app(PersediaanRecorder::class)->receive($paracetamol->id, [
+            'depo_id' => $legacyDepo->id,
+            'nomor_batch' => 'PCM-26A',
+            'expired_at' => today()->addYear()->toDateString(),
+            'jumlah' => 240,
+            'sumber' => 'distribusi',
+            'referensi' => 'BAST Lama',
+        ], $legacyAdmin);
+
+        $this->seed(KemenparPreReleaseSeeder::class);
+        $this->seed(KemenparPreReleaseSeeder::class);
+
+        $depoUmum = DepoObat::where('kode', 'DEPO-PU')->sole();
+        $this->assertDatabaseHas('obat_batch', [
+            'obat_id' => $paracetamol->id,
+            'depo_id' => $depoUmum->id,
+            'nomor_batch' => 'PCM-26A',
+        ]);
     }
 
     public function test_default_seeder_creates_the_canonical_scoped_accounts(): void
