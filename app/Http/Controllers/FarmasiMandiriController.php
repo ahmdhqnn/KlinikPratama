@@ -28,7 +28,7 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class FarmasiMandiriController extends Controller
 {
-    public function index(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
+    public function index(Request $request, FarmasiClinicResolver $pharmacyClinics, ClinicalAuditRecorder $audit): Response
     {
         $clinicId = $pharmacyClinics->clinicId($request->user());
         $canManageDirectMedicine = app(PharmacyStaffAccess::class)->current($request->user())?->qualification === 'apoteker';
@@ -46,6 +46,7 @@ class FarmasiMandiriController extends Controller
             ->latest('verified_at')->paginate(10, ['*'], 'ready_page')->withQueryString();
         $waitingRecords = (clone $scopedBase)->waitingVerification()->with(['pasien', 'obat'])
             ->latest('created_at')->paginate(10, ['*'], 'waiting_page')->withQueryString();
+        $audit->record($request, 'pharmacy.direct_list_view', metadata: ['clinic_id' => $clinicId]);
         $mapRecord = fn (FarmasiMandiri $record): array => [
             'id' => $record->id, 'status' => $record->status,
             'source' => $record->sourceLabel(),
@@ -124,7 +125,7 @@ class FarmasiMandiriController extends Controller
         return redirect()->route('farmasi.pemberian-obat.index')->with('success', 'Permintaan obat menunggu verifikasi dokter.');
     }
 
-    public function handoverForm(Request $request, FarmasiMandiri $farmasiMandiri, FarmasiClinicResolver $pharmacyClinics): Response
+    public function handoverForm(Request $request, FarmasiMandiri $farmasiMandiri, FarmasiClinicResolver $pharmacyClinics, ClinicalAuditRecorder $audit): Response
     {
         abort_unless(app(PharmacyStaffAccess::class)->current($request->user())?->qualification === 'apoteker', 403);
         $this->authorizeDirectRecord($request, $farmasiMandiri, $pharmacyClinics);
@@ -132,6 +133,8 @@ class FarmasiMandiriController extends Controller
             && $farmasiMandiri->doctor_clinical_checked && $farmasiMandiri->doctor_counseling_given
             && $farmasiMandiri->verified_by !== null, 404);
         $farmasiMandiri->load(['pasien', 'obat', 'verifiedBy']);
+        $audit->record($request, 'pharmacy.direct_handover_view', $farmasiMandiri->pasien_id,
+            metadata: ['record_id' => $farmasiMandiri->id, 'clinic_id' => $farmasiMandiri->poliklinik_id]);
 
         return Inertia::render('farmasi/pemberian-obat/serahkan', ['record' => [
             'id' => $farmasiMandiri->id, 'number' => $farmasiMandiri->nomor,
@@ -321,10 +324,11 @@ class FarmasiMandiriController extends Controller
         ]);
     }
 
-    public function report(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
+    public function report(Request $request, FarmasiClinicResolver $pharmacyClinics, ClinicalAuditRecorder $audit): Response
     {
         $clinicId = $pharmacyClinics->clinicId($request->user());
         $filters = $this->reportFilters($request);
+        $audit->record($request, 'pharmacy.direct_report_view', metadata: ['clinic_id' => $clinicId]);
         $accountId = $request->user()->isAdmin() ? null : $request->user()->id;
         $stats = $this->reportQuery($filters)->forClinic($clinicId)->when($accountId, fn (Builder $query, int $id) => $query->where('petugas_id', $id));
         $records = (clone $stats)->with(['pasien', 'obat', 'petugas', 'verifiedBy'])->latest('diserahkan_pada')->latest('id')->paginate(10)->withQueryString();
@@ -350,10 +354,11 @@ class FarmasiMandiriController extends Controller
         ]);
     }
 
-    public function export(Request $request, FarmasiClinicResolver $pharmacyClinics)
+    public function export(Request $request, FarmasiClinicResolver $pharmacyClinics, ClinicalAuditRecorder $audit)
     {
         $clinicId = $pharmacyClinics->clinicId($request->user());
         $filters = $this->reportFilters($request);
+        $audit->record($request, 'pharmacy.direct_report_export', metadata: ['clinic_id' => $clinicId]);
         $records = $this->reportQuery($filters)->forClinic($clinicId)
             ->when(! $request->user()->isAdmin(), fn (Builder $query) => $query->where('petugas_id', $request->user()->id));
 

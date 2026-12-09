@@ -71,7 +71,8 @@ class NakesInertiaTest extends TestCase
             'is_active' => true,
         ])->assertSessionHasNoErrors();
 
-        $staff = Nakes::query()->where('kode', 'SDM-001')->firstOrFail();
+        $staff = Nakes::query()->where('nama', 'dr. Dokter Uji')->firstOrFail();
+        $this->assertMatchesRegularExpression('/^SDM-MED-DOK-\d{6}$/', $staff->kode);
         $account = User::query()->where('email', 'dokter-uji@klinik.test')->firstOrFail();
         $this->assertSame($account->id, $staff->user_id);
         $this->assertSame('dokter', $account->role);
@@ -91,6 +92,7 @@ class NakesInertiaTest extends TestCase
             'is_active' => false,
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('nakes', ['id' => $staff->id, 'nama' => 'dr. Dokter Uji, Sp.PD', 'is_active' => false]);
+        $this->assertSame($staff->kode, $staff->fresh()->kode);
         $this->assertFalse($account->fresh()->is_active);
 
         $this->delete(route('master.nakes.destroy', $staff))->assertSessionHasNoErrors();
@@ -120,5 +122,23 @@ class NakesInertiaTest extends TestCase
 
         $this->assertSame('dokter', $staff->fresh()->jabatan);
         $this->assertSame('dokter', $doctorUser->fresh()->role);
+    }
+
+    public function test_position_change_regenerates_staff_code_and_clears_legacy_str_expiry(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $staff = Nakes::create([
+            'kode' => 'LEGACY-SDM', 'nama' => 'Petugas Uji', 'kategori' => 'medis',
+            'jabatan' => 'perawat', 'no_str' => 'STR-LAMA',
+            'str_berlaku_sampai' => today()->addYear(), 'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)->put(route('master.nakes.update', $staff), [
+            'kode' => 'KODE-DARI-KLIEN', 'nama' => 'Petugas Uji', 'kategori' => 'non_medis',
+            'jabatan' => 'lab', 'no_str' => 'STR-LAMA', 'is_active' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(sprintf('SDM-NON-LAB-%06d', $staff->id), $staff->fresh()->kode);
+        $this->assertNull($staff->fresh()->str_berlaku_sampai);
     }
 }

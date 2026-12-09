@@ -457,6 +457,72 @@ class ScreeningController extends Controller
             $screeningFields,
             array_map(fn (string $field): mixed => $kunjungan->screening?->getAttribute($field), $screeningFields),
         );
+        $previousVisit = Kunjungan::query()
+            ->where('pasien_id', $kunjungan->pasien_id)
+            ->where('status', '!=', 'batal')
+            ->where(fn ($query) => $query->whereDate('tanggal', '<', $kunjungan->tanggal)
+                ->orWhere(fn ($sameDay) => $sameDay->whereDate('tanggal', $kunjungan->tanggal)->where('id', '<', $kunjungan->id)))
+            ->where(fn ($query) => $query->whereHas('screening', fn ($screening) => $screening->whereNotNull('submitted_at'))
+                ->orWhereHas('pemeriksaan', fn ($examination) => $examination->whereNotNull('signed_at')))
+            ->with(['screening', 'pemeriksaan.clinicalNoteVersions', 'poliklinik'])->orderByDesc('tanggal')->orderByDesc('id')->first();
+        $carryFields = [
+            'status_alergi', 'riwayat_alergi', 'alergi_jenis', 'alergi_reaksi', 'alergi_keparahan',
+            'status_riwayat_penyakit', 'riwayat_penyakit', 'penyakit_nama', 'penyakit_keterangan',
+            'riwayat_penyakit_keluarga', 'status_riwayat_obat', 'riwayat_obat', 'tinggi_badan',
+            'riwayat_kondisi_khusus',
+        ];
+        if ($kunjungan->poliklinik?->jenis === 'gigi' && $previousVisit?->poliklinik?->jenis === 'gigi') {
+            array_push($carryFields, 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'kebiasaan_gigi_opsi',
+                'risiko_medis_gigi', 'risiko_medis_gigi_lainnya', 'riwayat_infeksi_gigi', 'riwayat_infeksi_gigi_lainnya',
+                'dental_medication_categories', 'dental_medication_categories_other');
+        }
+        $sourceScreening = $previousVisit?->screening?->submitted_at ? $previousVisit->screening : null;
+        $previousValues = $sourceScreening
+            ? array_filter($sourceScreening->only($carryFields), fn (mixed $value): bool => ! blank($value))
+            : [];
+        if ($previousVisit) {
+            $allergies = $this->allergies->forVisit($previousVisit);
+            if (filled($allergies['riwayat_alergi']) && $allergies['riwayat_alergi'] !== ($previousValues['riwayat_alergi'] ?? null)) {
+                foreach ($allergies as $field => $value) {
+                    $previousValues[$field] = $value;
+                }
+                $previousValues['status_alergi'] = app(ClinicalSafetyService::class)->isNegativeAllergyText($allergies['riwayat_alergi']) ? 'tidak_ada' : 'ada';
+            }
+            $clinicalHistory = $this->clinicalHistory->forVisit($previousVisit);
+            if (filled($clinicalHistory['riwayat_penyakit']) && $clinicalHistory['riwayat_penyakit'] !== ($previousValues['riwayat_penyakit'] ?? null)) {
+                $previousValues['status_riwayat_penyakit'] = preg_match('/^(pasien menyangkal|tidak ada)/i', $clinicalHistory['riwayat_penyakit']) ? 'tidak_ada' : 'ada';
+            }
+            foreach ($clinicalHistory as $field => $value) {
+                if ($field === 'riwayat_obat' && $sourceScreening === null) {
+                    continue;
+                }
+                if (filled($value)) {
+                    $previousValues[$field] = $value;
+                }
+            }
+        }
+        $generalCarryFields = ['special_needs_status', 'special_needs'];
+        if ($kunjungan->poliklinik?->jenis === 'umum') {
+            array_push($generalCarryFields, 'chronic', 'hospitalization_status', 'hospitalization', 'surgery_status', 'surgery');
+        }
+        $previousGeneral = Arr::only($sourceScreening?->general_assessment ?? [], $generalCarryFields);
+        if ($previousGeneral !== []) {
+            $previousValues['general_assessment'] = $previousGeneral;
+        }
+        $autoApplyHistory = $kunjungan->screening === null || (
+            $kunjungan->screening->submitted_at === null
+            && blank($kunjungan->screening->keluhan)
+            && blank($kunjungan->screening->status_alergi)
+            && blank($kunjungan->screening->status_riwayat_penyakit)
+            && blank($kunjungan->screening->riwayat_alergi)
+            && blank($kunjungan->screening->riwayat_penyakit)
+            && blank($kunjungan->screening->general_assessment)
+        );
+        if ($autoApplyHistory) {
+            foreach ($previousValues as $field => $value) {
+                $screeningValues[$field] = $value;
+            }
+        }
         foreach ([...$this->allergies->forVisit($kunjungan), ...$this->clinicalHistory->forVisit($kunjungan)] as $field => $value) {
             if ($field === 'riwayat_obat' && ($kunjungan->poliklinik?->jenis === 'gigi' || in_array($screeningValues['status_riwayat_obat'] ?? null, ['tidak_ada', 'belum_diketahui'], true))) {
                 continue;
@@ -492,6 +558,11 @@ class ScreeningController extends Controller
                 'doctor' => $kunjungan->dokter?->nama ?? 'Belum ditentukan',
                 'maternalApplicable' => ClinicalSafetyService::isReproductiveAgeFemale($kunjungan->pasien),
                 'screening' => [...$screeningValues, 'hpht' => $kunjungan->screening?->hpht?->format('Y-m-d'), 'vitals_measured_at' => $kunjungan->screening?->vitals_measured_at?->format('Y-m-d\\TH:i'), 'triaged_at' => $kunjungan->screening?->triaged_at?->format('Y-m-d\\TH:i')],
+                'historyPrefill' => $previousVisit && $previousValues !== [] ? [
+                    'visitDate' => $previousVisit->tanggal?->format('d/m/Y'),
+                    'values' => $previousValues,
+                    'applied' => $autoApplyHistory,
+                ] : null,
                 'versions' => $kunjungan->screening?->versionSummaries() ?? [],
                 'screeningRevision' => $kunjungan->screening?->revisionToken() ?? 'new',
                 'medicationCategories' => Screening::dentalMedicationCategories(),

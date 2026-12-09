@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -82,7 +83,6 @@ class NakesController extends Controller
                     'sip' => $staffMember->no_sip,
                     'sipExpiresAt' => $staffMember->sip_berlaku_sampai?->toDateString(),
                     'str' => $staffMember->no_str,
-                    'strExpiresAt' => $staffMember->str_berlaku_sampai?->toDateString(),
                     'phone' => $staffMember->telepon,
                     'email' => $staffMember->user?->email,
                     'accountActive' => $staffMember->user?->is_active && $staffMember->user->hasRole(...User::ROLES),
@@ -115,7 +115,7 @@ class NakesController extends Controller
                 ['value' => 'bidan', 'label' => 'Bidan'],
                 ['value' => 'terapis_gigi', 'label' => 'Terapis gigi dan mulut'],
                 ['value' => 'lab', 'label' => 'Petugas laboratorium'],
-                ['value' => 'farmasi', 'label' => 'Farmasi / Apoteker'],
+                ['value' => 'farmasi', 'label' => 'Farmasi / TTK'],
                 ['value' => 'apotek', 'label' => 'Apoteker'],
                 ['value' => 'pendaftaran', 'label' => 'Petugas pendaftaran'],
             ],
@@ -137,7 +137,6 @@ class NakesController extends Controller
         }
         $requiresLogin = $request->boolean('buat_akun');
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:30', 'unique:nakes,kode'],
             'nama' => ['required', 'string', 'max:200'],
             'nik' => ['nullable', 'digits:16'],
             'ihs_number' => ['nullable', 'string', 'max:32'],
@@ -149,7 +148,6 @@ class NakesController extends Controller
             'no_sip' => ['nullable', 'string', 'max:100'],
             'sip_berlaku_sampai' => ['nullable', 'date'],
             'no_str' => ['nullable', 'string', 'max:100', $this->uniqueStr()],
-            'str_berlaku_sampai' => ['nullable', 'date'],
             'telepon' => ['nullable', 'string', 'max:20'],
             'is_active' => ['boolean'],
             'buat_akun' => ['boolean'],
@@ -179,7 +177,7 @@ class NakesController extends Controller
             }
 
             $staffMember = Nakes::create([
-                'kode' => $data['kode'],
+                'kode' => 'TMP-'.Str::random(20),
                 'nama' => $data['nama'],
                 'nik' => $data['nik'] ?? null,
                 'ihs_number' => $data['ihs_number'] ?? null,
@@ -191,11 +189,12 @@ class NakesController extends Controller
                 'no_sip' => $data['no_sip'] ?? null,
                 'sip_berlaku_sampai' => $data['sip_berlaku_sampai'] ?? null,
                 'no_str' => $data['no_str'] ?? null,
-                'str_berlaku_sampai' => $data['str_berlaku_sampai'] ?? null,
+                'str_berlaku_sampai' => null,
                 'telepon' => $data['telepon'] ?? null,
                 'user_id' => $userId,
                 'is_active' => $isActive,
             ]);
+            $staffMember->update(['kode' => $this->staffCode($staffMember)]);
             if ($staffMember->jabatan === 'dokter' && $staffMember->is_active) {
                 $schedule->applyAsnTemplate($staffMember->id, (int) $data['poliklinik_id'], today()->toDateString());
             }
@@ -217,7 +216,6 @@ class NakesController extends Controller
             $request->merge(['poliklinik_id' => $resolver->requireClinicId($request->user())]);
         }
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:30', "unique:nakes,kode,{$nake->id}"],
             'nama' => ['required', 'string', 'max:200'],
             'nik' => ['nullable', 'digits:16'],
             'ihs_number' => ['nullable', 'string', 'max:32'],
@@ -229,7 +227,6 @@ class NakesController extends Controller
             'no_sip' => ['nullable', 'string', 'max:100'],
             'sip_berlaku_sampai' => ['nullable', 'date'],
             'no_str' => ['nullable', 'string', 'max:100', $this->uniqueStr($nake)],
-            'str_berlaku_sampai' => ['nullable', 'date'],
             'telepon' => ['nullable', 'string', 'max:20'],
             'is_active' => ['boolean'],
         ]);
@@ -253,7 +250,11 @@ class NakesController extends Controller
             if ($account && in_array($account->role, User::POLI_SLOT_ROLES, true) && $account->poliklinik_id !== (int) $data['poliklinik_id']) {
                 throw ValidationException::withMessages(['poliklinik_id' => 'Ubah poli akun pendaftaran melalui Manajemen Pengguna terlebih dahulu.']);
             }
-            $nake->update($data);
+            $positionChanged = $data['kategori'] !== $nake->kategori || $data['jabatan'] !== $nake->jabatan;
+            $nake->update([...$data, 'str_berlaku_sampai' => null]);
+            if ($positionChanged) {
+                $nake->update(['kode' => $this->staffCode($nake)]);
+            }
             if (! $nake->is_active && $account?->is_active) {
                 $account->revokeAccess();
             }
@@ -296,14 +297,20 @@ class NakesController extends Controller
 
     private function normalizeIdentity(Request $request): void
     {
-        $fields = [];
-        foreach (['kode', 'no_str'] as $field) {
-            if (is_string($value = $request->input($field))) {
-                $fields[$field] = $field === 'no_str' && in_array(trim($value), ['', '-'], true)
-                    ? null : str($value)->trim()->upper()->toString();
-            }
+        $value = $request->input('no_str');
+        if (is_string($value)) {
+            $request->merge(['no_str' => in_array(trim($value), ['', '-'], true)
+                ? null : str($value)->trim()->upper()->toString()]);
         }
+    }
 
-        $request->merge($fields);
+    private function staffCode(Nakes $staff): string
+    {
+        $positions = [
+            'dokter' => 'DOK', 'perawat' => 'PRW', 'bidan' => 'BDN', 'terapis_gigi' => 'TGM',
+            'farmasi' => 'TTK', 'apotek' => 'APT', 'pendaftaran' => 'PDF', 'lab' => 'LAB', 'petugas_lab' => 'LAB',
+        ];
+
+        return sprintf('SDM-%s-%s-%06d', $staff->kategori === 'medis' ? 'MED' : 'NON', $positions[$staff->jabatan], $staff->id);
     }
 }

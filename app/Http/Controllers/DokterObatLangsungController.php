@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DokterObatLangsungController extends Controller
 {
-    public function index(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors): Response
+    public function index(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, ClinicalAuditRecorder $audit): Response
     {
         $clinicId = $clinics->requireClinicId($request->user());
         $doctorId = $doctors->doctorId($request->user());
@@ -35,6 +35,7 @@ class DokterObatLangsungController extends Controller
             'dari' => ['nullable', 'date_format:Y-m-d'],
             'sampai' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:dari'],
         ]);
+        $audit->record($request, 'doctor.direct_list_view', metadata: ['clinic_id' => $clinicId]);
         $base = FarmasiMandiri::query()->forClinic($clinicId);
         $pending = (clone $base)->waitingVerification()->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $doctorId));
         $records = (clone $base)
@@ -148,10 +149,11 @@ class DokterObatLangsungController extends Controller
         }]);
     }
 
-    public function report(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors): Response
+    public function report(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, ClinicalAuditRecorder $audit): Response
     {
         $clinicId = $clinics->requireClinicId($request->user());
         $doctorId = $doctors->doctorId($request->user());
+        $audit->record($request, 'doctor.direct_report_view', metadata: ['clinic_id' => $clinicId]);
         [$statsQuery, $period, $filters] = $this->reportQuery($request, $clinicId, $doctorId);
         $records = (clone $statsQuery)
             ->with(['pasien', 'obat', 'petugas', 'verifiedBy'])

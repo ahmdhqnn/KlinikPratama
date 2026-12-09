@@ -63,7 +63,9 @@ class StaffAccountAccessTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'lab@example.test']);
 
         $this->post(route('master.nakes.store'), $profile)->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('nakes', ['kode' => 'LAB-1', 'user_id' => null]);
+        $staff = Nakes::query()->where('nama', 'Petugas Laboratorium')->firstOrFail();
+        $this->assertSame(sprintf('SDM-NON-LAB-%06d', $staff->id), $staff->kode);
+        $this->assertNull($staff->user_id);
     }
 
     public function test_registration_from_staff_directory_respects_existing_account(): void

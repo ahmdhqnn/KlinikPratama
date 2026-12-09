@@ -49,6 +49,10 @@ class DirectMedicineStateMachineTest extends TestCase
         $this->assertSame(FarmasiMandiri::STATUS_DISPENSED, $record->fresh()->status);
         $this->assertNotNull($record->fresh()->diserahkan_pada);
         $this->assertDatabaseCount('pharmacy_direct_reviews', 1);
+        $handoverAudit = DB::table('clinical_audit_events')->where('action', 'pharmacy.direct_dispensed')->sole();
+        $this->assertSame($pharmacist->id, $handoverAudit->actor_id);
+        $this->assertSame($patient->id, $handoverAudit->patient_id);
+        $this->assertSame($record->id, json_decode($handoverAudit->metadata, true)['record_id']);
         $this->assertSame(0, (int) $medicine->batches()->orderBy('expired_at')->first()->stok);
     }
 

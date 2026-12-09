@@ -123,6 +123,7 @@ class PatientAllergyContinuityTest extends TestCase
 
         $this->actingAs($nurse)->get(route('pelayanan.screening.show', $next))->assertInertia(fn (Assert $page) => $page
             ->where('visit.screening.riwayat_penyakit', 'Hipertensi dan diabetes')
+            ->where('visit.historyPrefill.values.riwayat_penyakit', 'Hipertensi dan diabetes')
             ->where('visit.screening.riwayat_penyakit_keluarga', 'Diabetes pada kedua orang tua')
             ->where('visit.screening.riwayat_obat', 'Obat rutin sudah diperbarui'));
         $this->assertDatabaseHas('screening', ['kunjungan_id' => $previous->id, 'riwayat_penyakit' => 'Hipertensi']);

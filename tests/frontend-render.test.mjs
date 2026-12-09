@@ -441,6 +441,11 @@ test('general nursing form locks before start and presents each clinical input o
     assert.match(active, /aria-label="Konteks klinis pasien"[^>]*lg:top-\[5\.75rem\]/);
     assert.match(active, /aria-label="Konteks klinis pasien"[^>]*bg-surface\b/);
     assert.match(active, /aria-checked="true"[^>]*id="konfirmasi_riwayat"/);
+    assert.match(active, /<button(?=[^>]*disabled="")[^>]*>[\s\S]*?Salin dari Kunjungan Terakhir/);
+    const reused = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, status: 'screening', startedAt: '06/11/2026 09:00', screening: { status_alergi: 'ada', riwayat_alergi: 'Penisilin', tinggi_badan: 170 }, historyPrefill: { visitDate: '05/11/2026', values: { status_alergi: 'ada', riwayat_alergi: 'Penisilin', tinggi_badan: 170 }, applied: true } } });
+    assert.match(reused, /Terisi dari kunjungan 05\/11\/2026 — Konfirmasi bila berubah/);
+    assert.equal((reused.match(/id="konfirmasi_riwayat"/g) ?? []).length, 1);
+    assert.match(reused, /Tinggi badan terakhir: (?:<!-- -->)?170 cm/);
     assert.ok(active.indexOf('id="skala_nyeri"') < active.indexOf('id="general-complaint_notes"'));
     const narrated = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, status: 'screening', startedAt: '06/11/2026 09:00', screening: { status_alergi: 'ada', riwayat_alergi: 'Amoxicillin', general_assessment: { systems: { neurological: { status: 'negative', notes: 'Kesemutan dilaporkan pasien' } } } } } });
     assert.match(narrated, /Ringkasan sistem tubuh: Sistem Neurologis negatif setelah dikaji; catatan: Kesemutan dilaporkan pasien/);
@@ -535,7 +540,7 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /min-w-0 col-span-full/, 'allergy details should span the full width in the compact tab');
         assert.match(html, /<section[^>]*aria-labelledby="compact-vitals-title"[\s\S]*?<h4[^>]*>Tanda vital<\/h4><p[^>]*>Catat hasil pengukuran pada kunjungan ini.<\/p>[\s\S]*?Sebagian atau seluruh tanda vital belum dapat diukur[\s\S]*?<\/section>/);
         if (clinicType === 'umum') {
-            assert.match(html, /<h4[^>]*>Nutrisi dan kebutuhan pasien<\/h4><p[^>]*>Lengkapi sesuai kondisi dan kebutuhan pasien.<\/p>/);
+            assert.match(html, /<h4[^>]*>Nutrisi dan kebutuhan pasien<\/h4><p[^>]*>Konfirmasi kebutuhan jangka panjang yang tersimpan, lalu nilai kembali kondisi gizi dan kebutuhan kunjungan ini.<\/p>/);
             assert.match(html, /id="general-systems_notes"/);
             assert.ok(html.indexOf('id="skrining_gizi-normal"') < html.indexOf('id="general-mobility-mandiri"'));
             assert.ok(html.indexOf('id="general-general_condition-baik"') < html.indexOf('id="general-airway-bebas"'));

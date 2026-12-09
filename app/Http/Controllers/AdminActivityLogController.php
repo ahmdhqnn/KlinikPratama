@@ -54,6 +54,8 @@ class AdminActivityLogController extends Controller
         'staff.created' => 'Profil petugas ditambahkan',
         'staff.updated' => 'Profil petugas diperbarui',
         'staff.archived' => 'Profil petugas diarsipkan',
+        'master_layanan_poli.created' => 'Jenis layanan poli ditambahkan',
+        'master_layanan_poli.updated' => 'Jenis layanan poli diperbarui',
         'admin_assistance.started' => 'Bantuan pemeriksaan dimulai',
         'admin_assistance.draft_write' => 'Draf bantuan disimpan',
         'admin_assistance.reviewed' => 'Draf bantuan ditinjau dokter',
@@ -85,6 +87,8 @@ class AdminActivityLogController extends Controller
         'admin.report.screening.view' => 'Laporan pengkajian dilihat',
         'screening.view' => 'Pengkajian dilihat',
         'screening.started' => 'Pengkajian dimulai',
+        'screening.draft_saved' => 'Draf pengkajian disimpan',
+        'screening.create_or_update' => 'Pengkajian dikirim atau diperbarui',
         'screening.print' => 'Pengkajian dicetak',
         'screening.report_export' => 'Laporan pengkajian diekspor',
         'nursing_procedure.started' => 'Tindakan perawat dimulai',
@@ -98,6 +102,22 @@ class AdminActivityLogController extends Controller
         'pharmacy.external_prescription' => 'Resep luar dicatat',
         'pharmacy.dispensed' => 'Obat resep diserahkan',
         'pharmacy.direct_dispensed' => 'Obat langsung diserahkan',
+        'pharmacy.direct_requested' => 'Obat langsung diajukan apoteker',
+        'doctor.direct_medicine_recommended' => 'Obat langsung direkomendasikan dokter',
+        'doctor.direct_medicine_approved' => 'Pengajuan obat langsung disetujui dokter',
+        'doctor.direct_medicine_rejected' => 'Pengajuan obat langsung ditolak dokter',
+        'direct_medicine.cancelled' => 'Obat langsung dibatalkan',
+        'pharmacy_direct.print' => 'Bukti obat langsung dicetak farmasi',
+        'doctor_direct.print' => 'Bukti obat langsung dicetak dokter',
+        'doctor.obat_langsung.report_export' => 'Laporan obat langsung dokter diekspor',
+        'doctor.direct_list_view' => 'Daftar obat langsung dilihat dokter',
+        'doctor.direct_report_view' => 'Laporan obat langsung dilihat dokter',
+        'pharmacy.direct_list_view' => 'Daftar obat langsung dilihat farmasi',
+        'pharmacy.direct_report_view' => 'Laporan obat langsung dilihat farmasi',
+        'pharmacy.direct_report_export' => 'Laporan obat langsung farmasi diekspor',
+        'pharmacy.direct_handover_view' => 'Rincian penyerahan obat langsung dilihat',
+        'aggregate_direct_medicine.view' => 'Laporan agregat obat langsung dilihat',
+        'aggregate_direct_medicine.export' => 'Laporan agregat obat langsung diekspor',
         'prescription.print' => 'Resep dicetak',
         'medical_letter.issue' => 'Surat medis diterbitkan',
         'internal_referral.issue' => 'Rujukan internal diterbitkan',
@@ -187,6 +207,15 @@ class AdminActivityLogController extends Controller
         }
         if (str_starts_with($event->action, 'staff.') && isset($metadata['staff_id'])) {
             return 'Petugas #'.(int) $metadata['staff_id'];
+        }
+        if (isset($metadata['record_id']) && (str_contains($event->action, 'direct_') || str_contains($event->action, 'obat_langsung'))) {
+            return 'Transaksi obat langsung #'.(int) $metadata['record_id'];
+        }
+        if (isset($metadata['dispensing_id']) && str_contains($event->action, 'direct')) {
+            return 'Transaksi obat langsung #'.(int) $metadata['dispensing_id'];
+        }
+        if (str_starts_with($event->action, 'master_layanan_poli.') && isset($metadata['layanan_poli_id'])) {
+            return 'Layanan poli #'.(int) $metadata['layanan_poli_id'];
         }
 
         return null;

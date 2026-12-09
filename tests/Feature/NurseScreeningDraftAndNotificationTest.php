@@ -6,6 +6,7 @@ use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
+use App\Models\Screening;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -14,6 +15,41 @@ use Tests\TestCase;
 class NurseScreeningDraftAndNotificationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_previous_history_prefills_both_clinics_without_copying_visit_measurements_or_notes(): void
+    {
+        foreach (['umum', 'gigi'] as $type) {
+            [$nurse, $visit] = $this->createVisitContext($type);
+            $previous = Kunjungan::create([
+                'no_kunjungan' => 'PREV-'.strtoupper($type), 'pasien_id' => $visit->pasien_id,
+                'poliklinik_id' => $visit->poliklinik_id, 'dokter_id' => $visit->dokter_id,
+                'tanggal' => today()->subDay(), 'status' => 'selesai',
+            ]);
+            Screening::create([
+                'kunjungan_id' => $previous->id, 'submitted_at' => now()->subDay(),
+                'status_alergi' => 'ada', 'riwayat_alergi' => 'Penisilin',
+                'status_riwayat_penyakit' => 'ada', 'riwayat_penyakit' => 'Hipertensi',
+                'tinggi_badan' => 170, 'riwayat_perawatan_gigi' => 'Tambal gigi 26',
+                'general_assessment' => ['special_needs_status' => 'ada', 'special_needs' => 'Kursi roda', 'chronic' => 'Hipertensi'],
+                'keluhan' => 'Keluhan kemarin', 'td_sistole' => 160, 'nadi' => 90,
+                'berat_badan' => 70, 'triase_perawat' => 'kuning', 'catatan_triase' => 'Catatan lama',
+            ]);
+
+            $this->actingAs($nurse)->get(route('pelayanan.screening.show', $visit))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('visit.historyPrefill.visitDate', today()->subDay()->format('d/m/Y'))
+                    ->where('visit.historyPrefill.applied', true)
+                    ->where('visit.screening.riwayat_alergi', 'Penisilin')
+                    ->where('visit.screening.riwayat_penyakit', 'Hipertensi')
+                    ->where('visit.screening.tinggi_badan', 170)
+                    ->where('visit.screening.general_assessment.special_needs', 'Kursi roda')
+                    ->where('visit.screening.keluhan', null)
+                    ->where('visit.screening.td_sistole', null)
+                    ->where('visit.screening.berat_badan', null)
+                    ->where('visit.screening.catatan_triase', null));
+            $this->assertNull($visit->screening->fresh()->riwayat_alergi);
+        }
+    }
 
     private function createVisitContext(string $jenis = 'umum'): array
     {

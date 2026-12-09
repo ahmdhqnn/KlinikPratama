@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\ClinicalAuditRecorder;
+use App\Models\Nakes;
+use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -31,6 +33,24 @@ class AdminActivityLogTest extends TestCase
             ->where('events.data.0.label', 'Kata sandi akun diatur ulang')
             ->where('events.data.0.subject', 'Akun #42')
             ->missing('events.data.0.metadata')->missing('events.data.0.password'));
+    }
+
+    public function test_direct_medicine_handover_has_specific_activity_label_and_transaction_subject(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $clinic = Poliklinik::create(['kode' => 'AUD-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'farmasi', 'poliklinik_id' => $clinic->id]);
+        Nakes::create(['kode' => 'AUD-FARM', 'nama' => 'Farmasi Audit', 'kategori' => 'medis', 'jabatan' => 'farmasi',
+            'user_id' => $actor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $request = Request::create('/');
+        $request->setUserResolver(fn () => $actor);
+        app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.direct_dispensed', 27, metadata: ['record_id' => 42, 'clinic_id' => 1]);
+
+        $this->actingAs($admin)->get(route('admin.log-aktivitas'))->assertInertia(fn (Assert $page) => $page
+            ->where('events.total', 1)
+            ->where('events.data.0.label', 'Obat langsung diserahkan')
+            ->where('events.data.0.clinic', 'Poli Umum')
+            ->where('events.data.0.subject', 'Transaksi obat langsung #42'));
     }
 
     public function test_log_filters_by_period_action_and_operator_with_pagination(): void
