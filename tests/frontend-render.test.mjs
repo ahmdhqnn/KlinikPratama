@@ -485,6 +485,31 @@ function htmlElementById(html, id) {
     assert.fail(`expected a closing ${tag} element for #${id}`);
 }
 
+test('general screening keeps inherited family history clear and separates optional handover', async () => {
+    const noFamilyHistory = 'Tidak ada riwayat penyakit keluarga yang relevan setelah dikonfirmasi.';
+    const html = await renderPage('pelayanan/screening/show', {
+        visit: {
+            id: 1, number: 'K-UMUM', status: 'screening', clinic: 'Poli Umum', clinicType: 'umum', doctor: 'Dokter Uji',
+            patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-UMUM', gender: 'L', age: 45, bloodType: null },
+            screening: { status_riwayat_penyakit: 'ada', penyakit_nama: 'Hipertensi', riwayat_penyakit: 'Hipertensi sejak 2020', riwayat_penyakit_keluarga: noFamilyHistory },
+            historyPrefill: { visitDate: '05/11/2026', values: { riwayat_penyakit_keluarga: noFamilyHistory }, applied: true }, startedAt: '06/11/2026 09:00',
+        }, staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
+    });
+    const markup = html.slice(html.indexOf('</script>'));
+    assert.ok(markup.indexOf('id="penyakit_nama"') < markup.indexOf('id="riwayat_penyakit"'));
+    assert.ok(markup.indexOf('id="riwayat_penyakit"') < markup.indexOf('id="penyakit_keterangan"'));
+    const family = htmlElementById(markup, 'no-family-history');
+    assert.match(family, /aria-checked="true"/);
+    assert.match(family, /disabled=""/);
+    assert.match(html, /id="status_riwayat_obat-ada"/);
+    assert.match(html, /id="status_riwayat_obat-tidak_ada"/);
+    assert.match(html, /id="status_riwayat_obat-belum_diketahui"/);
+    assert.match(html, /id="section-handover"/);
+    assert.match(html, /<details[^>]*id="section-handover"/);
+    assert.doesNotMatch(html, /<details[^>]*open=""[^>]*id="section-handover"/);
+    assert.match(html, /rounded-xl border border-neutral-200 bg-neutral-50\/60 p-4 sm:p-5/);
+});
+
 test('membership directory reserves delete for super administrator', async () => {
     const props = {
         members: pageOf([{ id: 1, nama: 'Pegawai Internal', nik: '3273015205900001', nip: null, kategori: 'lainnya', jenis_lainnya: 'staf', status_kepegawaian: 'aktif', unit_kerja: 'Unit Pelayanan', reason: null, detail_url: '/kepesertaan/1' }]),
@@ -4450,7 +4475,8 @@ test('oral observation starts unassessed and disease and medication details are 
     assert.match(htmlElementById(html, 'mukosa-quick-normal'), /aria-checked="false"/);
     assert.doesNotMatch(htmlElementById(html, 'mukosa-quick-normal'), / disabled=""/);
     assert.doesNotMatch(html, /id="risiko_medis_gigi-diabetes"|id="dental_medication_categories-antidiabetic"|Pengkajian sistem tubuh/);
-    assert.match(html, /Catatan tambahan \(bila diperlukan\)/);
+    assert.match(html, /Catatan tambahan/);
+    assert.doesNotMatch(html, /\(bila diperlukan\)|\(opsional\)/);
     assert.match(html, /<textarea[^>]*id="durasi_keluhan_gigi"/);
     assert.ok(html.indexOf('id="lama_keluhan"') < html.indexOf('id="sumber_informasi"'));
     assert.ok(html.indexOf('id="lokasi_nyeri_gigi"') < html.indexOf('id="skala_nyeri"'));

@@ -59,7 +59,7 @@ export function SystemAssessment({ value, onChange, errors = {}, prefix, doctor 
             const update = (patch: Partial<SystemAnswer>) => onChange({ ...value, [key]: { ...answer, ...patch } });
             return <section key={key} className="min-w-0 space-y-3 rounded-lg border border-neutral-200 p-4">
                 <ChoiceGroup label={label} name={`${prefix}-${key}`} options={Object.entries(systemStatuses)} selected={[answer.status]} single compact error={errors[`${prefix}.${key}.status`]} onChange={values => update({ status: values[0] ?? 'not_assessed' })} />
-                <details open={answer.status === 'positive' || Boolean(answer.notes)} className="space-y-2"><summary className="cursor-pointer text-xs font-medium text-neutral-600">{answer.status === 'positive' ? 'Uraian temuan' : 'Catatan tambahan (bila diperlukan)'}</summary><Field htmlFor={`${prefix}-${key}-notes`} label="Uraian temuan" required={answer.status === 'positive'} error={errors[`${prefix}.${key}.notes`]}>
+                <details open={answer.status === 'positive' || Boolean(answer.notes)} className="space-y-2"><summary className="cursor-pointer text-xs font-medium text-neutral-600">{answer.status === 'positive' ? 'Uraian temuan' : 'Catatan tambahan'}</summary><Field htmlFor={`${prefix}-${key}-notes`} label="Uraian temuan" required={answer.status === 'positive'} error={errors[`${prefix}.${key}.notes`]}>
                     <Textarea id={`${prefix}-${key}-notes`} rows={2} maxLength={3000} value={answer.notes ?? ''} onChange={event => update({ notes: event.target.value })} />
                 </Field></details>
             </section>;
@@ -106,7 +106,7 @@ const groups: Record<Exclude<NursingSection, 'systems'>, Array<[string, string, 
     conclusion: [
         ['needs_status', 'Masalah / kebutuhan yang teridentifikasi', statusOptions], ['needs', 'Rincian masalah / kebutuhan'],
         ['initial_actions_status', 'Tindakan awal yang sudah dilakukan', [['ada', 'Ada tindakan'], ['tidak_ada', 'Belum ada tindakan']]], ['initial_actions', 'Rincian tindakan dan respons pasien'],
-        ['handover_follow_up', 'Komunikasi / tindak lanjut serah terima (bila diperlukan)'],
+        ['handover_follow_up', 'Komunikasi / tindak lanjut serah terima'],
     ],
 };
 const dentalHandoverPhrases = [
