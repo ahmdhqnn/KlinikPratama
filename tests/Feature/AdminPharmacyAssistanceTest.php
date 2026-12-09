@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\ClinicalNoteVersion;
+use App\Models\DepoObat;
 use App\Models\Diagnosa;
+use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Obat;
@@ -101,37 +103,49 @@ class AdminPharmacyAssistanceTest extends TestCase
         $this->assertDatabaseCount('farmasi', 0);
     }
 
-    public function test_direct_pharmacy_dispensing_denies_admin_and_retries_return_the_same_record(): void
+    public function test_direct_pharmacy_request_denies_admin_and_retries_return_the_same_pending_record(): void
     {
-        $admin = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
-        $this->verifySyntheticPharmacyStaff($admin);
+        $depo = DepoObat::create(['kode' => 'DIRECT-DEPO', 'nama' => 'Depo Poli Umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'DIRECT-POLI', 'nama' => 'Poli Umum', 'jenis' => 'umum',
+            'depo_obat_id' => $depo->id, 'is_active' => true]);
+        $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
+        $this->verifySyntheticPharmacyStaff($pharmacist, $clinic->id);
         $patient = Pasien::create(['no_rm' => 'RM-DIRECT', 'nama' => 'Pasien Sintetis']);
-        $medicine = Obat::create(['kode' => 'DIRECT', 'nama' => 'Obat langsung', 'satuan_kecil' => 'tablet', 'jenis' => 'obat', 'stok' => 10, 'is_active' => true, 'boleh_diberikan_langsung' => true]);
-        ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 10]);
-        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Sesuai instruksi', 'request_key' => (string) Str::uuid()];
+        $medicine = Obat::create(['kode' => 'DIRECT', 'nama' => 'Obat langsung', 'satuan_kecil' => 'tablet',
+            'jenis' => 'obat', 'stok' => 10, 'is_active' => true, 'boleh_diberikan_langsung' => false]);
+        $batch = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depo->id,
+            'stok' => 10, 'expired_at' => today()->addYear()]);
+        $payload = ['pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2,
+            'aturan_pakai' => 'Sesuai instruksi', 'request_key' => (string) Str::uuid()];
+
         $operator = $this->activeAdmin();
         $this->actingAs($operator)->post(route('farmasi.pemberian-obat.store'), $payload)->assertForbidden();
-        $this->actingAs($admin);
-        $payload['assistance_reason'] = 'Akun farmasi sedang mengalami gangguan.';
-        $payload += $this->syntheticDirectPharmacyReview();
-        $medicine->update(['boleh_diberikan_langsung' => false]);
-        $this->post(route('farmasi.pemberian-obat.store'), $payload)->assertSessionHasErrors('obat_id');
-        $medicine->update(['boleh_diberikan_langsung' => true]);
-        $medicine->batches()->update(['expired_at' => today()]);
+        $this->actingAs($pharmacist);
+        $batch->update(['expired_at' => today()]);
         $this->post(route('farmasi.pemberian-obat.store'), $payload)->assertSessionHasErrors('jumlah');
         $this->assertDatabaseCount('farmasi_mandiris', 0);
+        $batch->update(['expired_at' => today()->addYear()]);
+
+        $first = $this->post(route('farmasi.pemberian-obat.store'), $payload)
+            ->assertRedirect(route('farmasi.pemberian-obat.index'))->assertSessionHasNoErrors();
+        $this->post(route('farmasi.pemberian-obat.store'), $payload)
+            ->assertRedirect($first->headers->get('Location'))->assertSessionHasNoErrors();
+        $record = FarmasiMandiri::query()->sole();
+        $this->assertSame(FarmasiMandiri::STATUS_WAITING_VERIFICATION, $record->status);
+        $this->assertSame($pharmacist->id, $record->requested_by);
+        $this->assertNull($record->petugas_id);
+        $this->assertNull($record->diserahkan_pada);
         $this->assertSame(10, (int) $medicine->fresh()->stok);
-        $medicine->batches()->update(['expired_at' => today()->addYear()]);
-        $first = $this->post(route('farmasi.pemberian-obat.store'), $payload)->assertSessionHasNoErrors();
-        $this->post(route('farmasi.pemberian-obat.store'), $payload)->assertRedirect($first->headers->get('Location'));
-        $this->assertDatabaseCount('farmasi_mandiris', 1);
-        $this->assertSame(8, (int) $medicine->fresh()->stok);
-        $this->assertDatabaseHas('farmasi_mandiris', ['petugas_id' => $admin->id, 'request_key' => $payload['request_key']]);
+        $this->assertDatabaseCount('pharmacy_direct_reviews', 0);
+        $this->get(route('farmasi.pemberian-obat.cetak', $record))->assertNotFound();
+        $this->assertSame(1, DB::table('clinical_audit_events')->where('action', 'pharmacy.direct_requested')->count());
+        $this->assertSame(0, DB::table('clinical_audit_events')->where('action', 'pharmacy.direct_dispensed')->count());
+
         $this->post(route('farmasi.pemberian-obat.store'), [...$payload, 'jumlah' => 3])->assertStatus(409);
-        $this->assertSame(8, (int) $medicine->fresh()->stok);
-        $this->assertSame(1, DB::table('clinical_audit_events')->where('action', 'pharmacy.direct_dispensed')->count());
+        $this->assertSame(10, (int) $medicine->fresh()->stok);
         $other = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
-        $this->actingAs($other)->post(route('farmasi.pemberian-obat.store'), $payload)->assertStatus(409);
+        $this->verifySyntheticPharmacyStaff($other, $clinic->id);
+        $this->post(route('farmasi.pemberian-obat.store'), $payload)->assertStatus(409);
         $this->assertDatabaseCount('farmasi_mandiris', 1);
     }
 

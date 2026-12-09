@@ -176,6 +176,10 @@ class DirectMedicineWorkflowService
             }
             $patient = Pasien::withTrashed()->findOrFail($locked->pasien_id);
             $medicine = Obat::findOrFail($locked->obat_id);
+            if (! $medicine->is_active || $medicine->jenis !== 'obat'
+                || ! Obat::query()->whereKey($medicine->id)->forClinicType($this->clinics->clinic($pharmacist)?->jenis)->exists()) {
+                throw ValidationException::withMessages(['obat_id' => 'Obat tidak lagi aktif atau sesuai dengan poli.']);
+            }
             $recipientName = trim($data['recipient_name'] ?? '');
             $recipientRelationship = trim($data['recipient_relationship'] ?? '');
             $data['recipient_name'] = $recipientName === '' ? $patient->nama : $recipientName;
@@ -253,7 +257,9 @@ class DirectMedicineWorkflowService
     private function assertDoctorNakes(int $id, int $clinicId): Nakes
     {
         $doctor = Nakes::whereKey($id)->where('jabatan', 'dokter')->where('is_active', true)
-            ->where('poliklinik_id', $clinicId)->first();
+            ->where('poliklinik_id', $clinicId)
+            ->whereHas('user', fn ($query) => $query->where('role', 'dokter')->where('is_active', true))
+            ->first();
         abort_unless($doctor !== null, 403);
 
         return $doctor;

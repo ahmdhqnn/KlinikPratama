@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\DepoObat;
+use App\Models\Nakes;
+use App\Models\PharmacyStaffCredential;
 use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,6 +48,18 @@ class RoleBoundaryTest extends TestCase
             'role' => 'kasir',
             'is_active' => true,
         ]);
+
+        $this->actingAs($pharmacist)->get(route('farmasi.pemberian-obat.index'))->assertForbidden();
+        $depo = DepoObat::create(['kode' => 'DEPO-ROLE', 'nama' => 'Depo Poli Umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'PU-FARM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depo->id, 'is_active' => true]);
+        $nakes = Nakes::create(['kode' => 'APT-ROLE', 'nama' => 'Apoteker Uji', 'kategori' => 'medis',
+            'jabatan' => 'farmasi', 'user_id' => $pharmacist->id, 'poliklinik_id' => $clinic->id,
+            'no_sip' => 'SIP-ROLE', 'no_str' => 'STR-ROLE', 'is_active' => true]);
+        PharmacyStaffCredential::create(['nakes_id' => $nakes->id, 'actor_id' => $pharmacist->id,
+            'qualification' => 'apoteker', 'recorded_at' => now(), 'data' => [
+                'user_id' => $pharmacist->id, 'sip' => 'SIP-ROLE', 'str' => 'STR-ROLE',
+                'valid_until' => today()->addMonth()->toDateString(),
+            ]]);
 
         $this->actingAs($pharmacist)
             ->get(route('dashboard'))

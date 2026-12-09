@@ -13,16 +13,18 @@ interface Props {
     clinicType?: string | null;
     followUp: FollowUpData;
     externalTodayUrl?: string;
+    readyDirectMedicines: number;
+    canManageDirectMedicine: boolean;
     stats: { waitingVisits: number; processingVisits: number; completedToday: number; lowStockMedicines: number; totalPharmacyVisits: number; externalToday: number };
     recentVisits: PaginationData & { data: DashboardVisit[] };
 }
 
-export default function PharmacyDashboard({ stats, recentVisits, followUp, externalTodayUrl = '/farmasi/resep-luar', clinicType }: Props) {
+export default function PharmacyDashboard({ stats, recentVisits, followUp, readyDirectMedicines, canManageDirectMedicine, externalTodayUrl = '/farmasi/resep-luar', clinicType }: Props) {
     const clinicQuery = clinicType ? '?poli=' + clinicType : '';
 
     useEffect(() => {
         const refresh = () => {
-            if (document.visibilityState === 'visible') router.reload({ only: ['stats', 'recentVisits', 'followUp'], async: true });
+            if (document.visibilityState === 'visible') router.reload({ only: ['stats', 'recentVisits', 'followUp', 'readyDirectMedicines'], async: true });
         };
         const interval = window.setInterval(refresh, 15_000);
         window.addEventListener('focus', refresh);
@@ -49,6 +51,7 @@ export default function PharmacyDashboard({ stats, recentVisits, followUp, exter
                 <FollowUp data={followUp} showUpcoming={false}>
                     <StatCard description="Kunjungan dengan resep untuk ditebus di luar klinik" href={externalTodayUrl} icon={<FileText className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Resep luar hari ini" value={stats.externalToday} />
                 </FollowUp>
+                {readyDirectMedicines > 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6"><p className="text-sm font-medium">{readyDirectMedicines} obat langsung siap diserahkan.</p>{canManageDirectMedicine && <Button asChild size="sm"><Link href="/farmasi/pemberian-obat">Siapkan &amp; Serahkan</Link></Button>}</CardContent></Card>}
 
                 <Card>
                     <CardHeader>

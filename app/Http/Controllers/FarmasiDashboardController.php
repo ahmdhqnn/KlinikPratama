@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\FarmasiClinicResolver;
 use App\Models\Farmasi;
+use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Obat;
+use App\PharmacyStaffAccess;
 use App\VisitOverviewService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -16,7 +18,7 @@ class FarmasiDashboardController extends Controller
 {
     public function index(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
     {
-        $assignedClinicId = $pharmacyClinics->scopedClinicIdOrFail($request->user());
+        $assignedClinicId = $pharmacyClinics->clinicId($request->user());
         $assignedPoliType = $assignedClinicId !== null ? $pharmacyClinics->clinicType($request->user()) : null;
         $depoId = $assignedClinicId !== null ? $pharmacyClinics->depoId($request->user()) : null;
         $poli = $assignedPoliType ?? ($request->validate(['poli' => ['nullable', 'in:umum,gigi']])['poli'] ?? null);
@@ -39,6 +41,7 @@ class FarmasiDashboardController extends Controller
             ->where('jenis', 'obat')
             ->lowUsableStock($depoId)
             ->count();
+        $readyDirectMedicines = FarmasiMandiri::query()->forClinic($assignedClinicId)->readyToDispense()->count();
         $recentVisits = (clone $pharmacyVisits)
             ->with(['pasien', 'poliklinik', 'farmasi'])
             ->orderBy('created_at')->orderBy('id')
@@ -48,6 +51,8 @@ class FarmasiDashboardController extends Controller
             'clinicType' => $poli,
             'followUp' => [...app(VisitOverviewService::class)->summarize($activePharmacyVisits), 'href' => route('pelayanan.farmasi.index', ['poli' => $poli])],
             'externalTodayUrl' => route('farmasi.resep-luar.index', ['tanggal' => $today, 'poli' => $poli]),
+            'readyDirectMedicines' => $readyDirectMedicines,
+            'canManageDirectMedicine' => app(PharmacyStaffAccess::class)->current($request->user())?->qualification === 'apoteker',
             'stats' => [
                 'waitingVisits' => $waitingVisits,
                 'processingVisits' => $processingVisits,

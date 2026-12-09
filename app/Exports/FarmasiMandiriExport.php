@@ -17,13 +17,13 @@ class FarmasiMandiriExport extends SafeSpreadsheetValueBinder implements FromQue
 
     public function query(): Builder
     {
-        return $this->records->with(['pasien', 'obat', 'petugas'])
+        return $this->records->dispensed()->with(['pasien', 'obat', 'petugas', 'verifiedBy'])
             ->orderByDesc('diserahkan_pada')->orderByDesc('id');
     }
 
     public function headings(): array
     {
-        return ['Tanggal penyerahan', 'Nomor transaksi', 'No. RM', 'Nama pasien', 'Obat', 'Jumlah', 'Satuan', 'Aturan pakai', 'Petugas'];
+        return ['Tanggal penyerahan', 'Nomor transaksi', 'No. RM', 'Nama pasien', 'Obat', 'Jumlah', 'Satuan', 'Aturan pakai', 'Sumber', 'Dokter Verifikator', 'Petugas'];
     }
 
     public function map(mixed $record): array
@@ -33,7 +33,9 @@ class FarmasiMandiriExport extends SafeSpreadsheetValueBinder implements FromQue
         }
         $values = [
             $record->diserahkan_pada->format('d/m/Y H:i'), $record->nomor, $record->pasien->no_rm, $record->pasien->nama,
-            $record->obat->nama, $record->jumlah, $record->obat->satuan_kecil, $record->aturan_pakai, $record->petugas->name,
+            $record->obat->nama, $record->jumlah, $record->obat->satuan_kecil, $record->aturan_pakai,
+            $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+            $record->verifiedBy?->name ?? 'Catatan lama', $record->petugas->name,
         ];
 
         return array_map(fn (mixed $value): mixed => is_string($value) && preg_match('/^[\x00-\x20]*[=+@-]/', $value) ? chr(39).$value : $value, $values);

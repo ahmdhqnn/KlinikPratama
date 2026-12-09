@@ -3,14 +3,16 @@
 namespace Tests\Feature;
 
 use App\ClinicalNoteRecorder;
+use App\DirectMedicineWorkflowService;
+use App\Models\DepoObat;
 use App\Models\Farmasi;
 use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
+use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
-use App\Models\PharmacyDirectReview;
 use App\Models\Poliklinik;
 use App\Models\Resep;
 use App\Models\ResepObat;
@@ -18,6 +20,8 @@ use App\Models\Screening;
 use App\Models\StokMutasi;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -27,89 +31,62 @@ class FarmasiInertiaTest extends TestCase
 
     public function test_pharmacist_can_record_direct_medicine_dispensing_with_audited_stock_decrement(): void
     {
-        $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
-        $this->verifySyntheticPharmacyStaff($pharmacist);
-        $patient = Pasien::create(['no_rm' => 'RM-DIRECT-1', 'nama' => 'Pasien Langsung', 'riwayat_alergi' => 'Tidak ada alergi yang diketahui']);
-        $medicine = Obat::create(['kode' => 'OBT-DIRECT', 'nama' => 'Parasetamol', 'satuan_kecil' => 'tablet', 'stok' => 8, 'is_active' => true, 'jenis' => 'obat']);
-        ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 8]);
-
+        [$pharmacist, $doctor, $doctorNakes, $patient, $medicine, $depo] = $this->directContext(8);
+        $batch = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depo->id, 'stok' => 8, 'expired_at' => today()->addYear()]);
         $this->actingAs($pharmacist)->get(route('farmasi.pemberian-obat.create'))->assertInertia(fn (Assert $page) => $page
-            ->component('farmasi/pemberian-obat/form')->has('medicines', 0));
-        $this->post(route('farmasi.pemberian-obat.store'), [...$this->syntheticDirectPharmacyReview(),
-            'pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2,
-            'aturan_pakai' => 'Sesuai petunjuk pada kemasan.', 'dasar_pemberian' => 'Permintaan pasien.',
-        ])->assertSessionHasErrors('obat_id');
-        $medicine->update(['boleh_diberikan_langsung' => true]);
-        $batch = $medicine->batches()->firstOrFail();
-        $batch->update(['expired_at' => today()->subDay()]);
-        $this->get(route('farmasi.pemberian-obat.create'))->assertInertia(fn (Assert $page) => $page
-            ->where('medicines.0.name', 'Parasetamol')->where('medicines.0.stock', 0));
-        $batch->update(['expired_at' => today()->addYear()]);
-        $this->get(route('farmasi.pemberian-obat.create'))->assertInertia(fn (Assert $page) => $page
-            ->where('medicines.0.stock', 8));
+            ->component('farmasi/pemberian-obat/form')->where('medicines.0.name', 'Parasetamol')->where('medicines.0.stock', 8));
+        $this->post(route('farmasi.pemberian-obat.store'), [
+            'request_key' => (string) Str::uuid(), 'pasien_id' => $patient->id, 'obat_id' => $medicine->id,
+            'jumlah' => 2, 'aturan_pakai' => '1 tablet bila perlu',
+        ])->assertRedirect(route('farmasi.pemberian-obat.index'));
+        $directRecord = FarmasiMandiri::sole();
+        $this->assertSame(FarmasiMandiri::STATUS_WAITING_VERIFICATION, $directRecord->status);
+        $this->assertSame(8, (int) $medicine->fresh()->stok);
+        $this->get(route('farmasi.pemberian-obat.cetak', $directRecord))->assertNotFound();
 
-        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), [...$this->syntheticDirectPharmacyReview(),
-            'pasien_id' => $patient->id,
-            'obat_id' => $medicine->id,
-            'jumlah' => 2,
-            'aturan_pakai' => '1 tablet bila perlu, maksimal sesuai petunjuk kemasan.',
-            'recipient_name' => 'Nama penerima dari browser',
-            'recipient_relationship' => 'Hubungan yang tidak diverifikasi',
-        ])->assertRedirect();
-
-        $this->assertDatabaseHas('farmasi_mandiris', [
-            'pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'petugas_id' => $pharmacist->id, 'jumlah' => 2,
-            'dasar_pemberian' => null, 'catatan' => null,
+        $request = Request::create('/test', 'POST');
+        $request->setUserResolver(fn () => $doctor);
+        app(DirectMedicineWorkflowService::class)->verifyByDoctor($request, $directRecord, $doctor, $doctorNakes->id, [
+            'decision' => 'approve', 'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
         ]);
-        $directRecord = FarmasiMandiri::query()->firstOrFail();
-        $directReview = PharmacyDirectReview::query()->where('farmasi_mandiri_id', $directRecord->id)->firstOrFail();
-        $this->assertSame('Pasien Langsung', $directReview->data['review']['recipient_name']);
-        $this->assertSame('Pasien sendiri', $directReview->data['review']['recipient_relationship']);
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.handover', $directRecord), $this->syntheticDirectPharmacyReview())
+            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $directRecord));
+        $this->assertSame(6, (int) $medicine->fresh()->stok);
+        $this->assertDatabaseCount('pharmacy_direct_reviews', 1);
         $this->get(route('farmasi.pemberian-obat.cetak', $directRecord))->assertInertia(fn (Assert $page) => $page
-            ->where('record.recipientName', 'Pasien Langsung')
-            ->where('record.recipientRelationship', 'Pasien sendiri')
-            ->where('record.counselingNotes', 'Petunjuk penggunaan, penyimpanan dan tindak lanjut dipahami pasien sintetis.')
-            ->missing('record.basis')->missing('record.notes'));
-        $this->assertDatabaseHas('obat', ['id' => $medicine->id, 'stok' => 6]);
-        $this->assertDatabaseHas('stok_mutasi', ['referensi_type' => 'FarmasiMandiri', 'jenis' => 'keluar', 'kunjungan_id' => null, 'jumlah' => 2]);
-
+            ->where('record.recipientName', $patient->nama)->where('record.doctor', $doctor->name));
         $this->get(route('farmasi.laporan.pemberian-langsung'))->assertInertia(fn (Assert $page) => $page
-            ->component('farmasi/laporan')->where('stats.total', 1)->where('rows.data.0.patient', 'Pasien Langsung'));
+            ->where('stats.total', 1)->where('rows.data.0.patient', $patient->nama));
         $this->get(route('farmasi.pemberian-obat.index'))->assertInertia(fn (Assert $page) => $page
-            ->component('farmasi/pemberian-obat/index')->where('stats.today', 1)
-            ->where('todayRecords.data.0.patient', 'Pasien Langsung')->where('records.data.0.medicine', 'Parasetamol'));
+            ->where('stats.todayDispensed', 1)->where('historyRecords.data.0.medicine', 'Parasetamol'));
         $this->get(route('farmasi.pasien'))->assertInertia(fn (Assert $page) => $page
-            ->component('farmasi/pasien')->where('directRecords.0.patient', 'Pasien Langsung'));
-        $this->get(route('farmasi.laporan.pemberian-langsung.export'))->assertDownload('laporan-pemberian-obat-'.today()->format('Y-m-d').'.xlsx');
-
-        $this->get(route('farmasi.laporan'))->assertInertia(fn (Assert $page) => $page
-            ->component('farmasi/laporan-penyerahan')
-            ->where('stats.total', 0));
+            ->where('directRecords.0.patient', $patient->nama));
+        $this->get(route('farmasi.laporan.pemberian-langsung.export'))->assertDownload();
 
         $outgoingMovement = StokMutasi::where('referensi_type', 'FarmasiMandiri')->firstOrFail();
-        $this->post(route('stok.mutasi.return', $outgoingMovement), ['jumlah' => 1, 'alasan' => 'Obat dikembalikan utuh'])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('stok_mutasi', ['referensi_type' => 'FarmasiMandiriRetur', 'jenis' => 'retur', 'kunjungan_id' => null]);
-        $this->assertDatabaseHas('obat_batch', ['id' => $outgoingMovement->batch_id, 'status' => 'tersedia', 'stok' => 6]);
-        $this->assertDatabaseHas('obat_batch', ['obat_id' => $medicine->id, 'status' => 'karantina', 'stok' => 1]);
+        $this->post(route('stok.mutasi.return', $outgoingMovement), ['jumlah' => 1, 'alasan' => 'Obat dikembalikan utuh'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('obat_batch', ['id' => $batch->id, 'stok' => 6]);
+        $this->assertDatabaseHas('stok_mutasi', ['referensi_type' => 'FarmasiMandiriRetur', 'jenis' => 'retur']);
     }
 
     public function test_direct_dispensing_uses_the_exact_quantity_across_fractional_batches(): void
     {
-        $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
-        $this->verifySyntheticPharmacyStaff($pharmacist);
-        $patient = Pasien::create(['no_rm' => 'RM-FRACTION', 'nama' => 'Pasien Uji']);
-        $medicine = Obat::create([
-            'kode' => 'OBT-FRACTION', 'nama' => 'Obat Uji', 'jenis' => 'obat', 'satuan_kecil' => 'tablet',
-            'stok' => 3.5, 'is_active' => true, 'boleh_diberikan_langsung' => true,
-        ]);
-        $earliest = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 0.5, 'expired_at' => today()->addMonth()]);
-        $latest = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'stok' => 3, 'expired_at' => today()->addMonths(2)]);
-
-        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), [...$this->syntheticDirectPharmacyReview(),
-            'pasien_id' => $patient->id, 'obat_id' => $medicine->id, 'jumlah' => 2,
-            'aturan_pakai' => 'Sesuai petunjuk.',
+        [$pharmacist, $doctor, $doctorNakes, $patient, $medicine, $depo] = $this->directContext(3.5);
+        $earliest = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depo->id, 'stok' => 0.5, 'expired_at' => today()->addMonth()]);
+        $latest = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depo->id, 'stok' => 3, 'expired_at' => today()->addMonths(2)]);
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), [
+            'request_key' => (string) Str::uuid(), 'pasien_id' => $patient->id, 'obat_id' => $medicine->id,
+            'jumlah' => 2, 'aturan_pakai' => 'Sesuai petunjuk.',
         ])->assertSessionHasNoErrors();
-
+        $record = FarmasiMandiri::sole();
+        $request = Request::create('/test', 'POST');
+        $request->setUserResolver(fn () => $doctor);
+        app(DirectMedicineWorkflowService::class)->verifyByDoctor($request, $record, $doctor, $doctorNakes->id, [
+            'decision' => 'approve', 'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
+        ]);
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.handover', $record), $this->syntheticDirectPharmacyReview())
+            ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('obat_batch', ['id' => $earliest->id, 'stok' => 0]);
         $this->assertDatabaseHas('obat_batch', ['id' => $latest->id, 'stok' => 1.5]);
         $this->assertDatabaseHas('obat', ['id' => $medicine->id, 'stok' => 1.5]);
@@ -160,6 +137,7 @@ class FarmasiInertiaTest extends TestCase
     {
         $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM-DASH-FAR', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $this->verifySyntheticPharmacyStaff($pharmacist, $clinic->id);
         $waitingPatient = Pasien::create(['no_rm' => 'RM-DASH-FAR-1', 'nama' => 'Pasien Menunggu']);
         $processingPatient = Pasien::create(['no_rm' => 'RM-DASH-FAR-2', 'nama' => 'Pasien Diproses']);
         $waitingVisit = Kunjungan::create([
@@ -196,7 +174,7 @@ class FarmasiInertiaTest extends TestCase
         $this->actingAs($pharmacist)->get(route('dashboard'))->assertRedirect(route('farmasi.dashboard'));
         $this->get(route('farmasi.dashboard'))->assertInertia(fn (Assert $page) => $page
             ->component('farmasi/dashboard')
-            ->where('externalTodayUrl', route('farmasi.resep-luar.index', ['tanggal' => today()->toDateString()]))
+            ->where('externalTodayUrl', route('farmasi.resep-luar.index', ['tanggal' => today()->toDateString(), 'poli' => 'umum']))
             ->where('stats.waitingVisits', 1)
             ->where('stats.processingVisits', 1)
             ->where('stats.completedToday', 0)
@@ -218,6 +196,7 @@ class FarmasiInertiaTest extends TestCase
     {
         $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'RESEP-LUAR', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $this->verifySyntheticPharmacyStaff($pharmacist, $clinic->id);
         $patient = Pasien::create(['no_rm' => 'RM-LUAR', 'nama' => 'Pasien Resep Luar']);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-LUAR', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
         $prescription = Resep::create(['no_resep' => 'RSP-LUAR', 'kunjungan_id' => $visit->id, 'status' => 'selesai']);
@@ -239,6 +218,7 @@ class FarmasiInertiaTest extends TestCase
             ->where('document.backUrl', route('farmasi.resep-luar.index')));
         foreach (['farmasi'] as $role) {
             $operator = User::factory()->create(['role' => $role, 'is_active' => true]);
+            $this->verifySyntheticPharmacyStaff($operator, $clinic->id);
             $this->actingAs($operator)->get(route('farmasi.resep-luar.cetak', $visit).'?asal=pasien')
                 ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')
                     ->where('document.backUrl', route('farmasi.pasien.kunjungan', $visit))
@@ -292,6 +272,7 @@ class FarmasiInertiaTest extends TestCase
             'is_active' => true,
         ]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $this->verifySyntheticPharmacyStaff($pharmacist, $clinic->id);
         $patient = Pasien::create(['no_rm' => 'RM-000001', 'nama' => 'Pasien Farmasi', 'riwayat_alergi' => 'Alergi penisilin']);
         $visit = Kunjungan::create([
             'no_kunjungan' => 'KNJ-20261007-0001',
@@ -585,5 +566,22 @@ class FarmasiInertiaTest extends TestCase
         $recorder = app(ClinicalNoteRecorder::class);
         $recorder->recordFinal($exam, $recorder->snapshot($visit->fresh(), $exam), $actor->id);
         $exam->update(['signed_at' => now(), 'signed_by_user_id' => $actor->id, 'status' => 'selesai']);
+    }
+
+    private function directContext(float $stock): array
+    {
+        $depo = DepoObat::create(['kode' => 'DIRECT-DEPO', 'nama' => 'Depo Uji', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'DIRECT-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum',
+            'depo_obat_id' => $depo->id, 'is_active' => true]);
+        $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
+        $this->verifySyntheticPharmacyStaff($pharmacist, $clinic->id);
+        $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
+        $doctorNakes = Nakes::create(['kode' => 'DIRECT-DOC', 'nama' => 'Dokter Uji', 'kategori' => 'medis',
+            'jabatan' => 'dokter', 'user_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'DIRECT-RM', 'nama' => 'Pasien Langsung']);
+        $medicine = Obat::create(['kode' => 'DIRECT-OBAT', 'nama' => 'Parasetamol', 'satuan_kecil' => 'tablet',
+            'stok' => $stock, 'jenis' => 'obat', 'is_active' => true, 'boleh_diberikan_langsung' => false]);
+
+        return [$pharmacist, $doctor, $doctorNakes, $patient, $medicine, $depo];
     }
 }

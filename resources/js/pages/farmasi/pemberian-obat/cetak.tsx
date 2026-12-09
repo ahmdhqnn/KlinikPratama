@@ -18,6 +18,11 @@ interface DirectDispensingRecord {
     recipientRelationship: string;
     counselingNotes: string | null;
     pharmacist: string;
+    source: string;
+    doctor: string;
+    verifiedAt: string | null;
+    doctorClinicalChecked: boolean;
+    doctorCounselingGiven: boolean;
 }
 
 export default function DirectDispensingPrint({
@@ -70,7 +75,16 @@ export default function DirectDispensingPrint({
                         <Info label="Jumlah" value={`${record.quantity} ${record.unit}`} />
                         <Info label="Aturan pakai" value={record.instruction} />
                         <Info label="Petugas farmasi" value={record.pharmacist} />
+                        <Info label="Sumber" value={record.source} />
+                        <Info label="Dokter verifikator" value={record.doctor} />
+                        <Info label="Waktu verifikasi" value={record.verifiedAt ?? 'Catatan lama'} />
                     </dl>
+
+                    {(record.doctorClinicalChecked || record.doctorCounselingGiven) && <section className="mt-5 rounded-xl border border-neutral-300 p-4 text-sm">
+                        <h2 className="font-semibold">Pemeriksaan klinis dokter</h2>
+                        {record.doctorClinicalChecked && <p>✓ Indikasi, dosis, alergi, interaksi dan kontraindikasi telah diperiksa.</p>}
+                        {record.doctorCounselingGiven && <p>✓ Konseling penggunaan, penyimpanan dan tindak lanjut telah diberikan.</p>}
+                    </section>}
 
                     {record.counselingNotes && (
                         <section className="mt-5 rounded-xl border border-neutral-300 p-4">
@@ -84,7 +98,9 @@ export default function DirectDispensingPrint({
                     )}
 
                     <footer className="mt-8 border-t border-neutral-200 pt-4 text-center text-xs leading-relaxed text-neutral-600">
-                        Catatan pemberian obat langsung ini tidak menggantikan pemeriksaan dokter dan tersimpan terpisah dari resep kunjungan.
+                        {record.doctorClinicalChecked && record.doctorCounselingGiven
+                            ? 'Pengeluaran obat langsung telah diverifikasi secara medis oleh dokter sebelum penyerahan oleh apoteker.'
+                            : 'Bukti ini berasal dari catatan lama; data verifikasi dokter tidak tersedia pada catatan tersebut.'}
                     </footer>
                 </article>
             </div>

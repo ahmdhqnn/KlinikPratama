@@ -102,7 +102,8 @@ abstract class TestCase extends BaseTestCase
             ...($poliklinikId !== null ? ['poliklinik_id' => $poliklinikId] : ($profile->poliklinik_id === null && $resolvedClinicId !== null ? ['poliklinik_id' => $resolvedClinicId] : [])),
         ]);
         if (! app(PharmacyStaffAccess::class)->current($pharmacist)) {
-            $admin = $this->activeAdmin();
+            $admin = User::query()->where('role', 'super_admin')->where('is_active', true)->first()
+                ?? User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
             $this->actingAs($admin)->post(route('master.nakes.pharmacy-credential.store', $profile), [
                 'current_id' => PharmacyStaffCredential::where('nakes_id', $profile->id)->max('id'),
                 'qualification' => 'apoteker', 'reference' => 'Dokumen dan penugasan apoteker sintetis diperiksa untuk fixture.',

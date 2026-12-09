@@ -177,6 +177,9 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('pemberian-obat', [FarmasiMandiriController::class, 'index'])->name('pemberian-obat.index');
         Route::get('pemberian-obat/baru', [FarmasiMandiriController::class, 'create'])->name('pemberian-obat.create');
         Route::post('pemberian-obat', [FarmasiMandiriController::class, 'store'])->name('pemberian-obat.store');
+        Route::get('pemberian-obat/{farmasiMandiri}/serahkan', [FarmasiMandiriController::class, 'handoverForm'])->name('pemberian-obat.handover.form');
+        Route::post('pemberian-obat/{farmasiMandiri}/serahkan', [FarmasiMandiriController::class, 'handover'])->name('pemberian-obat.handover');
+        Route::post('pemberian-obat/{farmasiMandiri}/batal', [FarmasiMandiriController::class, 'cancel'])->name('pemberian-obat.cancel');
         Route::get('pemberian-obat/{farmasiMandiri}/cetak', [FarmasiMandiriController::class, 'print'])->name('pemberian-obat.cetak');
         Route::get('laporan/penyerahan-obat', [FarmasiController::class, 'report'])->name('laporan');
         Route::get('laporan/penyerahan-obat/export', [FarmasiController::class, 'exportReport'])->name('laporan.export');

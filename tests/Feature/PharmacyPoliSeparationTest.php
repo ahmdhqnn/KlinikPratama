@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DepoObat;
+use App\Models\Farmasi;
 use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
@@ -22,9 +23,30 @@ class PharmacyPoliSeparationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_patient_history_uses_clinic_id_when_two_clinics_share_the_same_type(): void
+    {
+        $depoA = DepoObat::create(['kode' => 'DEPO-A', 'nama' => 'Depo A', 'is_active' => true]);
+        $depoB = DepoObat::create(['kode' => 'DEPO-B', 'nama' => 'Depo B', 'is_active' => true]);
+        $clinicA = Poliklinik::create(['kode' => 'UMUM-A', 'nama' => 'Umum A', 'jenis' => 'umum', 'depo_obat_id' => $depoA->id, 'is_active' => true]);
+        $clinicB = Poliklinik::create(['kode' => 'UMUM-B', 'nama' => 'Umum B', 'jenis' => 'umum', 'depo_obat_id' => $depoB->id, 'is_active' => true]);
+        $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
+        Nakes::create(['kode' => 'APT-A', 'nama' => 'Apoteker A', 'kategori' => 'medis', 'jabatan' => 'farmasi',
+            'user_id' => $pharmacist->id, 'poliklinik_id' => $clinicA->id, 'is_active' => true]);
+        $patientA = Pasien::create(['no_rm' => 'RM-A', 'nama' => 'Pasien A']);
+        $patientB = Pasien::create(['no_rm' => 'RM-B', 'nama' => 'Pasien B']);
+        $visitA = Kunjungan::create(['no_kunjungan' => 'VISIT-A', 'pasien_id' => $patientA->id, 'poliklinik_id' => $clinicA->id, 'tanggal' => today(), 'status' => 'selesai']);
+        $visitB = Kunjungan::create(['no_kunjungan' => 'VISIT-B', 'pasien_id' => $patientB->id, 'poliklinik_id' => $clinicB->id, 'tanggal' => today(), 'status' => 'selesai']);
+        Farmasi::create(['kunjungan_id' => $visitA->id, 'status' => 'selesai', 'dispensed_at' => now()]);
+        Farmasi::create(['kunjungan_id' => $visitB->id, 'status' => 'selesai', 'dispensed_at' => now()]);
+
+        $this->actingAs($pharmacist)->get(route('farmasi.pasien', ['poli' => 'umum']))->assertInertia(fn (Assert $page) => $page
+            ->where('stats.allPrescriptions', 1)->where('visits.total', 1)->where('visits.data.0.number', 'VISIT-A')
+            ->has('directRecords', 0));
+    }
+
     public function test_pharmacists_are_strictly_isolated_by_assigned_poliklinik_and_depo(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
         $depoUmum = DepoObat::create(['kode' => 'DEPO-PU', 'nama' => 'Depo Poli Umum', 'is_default' => true, 'is_active' => true]);
         $depoGigi = DepoObat::create(['kode' => 'DEPO-PG', 'nama' => 'Depo Poli Gigi', 'is_default' => false, 'is_active' => true]);
@@ -110,8 +132,8 @@ class PharmacyPoliSeparationTest extends TestCase
         $this->actingAs($aptGigi)->get(route('farmasi.pemberian-obat.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('records.total', 1)
-                ->where('records.data.0.number', 'FMD-ISO-PG'));
+                ->where('historyRecords.total', 1)
+                ->where('historyRecords.data.0.number', 'FMD-ISO-PG'));
 
         // Depo stock isolation: Poli Umum sees 40 usable stock, Poli Gigi sees 15 usable stock
         $this->actingAs($aptUmum)->get(route('stok.persediaan.index'))
@@ -124,11 +146,11 @@ class PharmacyPoliSeparationTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('medicines.data.0.usable', 15));
 
-        // Stock export works for both pharmacists and admin
+        // Stock export works for both pharmacists and super admin
         $this->actingAs($aptUmum)->get(route('stok.persediaan.export'))->assertOk();
         $this->actingAs($admin)->get(route('stok.persediaan.export', ['poliklinik_id' => $poliGigi->id]))->assertOk();
 
-        // Admin can supervise across both clinics
+        // Super admin can supervise across both clinics
         $this->actingAs($admin)->get(route('stok.persediaan.index', ['poliklinik_id' => $poliUmum->id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('medicines.data.0.usable', 40));
