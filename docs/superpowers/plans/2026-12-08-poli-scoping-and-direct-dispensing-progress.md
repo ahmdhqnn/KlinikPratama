@@ -13,7 +13,7 @@ Metode: implementer baru per task, review independen, perbaikan temuan sebelum l
 | 6. Integrasi layanan lintas role | Disetujui reviewer independen setelah perbaikan | 40 tes PHP fokus, 589 assertion; regresi terbaru 6/6, 144 assertion; TypeScript, 338 tes frontend, Pint, diff-check lulus. Agregat layanan identik dibedakan dengan ID/kode; layanan nonaktif lama tetap tersedia saat edit. |
 | 7. State machine dan transaksi obat langsung | Disetujui reviewer independen setelah perbaikan | 11 tes fokus, 56 assertion; Pint, lint PHP, dan diff-check lulus. Idempotensi, batas poli/depo, penyerahan FEFO, serta trigger retensi diperiksa. Controller lama wajib dialihkan pada Task 8. |
 | 8. Alur dan UI apoteker | Disetujui reviewer independen setelah perbaikan | 6 tes alur baru, 172 assertion; tes AdminPharmacyAssistance 5/90, PharmacyPoliSeparation 2/84, RoleBoundary 3/36, FarmasiInertia 11/422, dan state machine 11/56 lulus. TypeScript, Pint, diff-check lulus. Penyerahan stok hanya setelah verifikasi dokter; akses TTK dan poli dibatasi. |
-| 9. Alur dan UI dokter, profil pasien | Menunggu | |
+| 9. Alur dan UI dokter, profil pasien | Disetujui reviewer independen setelah perbaikan | 5 tes alur dokter, 118 assertion; 17 tes farmasi/state machine, 228 assertion; TypeScript, Pint, diff-check lulus. Profil pasien khusus obat langsung dibuka sesuai poli, sedangkan RME lengkap/dokumen tetap memerlukan kunjungan berizin. Enam kegagalan tes profil/dokumen lama ditelusuri ke fixture/ekspektasi sebelum scoping poli; penyelarasan pada Task 11. |
 | 10. Notifikasi dan laporan agregat | Menunggu | |
 | 11. Regresi dan verifikasi menyeluruh | Menunggu | |
 

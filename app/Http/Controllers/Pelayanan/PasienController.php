@@ -281,8 +281,9 @@ class PasienController extends Controller
         $userClinic = $user->nakes?->poliklinik;
         $role = $user->role;
         $canManage = in_array($role, ['super_admin', 'admin', 'pendaftaran'], true);
-        $canViewRme = in_array($role, ['dokter', 'perawat'], true);
-        $visits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver);
+        $visits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver, allowDirectOnly: true);
+        $hasAuthorizedVisits = (clone $visits)->exists();
+        $canViewRme = in_array($role, ['dokter', 'perawat'], true) && ($role !== 'dokter' || $hasAuthorizedVisits);
         $data = $profileSections->load($request, $visits);
         $showBiodata = $role !== 'farmasi' && $data['section'] === 'informasi';
         $auditRecorder->record($request, 'patient_profile.view', $pasien->id, metadata: ['section' => $data['section']]);
@@ -305,7 +306,7 @@ class PasienController extends Controller
         ];
         $documentPermissions = null;
 
-        if ($role !== 'farmasi' && in_array($data['section'], ['informasi', 'dokumen'], true)) {
+        if ($role !== 'farmasi' && ($role !== 'dokter' || $hasAuthorizedVisits) && in_array($data['section'], ['informasi', 'dokumen'], true)) {
             $docQuery = PatientDocument::query()
                 ->where('pasien_id', $pasien->id)
                 ->when(in_array($role, ['admin', 'pendaftaran'], true), fn ($query) => $query->where(fn ($scope) => $scope->whereNull('kunjungan_id')->orWhereHas('kunjungan', fn ($visit) => $visit->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($user)))))
@@ -444,6 +445,7 @@ class PasienController extends Controller
             'editUrl' => $canManage ? route('pelayanan.pasien.edit', $pasien) : null,
             'openVisitUrl' => $canManage ? route('pendaftaran.pendaftaran-baru', ['tab' => 'registered', 'pasien_id' => $pasien->id]) : null,
             'recordUrl' => $canViewRme ? route('pelayanan.pasien.rekam-medis', $pasien) : null,
+            'directMedicineUrl' => $role === 'dokter' ? route('dokter.obat-langsung.create', ['pasien_id' => $pasien->id]) : null,
             'section' => $data['section'],
             'menu' => $data['menu'],
             'pagination' => $data['pagination'],
@@ -1076,7 +1078,7 @@ class PasienController extends Controller
         ], fn ($value): bool => ClinicalAnswer::normalize($value) !== null);
     }
 
-    private function authorizedVisits(Request $request, Pasien $pasien, PerawatClinicResolver $perawatClinicResolver): HasMany
+    private function authorizedVisits(Request $request, Pasien $pasien, PerawatClinicResolver $perawatClinicResolver, bool $allowDirectOnly = false): HasMany
     {
         $visits = $pasien->kunjungan();
         if (in_array($request->user()->role, ['admin', 'pendaftaran'], true)) {
@@ -1091,7 +1093,9 @@ class PasienController extends Controller
                         ->whereHas('kunjungan', fn ($src) => $src->where('dokter_id', $doctorId))
                         ->select('id'));
             });
-            abort_unless((clone $visits)->exists(), 403);
+            abort_unless((clone $visits)->exists() || ($allowDirectOnly && FarmasiMandiri::query()
+                ->forClinic(app(ClinicScopeResolver::class)->requireClinicId($request->user()))
+                ->where('pasien_id', $pasien->id)->exists()), 403);
         } elseif ($request->user()->role === 'perawat') {
             $visits->where('poliklinik_id', $perawatClinicResolver->clinicId($request->user()));
             abort_unless((clone $visits)->exists(), 404);

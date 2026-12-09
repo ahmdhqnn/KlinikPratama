@@ -19,7 +19,7 @@ class ProtectClinicalInformation
             $method = $request->route()?->getActionMethod();
             $service = match ($controller) {
                 'ScreeningController' => 'screening',
-                'PemeriksaanController', 'DokterDashboardController', 'DokterTindakanController', 'DiagnosisCodingCorrectionController' => 'examination',
+                'PemeriksaanController', 'DokterDashboardController', 'DokterTindakanController', 'DokterObatLangsungController', 'DiagnosisCodingCorrectionController' => 'examination',
                 'TindakanPerawatController', 'PerawatDashboardController' => 'nursing',
                 'FarmasiController', 'FarmasiMandiriController', 'FarmasiDashboardController', 'PharmacyClinicalReviewController' => 'pharmacy',
                 'VisitAttachmentController' => 'attachment',

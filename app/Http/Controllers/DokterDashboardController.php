@@ -13,6 +13,7 @@ use App\EffectiveDiagnosisReport;
 use App\Exports\DoctorActivityExport;
 use App\Exports\PemeriksaanExport;
 use App\JadwalPraktikResolver;
+use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Obat;
@@ -56,6 +57,8 @@ class DokterDashboardController extends Controller
             ->withQueryString();
 
         return Inertia::render('dokter/dashboard', [
+            'pendingDirectMedicines' => FarmasiMandiri::query()->forClinic(app(ClinicScopeResolver::class)->requireClinicId(auth()->user()))
+                ->waitingVerification()->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $dokterId))->count(),
             'followUp' => [...app(VisitOverviewService::class)->summarize(Kunjungan::query()->where('dokter_id', $dokterId)), 'href' => route('dokter.janji-kunjungan')],
             'stats' => [
                 'visitsToday' => $kunjunganHariIni,
@@ -79,6 +82,7 @@ class DokterDashboardController extends Controller
                     'priority' => $visit->screening?->prioritas_layanan,
                     'actionUrl' => route('pelayanan.pemeriksaan.show', $visit),
                     'recordUrl' => $visit->pasien->doctor_can_access_record ? route('pelayanan.pasien.rekam-medis', $visit->pasien) : null,
+                    'directMedicineUrl' => route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]),
                     'actionLabel' => match (true) {
                         ! $visit->canOpenExamination() => 'Pemeriksaan dokter',
                         $visit->status !== 'pemeriksaan' => 'Tinjau pemeriksaan',
@@ -183,6 +187,7 @@ class DokterDashboardController extends Controller
                     'examinationUrl' => $visit->pasien && $visit->poliklinik ? route('pelayanan.pemeriksaan.show', $visit) : null,
                     'canExamine' => $visit->canOpenExamination(),
                     'recordUrl' => $visit->pasien ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
+                    'directMedicineUrl' => ! $isAdmin && $visit->pasien ? route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]) : null,
                     'letterUrl' => $isAdmin || ! $visit->pasien || ! $visit->poliklinik ? null : $this->letterUrl($visit, $notes),
                 ])->values(),
                 'currentPage' => $kunjungan->currentPage(),
@@ -372,6 +377,7 @@ class DokterDashboardController extends Controller
                     'visitCount' => $patient->jumlah_kunjungan,
                     'profileUrl' => route('pelayanan.pasien.show', $patient),
                     'recordUrl' => route('pelayanan.pasien.rekam-medis', $patient),
+                    'directMedicineUrl' => route('dokter.obat-langsung.create', ['pasien_id' => $patient->id]),
                     'letterUrl' => $patient->kunjungan->first() ? $this->letterUrl($patient->kunjungan->first(), $notes) : null,
                 ])->values(),
                 'currentPage' => $pasien->currentPage(),

@@ -6,18 +6,19 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty } from '@/components/ui/empty';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
-import { ArrowRight, CalendarClock, ClipboardCheck, ClipboardList, Stethoscope, Syringe, UsersRound } from 'lucide-react';
+import { ArrowRight, CalendarClock, ClipboardCheck, ClipboardList, Pill, Stethoscope, Syringe, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 interface Props {
     followUp: FollowUpData;
+    pendingDirectMedicines: number;
     stats: { visitsToday: number; totalVisits: number; waitingExaminations: number; completedToday: number };
     schedule: Array<{ id: number; clinic: string; start: string; end: string }>;
     recentVisits: PaginationData & { data: DashboardVisit[] };
 }
 
-export default function DoctorDashboard({ stats, schedule, recentVisits, followUp }: Props) {
-    usePoll(10_000, { only: ['stats', 'recentVisits', 'doctorQueues'] });
+export default function DoctorDashboard({ stats, schedule, recentVisits, followUp, pendingDirectMedicines }: Props) {
+    usePoll(10_000, { only: ['stats', 'recentVisits', 'doctorQueues', 'pendingDirectMedicines'] });
     const { auth } = usePage<{ auth?: { user?: { clinicType?: string | null } | null } }>().props;
     const practiceLabel = auth?.user?.clinicType === 'gigi' ? 'Praktik dokter gigi' : auth?.user?.clinicType === 'umum' ? 'Praktik dokter umum' : 'Praktik dokter';
 
@@ -37,6 +38,7 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                     <StatCard description="Pemeriksaan dokter selesai dan diteruskan ke tahap layanan berikutnya" href="/dokter/kunjungan" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan selesai" value={stats.completedToday} />
                 </section>
                 <FollowUp data={followUp} />
+                {pendingDirectMedicines > 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6"><p className="text-sm font-medium">{pendingDirectMedicines} permintaan obat langsung perlu verifikasi.</p><Button asChild size="sm"><Link href="/dokter/obat-langsung">Verifikasi</Link></Button></CardContent></Card>}
                 <Card>
                     <CardHeader>
                         <CardTitle>Akses cepat</CardTitle>
@@ -47,6 +49,7 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                         <QuickLink href="/dokter/kunjungan" icon={<ClipboardList className="size-4" />} label="Kunjungan saya" />
                         <QuickLink href="/dokter/pasien" icon={<UsersRound className="size-4" />} label="Daftar pasien" />
                         <QuickLink href="/dokter/tindakan" icon={<Syringe className="size-4" />} label="Tindakan" />
+                        <QuickLink href="/dokter/obat-langsung" icon={<Pill className="size-4" />} label="Obat langsung" />
                     </CardContent>
                 </Card>
                 <section className="grid items-stretch gap-6 2xl:gap-y-0 2xl:grid-cols-[minmax(16rem,0.75fr)_minmax(0,1.5fr)]">

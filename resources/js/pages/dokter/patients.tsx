@@ -22,6 +22,7 @@ interface Patient {
     recordUrl: string;
     profileUrl: string;
     letterUrl: string | null;
+    directMedicineUrl: string;
 }
 
 interface Props {
@@ -88,7 +89,7 @@ export default function DoctorPatients({ search, gender = '', stats, patients }:
                                             <TableCell className="font-medium text-neutral-900">{patient.name}</TableCell>
                                             <TableCell className="text-neutral-600">{patient.gender ?? 'Belum diisi'}</TableCell>
                                             <TableCell className="text-center tabular-nums text-neutral-600">{new Intl.NumberFormat('id-ID').format(patient.visitCount)}</TableCell>
-                                            <TableCell className="text-center"><VisitActionButtons letterUrl={patient.letterUrl} patient={patient.name} primary={{ href: patient.profileUrl, label: `Lihat profil ${patient.name}`, type: 'detail' }} recordUrl={patient.recordUrl} /></TableCell>
+                                            <TableCell className="text-center"><VisitActionButtons directMedicineUrl={patient.directMedicineUrl} letterUrl={patient.letterUrl} patient={patient.name} primary={{ href: patient.profileUrl, label: `Lihat profil ${patient.name}`, type: 'detail' }} recordUrl={patient.recordUrl} /></TableCell>
                                         </TableRow>
                                     )) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Tidak ada pasien yang cocok dengan pencarian." /></TableCell></TableRow>}
                                 </TableBody>

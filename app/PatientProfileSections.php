@@ -24,7 +24,7 @@ final class PatientProfileSections
         'penunjang' => ['Penunjang dan lampiran', ['dokter', 'perawat']],
         'tindakan' => ['Tindakan', ['dokter', 'perawat']],
         'obat' => ['Resep dan penyerahan obat', ['dokter', 'perawat', 'farmasi']],
-        'obat-langsung' => ['Pemberian obat langsung', ['farmasi']],
+        'obat-langsung' => ['Pemberian obat langsung', ['farmasi', 'dokter']],
         'persetujuan' => ['Persetujuan dan penolakan', ['super_admin', 'admin', 'pendaftaran', 'dokter', 'perawat']],
         'surat' => ['Surat medis', ['dokter']],
         'rujukan' => ['Rujukan', ['super_admin', 'admin', 'pendaftaran', 'dokter']],
@@ -39,6 +39,9 @@ final class PatientProfileSections
         $role = $request->user()->role;
         $patient = $visits->getParent();
         $sections = collect(self::SECTIONS)->filter(fn (array $menu): bool => in_array($role, $menu[1], true));
+        if ($role === 'dokter' && ! (clone $visits)->exists()) {
+            $sections = $sections->only(['informasi', 'obat-langsung']);
+        }
         $section = $request->query('bagian', 'informasi');
         abort_unless(is_string($section) && isset(self::SECTIONS[$section]), 404);
         $direct = FarmasiMandiri::query()->whereBelongsTo($patient, 'pasien');
@@ -84,16 +87,29 @@ final class PatientProfileSections
             return $result;
         }
         if ($section === 'obat-langsung') {
-            $records = $direct->with('obat:id,nama,satuan_kecil')->latest('diserahkan_pada')->latest('id')
+            if ($role === 'dokter') {
+                $direct->forClinic(app(ClinicScopeResolver::class)->requireClinicId($request->user()));
+            }
+            $records = $direct->with(['obat:id,nama,satuan_kecil', 'verifiedBy:id,name', 'petugas:id,name'])->latest('created_at')->latest('id')
                 ->paginate(10)->appends(['bagian' => $section]);
             $result['directRecords'] = $records->getCollection()->map(fn (FarmasiMandiri $record): array => [
                 'id' => $record->id,
                 'number' => $record->nomor,
-                'date' => $record->diserahkan_pada?->format('d/m/Y H:i'),
+                'date' => ($record->diserahkan_pada ?? $record->created_at)?->format('d/m/Y H:i'),
                 'medicine' => $record->obat?->nama,
                 'quantity' => $record->jumlah,
                 'unit' => $record->obat?->satuan_kecil,
-                'url' => route('farmasi.pemberian-obat.cetak', [$record, 'asal' => 'profil']),
+                'instruction' => $record->aturan_pakai,
+                'status' => $record->status,
+                'source' => $record->initiated_by_role === FarmasiMandiri::INITIATED_BY_DOCTOR ? 'Rekomendasi Dokter' : 'Permintaan Apoteker',
+                'doctor' => $record->verifiedBy?->name,
+                'doctorClinicalChecked' => $record->doctor_clinical_checked,
+                'doctorCounselingGiven' => $record->doctor_counseling_given,
+                'pharmacist' => $record->petugas?->name,
+                'url' => $record->status === FarmasiMandiri::STATUS_DISPENSED ? route($role === 'dokter' ? 'dokter.obat-langsung.print' : 'farmasi.pemberian-obat.cetak', [$record, 'asal' => 'profil']) : null,
+                'verifyUrl' => $role === 'dokter' && $record->status === FarmasiMandiri::STATUS_WAITING_VERIFICATION && ($record->dokter_id === null || (int) $record->dokter_id === (int) $request->user()->nakes?->id) ? route('dokter.obat-langsung.index') : null,
+                'handoverUrl' => $role === 'farmasi' && app(PharmacyStaffAccess::class)->current($request->user())?->qualification === 'apoteker'
+                    && $record->status === FarmasiMandiri::STATUS_READY_TO_DISPENSE ? route('farmasi.pemberian-obat.handover.form', $record) : null,
             ])->values();
             $result['pagination'] = $this->pagination($records);
 

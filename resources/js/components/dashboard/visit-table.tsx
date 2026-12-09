@@ -23,6 +23,7 @@ export interface DashboardVisit {
     actionUrl: string;
     detailUrl?: string | null;
     recordUrl?: string | null;
+    directMedicineUrl?: string | null;
     letterUrl?: string | null;
     showLetterAction?: boolean;
     actionLabel: string;
@@ -71,6 +72,7 @@ export function VisitTable({ visits, nursing = false }: { visits: DashboardVisit
                                         <DashboardAction action="procedure" href={visit.actionType === 'procedure' ? visit.actionUrl : null} label={visit.actionType === 'procedure' ? visit.actionLabel : 'Tindakan perawat'} disabledReason="Tidak ada tindakan perawat yang siap dilaksanakan." />
                                     </> : <DashboardAction action={visit.actionLabel === 'Lihat RME' ? 'rme' : visit.actionType} href={visit.actionDisabled ? null : visit.actionUrl} label={visit.actionLabel} disabledReason={visit.actionDisabledReason} />}
                                     {(nursing || visit.showLetterAction || (visit.recordUrl && visit.actionLabel !== 'Lihat RME')) && <DashboardAction action="rme" href={visit.recordUrl} label={`Lihat RME ${visit.patient}`} disabledReason="Rekam medis belum dapat diakses oleh akun Anda." />}
+                                    {visit.directMedicineUrl && <DashboardAction action="pharmacy" href={visit.directMedicineUrl} label={`Rekomendasikan obat langsung untuk ${visit.patient}`} />}
                                     {visit.showLetterAction && <DashboardAction action="issue" href={visit.letterUrl} label={`Terbitkan surat untuk ${visit.patient}`} disabledReason="Surat dapat diterbitkan setelah pemeriksaan difinalisasi dan diverifikasi." />}
                                 </div>
                             </TableCell>
