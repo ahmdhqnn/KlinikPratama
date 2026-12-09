@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\ClinicalNoteRecorder;
+use App\Models\DepoObat;
 use App\Models\Farmasi;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
@@ -169,7 +170,7 @@ class PharmacyClinicalReviewTest extends TestCase
         $payload = ['qualification' => 'apoteker', 'current_id' => null, 'reference' => 'Bukti profesi dan penugasan sintetis diperiksa.',
             'valid_until' => today()->addMonth()->toDateString(), 'documents_verified' => true, 'signature_password' => 'password'];
         $this->actingAs($staff)->post($url, $payload)->assertForbidden();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin)->post($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('apoteker', app(PharmacyStaffAccess::class)->current($staff)->qualification);
         $this->post($url, $payload)->assertSessionHasErrors('current_id');
@@ -206,7 +207,8 @@ class PharmacyClinicalReviewTest extends TestCase
     private function context(bool $withPharmacy = true): array
     {
         $staff = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
-        $clinic = Poliklinik::create(['kode' => 'REVIEW', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $depot = DepoObat::create(['kode' => 'REVIEW', 'nama' => 'Depo Poli Umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'REVIEW', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depot->id, 'is_active' => true]);
         Nakes::create(['kode' => 'FARM-REVIEW', 'nama' => 'Petugas farmasi sintetis', 'kategori' => 'medis', 'jabatan' => 'farmasi', 'user_id' => $staff->id,
             'poliklinik_id' => $clinic->id, 'no_sip' => 'SIP-SYNTHETIC', 'no_str' => 'STR-SYNTHETIC', 'is_active' => true]);
         $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);

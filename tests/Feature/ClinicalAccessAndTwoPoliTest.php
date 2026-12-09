@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
@@ -20,7 +21,7 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
 
     public function test_admin_can_read_medical_record_while_registration_role_cannot_open_clinical_routes(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-SEC-1', 'nama' => 'Pasien Rahasia', 'riwayat_alergi' => 'Penisilin']);
 
@@ -78,9 +79,10 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
     public function test_registration_accepts_only_active_general_and_dental_clinics(): void
     {
         $this->travelTo('2026-10-16 09:00:00');
-        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $dental = Poliklinik::create(['kode' => 'PG', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $dental->id]);
+        LayananPoli::seedDefaults($dental);
         $doctor = Nakes::create(['kode' => 'DR-GIGI', 'nama' => 'Dokter Gigi Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $dental->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $other = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => true]);
@@ -90,16 +92,15 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
         $member = Kepesertaan::factory()->create(['nama' => $patient->nama]);
         $patient->update(['kepesertaan_id' => $member->id, 'nik' => $member->nik]);
         $this->actingAs($registration)->get(route('pendaftaran.pendaftaran-baru', ['tab' => 'registered']))->assertInertia(fn (Assert $page) => $page
-            ->has('clinics', 2)
+            ->has('clinics', 1)
             ->where('clinics.0.name', 'Poli Gigi')
-            ->where('clinics.1.name', 'Poli Umum')
         );
 
         foreach ([$other, $inactive] as $disallowedClinic) {
             $this->post(route('pendaftaran.store-pasien-lama'), [
                 'pasien_id' => $patient->id,
                 'poliklinik_id' => $disallowedClinic->id,
-            ])->assertSessionHasErrors('poliklinik_id');
+            ])->assertForbidden();
         }
 
         $this->assertDatabaseCount('kunjungan', 0);
@@ -107,6 +108,7 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
         $this->post(route('pendaftaran.store-pasien-lama'), [
             'pasien_id' => $patient->id,
             'poliklinik_id' => $dental->id,
+            'layanan_poli_id' => $dental->layananPoli()->active()->value('id'),
             'tanggal' => '2026-10-23',
         ])->assertSessionHasNoErrors();
 
@@ -115,7 +117,7 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
 
     public function test_general_visit_endpoint_rejects_other_clinic(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $other = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-POLI-2', 'nama' => 'Pasien Uji']);
 
@@ -131,7 +133,7 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
 
     public function test_legacy_clinic_visit_remains_visible_after_registration_is_restricted(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $legacyClinic = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-LEGACY-1', 'nama' => 'Pasien Historis']);
         Kunjungan::create([

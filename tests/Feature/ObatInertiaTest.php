@@ -20,7 +20,7 @@ class ObatInertiaTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin-medicine@klinik.test',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         $medicine = Obat::create([

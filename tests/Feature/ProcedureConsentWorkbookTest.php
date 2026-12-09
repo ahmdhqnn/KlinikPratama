@@ -21,7 +21,7 @@ class ProcedureConsentWorkbookTest extends TestCase
 
     public function test_admin_downloads_template_imports_draft_and_exports_the_filtered_workbook(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
         $this->terminology();
         $blank = $this->get(route('master.consent-templates.template'))->assertDownload('template-sop-persetujuan.xlsx');
         $sheet = IOFactory::load($blank->baseResponse->getFile()->getPathname());
@@ -43,7 +43,7 @@ class ProcedureConsentWorkbookTest extends TestCase
 
     public function test_duplicate_row_rolls_back_entire_import(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
         $this->terminology();
         $this->post(route('master.consent-templates.import'), ['file' => $this->workbook([$this->row(), $this->row()])])
             ->assertSessionHasErrors('file');
@@ -62,18 +62,18 @@ class ProcedureConsentWorkbookTest extends TestCase
 
     public function test_account_export_excludes_credentials(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'name' => 'Admin Uji', 'email' => 'internal@example.test']));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin', 'name' => 'Admin Uji', 'email' => 'internal@example.test']));
         $download = $this->get(route('master.data.export', 'pengguna'))->assertDownload();
         $book = IOFactory::load($download->baseResponse->getFile()->getPathname());
         $this->assertSame([
             ['Nama akun', 'Peran', 'Status akses'],
-            ['Admin Uji', 'Administrator', 'Aktif'],
+            ['Admin Uji', 'Super Administrator', 'Aktif'],
         ], $book->getActiveSheet()->toArray());
     }
 
     public function test_admin_can_download_master_catalogs_and_room_export_is_scoped(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
         foreach (['tenaga-kerja', 'kepesertaan', 'poliklinik', 'referensi-medis', 'template-surat'] as $catalog) {
             $this->get(route('master.data.export', $catalog))->assertDownload($catalog.'-'.today()->toDateString().'.xlsx');
         }

@@ -31,6 +31,8 @@ class DoctorExaminationReportTest extends TestCase
             $doctor = Nakes::create(['kode' => $type, 'nama' => 'Dokter '.$type, 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true]);
             $other = Nakes::create(['kode' => $type.'-other', 'nama' => 'Dokter lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
             $clinic = Poliklinik::create(['kode' => $type, 'nama' => $type, 'jenis' => $type, 'is_active' => true]);
+            $doctor->update(['poliklinik_id' => $clinic->id]);
+            $other->update(['poliklinik_id' => $clinic->id]);
             $patient = Pasien::create(['no_rm' => $type, 'nama' => '=Pasien '.$type]);
             foreach ([$doctor, $other] as $staff) {
                 foreach (['draft', 'final', 'waiting'] as $state) {
@@ -82,14 +84,14 @@ class DoctorExaminationReportTest extends TestCase
             });
         }
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $this->actingAs($admin)->get(route('admin.laporan.pemeriksaan'))->assertInertia(fn (Assert $page) => $page->component('laporan/agregat')->missing('visits'));
 
     }
 
     public function test_admin_examination_report_keeps_historical_rows_when_related_data_is_archived(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $clinic = Poliklinik::create(['kode' => 'ARCHIVE', 'nama' => 'Poli Arsip', 'jenis' => 'umum', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-ARCHIVE', 'nama' => 'Pasien Arsip']);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-ARCHIVE', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
@@ -118,6 +120,8 @@ class DoctorExaminationReportTest extends TestCase
         $doctor = Nakes::create(['kode' => 'DR-ACT', 'nama' => 'Dokter Aktif', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true]);
         $other = Nakes::create(['kode' => 'DR-OTHER', 'nama' => 'Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'POL-ACT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $doctor->update(['poliklinik_id' => $clinic->id]);
+        $other->update(['poliklinik_id' => $clinic->id]);
         $patient = Pasien::create(['no_rm' => 'RM-ACT', 'nama' => 'Pasien Aktivitas']);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-ACT', 'pasien_id' => $patient->id, 'dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
         $examination = Pemeriksaan::create(['kunjungan_id' => $visit->id, 'dokter_id' => $doctor->id, 'status' => 'selesai', 'signed_at' => now(), 'signed_by_user_id' => $user->id]);
@@ -157,7 +161,7 @@ class DoctorExaminationReportTest extends TestCase
 
     public function test_admin_doctor_activity_reports_aggregate_active_clinics_without_issuing_documents(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctors = [
             Nakes::create(['kode' => 'ADMIN-REPORT-DOC-1', 'nama' => 'Dokter Umum', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]),
             Nakes::create(['kode' => 'ADMIN-REPORT-DOC-2', 'nama' => 'Dokter Gigi', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]),

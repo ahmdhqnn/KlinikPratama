@@ -58,7 +58,7 @@ class DecemberProcedureConsentDraftsTest extends TestCase
     {
         DB::table('procedure_consent_templates')->delete();
         $this->catalog();
-        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
         foreach ($this->bundle()['sources'] as $source) {
             $file = new UploadedFile(base_path($source['file']), $source['file'], test: true);
             $this->post(route('master.consent-templates.import'), ['file' => $file])->assertSessionHasNoErrors()->assertRedirect();
@@ -74,7 +74,7 @@ class DecemberProcedureConsentDraftsTest extends TestCase
 
     public function test_publishing_requires_active_catalog_and_explicit_approval_before_clinical_selection(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $this->actingAs($admin);
         foreach (['oral', 'conditional', 'written'] as $mode) {
             $template = ProcedureConsentTemplate::where('mode', $mode)->firstOrFail();

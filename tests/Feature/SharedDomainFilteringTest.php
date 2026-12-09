@@ -23,8 +23,8 @@ class SharedDomainFilteringTest extends TestCase
     public static function historicalLists(): array
     {
         return [
-            'visits' => ['pelayanan.kunjungan.index', 'admin'],
-            'reports' => ['laporan.kunjungan', 'admin'],
+            'visits' => ['pelayanan.kunjungan.index', 'super_admin'],
+            'reports' => ['laporan.kunjungan', 'super_admin'],
             'registration' => ['pendaftaran.laporan-kunjungan', 'pendaftaran'],
             'clinics' => ['pendaftaran.kunjungan-per-poli', 'pendaftaran'],
             'pharmacy' => ['pelayanan.farmasi.index', 'farmasi'],
@@ -35,17 +35,22 @@ class SharedDomainFilteringTest extends TestCase
     public function test_lists_include_historical_data_without_a_date_filter(string $route, string $role): void
     {
         $this->travelTo('2026-10-20 10:00:00');
-        $user = User::factory()->create(['role' => $role, 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'SHARED-UMUM'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $user = User::factory()->create(['role' => $role, 'poliklinik_id' => $role === 'pendaftaran' ? $clinic->id : null, 'is_active' => true]);
         $this->visit('OLD', '2026-09-01', 'farmasi')->update(['registered_by' => $user->id]);
         $this->visit('TODAY', '2026-10-20', 'farmasi')->update(['registered_by' => $user->id]);
+        if ($role === 'farmasi') {
+            Nakes::create(['kode' => 'FARM-SHARED', 'nama' => 'Petugas Farmasi', 'kategori' => 'medis', 'jabatan' => 'farmasi',
+                'poliklinik_id' => $clinic->id, 'user_id' => $user->id, 'is_active' => true]);
+        }
 
         $response = $this->actingAs($user)->get(route($route));
-        $response->assertInertia(fn (Assert $page) => $route === 'laporan.kunjungan' ? $page->has('rows', 2)->missing('visits') : $page->where('visits.total', 2));
+        $response->assertInertia(fn (Assert $page) => $route === 'laporan.kunjungan' ? $page->has('rows', 1)->where('rows.0.total', 2)->missing('visits') : $page->where('visits.total', 2));
     }
 
     public function test_visit_date_and_clinic_filters_use_the_frontend_contract(): void
     {
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $wanted = $this->visit('MATCH', '2026-10-19');
         $this->visit('OTHER', '2026-10-19');
 
@@ -57,7 +62,7 @@ class SharedDomainFilteringTest extends TestCase
     public function test_today_scope_ignores_list_filters(): void
     {
         $this->travelTo('2026-10-20 10:00:00');
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->visit('OLD', '2026-09-01');
         $today = $this->visit('TODAY', '2026-10-20');
 
@@ -68,7 +73,7 @@ class SharedDomainFilteringTest extends TestCase
 
     public function test_report_accepts_only_an_end_date_and_export_matches(): void
     {
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $old = $this->visit('OLD', '2026-09-01');
         $this->visit('NEW', '2026-10-20');
 
@@ -80,7 +85,7 @@ class SharedDomainFilteringTest extends TestCase
 
     public function test_report_rejects_an_inverted_period(): void
     {
-        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
         $this->actingAs($user)->get(route('laporan.kunjungan', ['dari' => '2026-10-20', 'sampai' => '2026-10-01']))
             ->assertSessionHasErrors(['sampai' => 'Tanggal akhir harus sesudah atau sama dengan tanggal mulai.']);
@@ -92,6 +97,7 @@ class SharedDomainFilteringTest extends TestCase
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'DR-HOL', 'nama' => 'Dokter', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true, 'user_id' => $user->id]);
         $visit = $this->visit('HOLIDAY', '2026-10-20', 'pemeriksaan');
+        $doctor->update(['poliklinik_id' => $visit->poliklinik_id]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $visit->poliklinik_id, 'hari' => 'selasa', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         DB::table('hari_libur_praktik')->insert(['tanggal' => '2026-10-20', 'nama' => 'Libur instansi', 'jenis' => 'instansi']);
 
@@ -135,7 +141,8 @@ class SharedDomainFilteringTest extends TestCase
 
     public function test_top_diagnoses_include_history_and_accept_an_open_ended_period(): void
     {
-        $user = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'SHARED-UMUM'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         foreach (['OLD' => '2026-09-01', 'CURRENT' => '2026-10-20'] as $code => $date) {
             $visit = $this->visit($code, $date, 'selesai');
             $examination = $visit->pemeriksaan()->create(['status' => 'selesai']);
@@ -152,7 +159,8 @@ class SharedDomainFilteringTest extends TestCase
 
     public function test_patient_directory_filters_gender_and_searches_nip(): void
     {
-        $user = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'SHARED-UMUM'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $user = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-FILTER', 'nama' => 'Pasien Uji', 'nip' => '001234567890123456', 'jenis_kelamin' => 'P']);
         Pasien::create(['no_rm' => 'RM-OTHER', 'nama' => 'Pasien Lain', 'jenis_kelamin' => 'L']);
 
@@ -162,7 +170,8 @@ class SharedDomainFilteringTest extends TestCase
 
     private function visit(string $code, string $date, string $status = 'menunggu'): Kunjungan
     {
-        $clinic = Poliklinik::create(['kode' => $code, 'nama' => 'Poli '.$code, 'jenis' => 'umum', 'is_active' => true]);
+        $clinicCode = $code === 'OTHER' ? 'SHARED-GIGI' : 'SHARED-UMUM';
+        $clinic = Poliklinik::firstOrCreate(['kode' => $clinicCode], ['nama' => 'Poli '.$clinicCode, 'jenis' => $code === 'OTHER' ? 'gigi' : 'umum', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-'.$code, 'nama' => 'Pasien '.$code]);
 
         return Kunjungan::create(['no_kunjungan' => 'KNJ-'.$code, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => $date, 'status' => $status, 'jenis_pasien' => 'lama']);

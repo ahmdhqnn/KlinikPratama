@@ -51,7 +51,7 @@ class PoliklinikInertiaTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin-poli@klinik.test',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         $clinic = Poliklinik::create([

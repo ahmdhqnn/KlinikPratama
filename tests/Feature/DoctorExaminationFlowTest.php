@@ -122,6 +122,8 @@ class DoctorExaminationFlowTest extends TestCase
             'jenis' => 'umum',
             'is_active' => true,
         ]);
+        $doctor->update(['poliklinik_id' => $poli->id]);
+        $otherDoctor->update(['poliklinik_id' => $poli->id]);
         $patient = Pasien::create(['no_rm' => 'RM-000001', 'nama' => 'Pasien Satu']);
         $otherPatient = Pasien::create(['no_rm' => 'RM-000002', 'nama' => 'Pasien Dua']);
         $visit = Kunjungan::create([
@@ -346,6 +348,8 @@ class DoctorExaminationFlowTest extends TestCase
             'is_active' => true,
         ]);
         $clinic = Poliklinik::create(['kode' => 'GIGI', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $doctor->update(['poliklinik_id' => $clinic->id]);
+        $otherDoctor->update(['poliklinik_id' => $clinic->id]);
         $catalogTreatment = Tindakan::create([
             'kode' => 'TIN-CLAIM',
             'nama' => 'Konsultasi gigi',

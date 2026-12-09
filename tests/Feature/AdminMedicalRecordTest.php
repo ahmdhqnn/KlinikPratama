@@ -19,7 +19,7 @@ class AdminMedicalRecordTest extends TestCase
     public function test_admin_reads_cross_clinic_history_with_filters_audit_and_document_return(): void
     {
         [$patient, $general] = $this->context();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $general->poliklinik_id, 'is_active' => true]);
         $letter = SuratMedis::create(['kunjungan_id' => $general->id, 'jenis' => 'sakit', 'nomor_surat' => 'SK-001', 'tanggal' => today(), 'konten' => 'Konten klinis rahasia sintetis']);
         $this->actingAs($admin)->get(route('pelayanan.pasien.rekam-medis', $patient))->assertForbidden();
         $this->get(route('persuratan.surat.cetak', $letter))->assertForbidden();
@@ -30,7 +30,7 @@ class AdminMedicalRecordTest extends TestCase
     public function test_admin_cannot_hide_a_patient_with_clinical_history(): void
     {
         [$patient, $visit] = $this->context();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
         $this->actingAs($admin)->delete(route('pelayanan.pasien.destroy', $patient))->assertConflict();
 

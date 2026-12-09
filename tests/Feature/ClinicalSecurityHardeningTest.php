@@ -89,7 +89,7 @@ class ClinicalSecurityHardeningTest extends TestCase
 
     public function test_password_reset_revokes_existing_session_and_requires_a_new_personal_password(): void
     {
-        $admin = $this->poliAdmin();
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $this->actingAs($admin)->post(route('users.reset-password', $doctor), ['password' => 'Temporary123!'])->assertRedirect();
         $this->assertTrue($doctor->fresh()->must_change_password);
@@ -169,7 +169,7 @@ class ClinicalSecurityHardeningTest extends TestCase
     public function test_admin_audit_exports_preserve_filters_and_never_export_raw_clinical_metadata(): void
     {
         $admin = $this->poliAdmin(['name' => '=SUM(1,1)']);
-        DB::table('clinical_audit_events')->insert(['actor_id' => $admin->id, 'actor_role' => 'admin', 'action' => 'synthetic.export', 'occurred_at' => now(), 'metadata' => json_encode(['clinical_note' => 'PRIVATE-SYNTHETIC-CONTENT'])]);
+        DB::table('clinical_audit_events')->insert(['actor_id' => $admin->id, 'actor_role' => 'admin', 'actor_poliklinik_id' => $admin->poliklinik_id, 'action' => 'synthetic.export', 'occurred_at' => now(), 'metadata' => json_encode(['clinical_note' => 'PRIVATE-SYNTHETIC-CONTENT'])]);
         $this->actingAs($admin);
         $response = $this->get(route('admin.log-aktivitas.export', ['aksi' => 'synthetic.export']))->assertDownload();
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();

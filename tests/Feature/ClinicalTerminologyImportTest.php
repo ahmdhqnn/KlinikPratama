@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ClinicalTerminology;
+use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -15,9 +16,9 @@ class ClinicalTerminologyImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_can_import_a_standard_header_csv_and_codes_are_searchable_by_system(): void
+    public function test_super_admin_can_import_a_standard_header_csv_and_codes_are_searchable_by_system(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $file = UploadedFile::fake()->createWithContent('icd10-who.csv', "Code,Title\nI10,Essential (primary) hypertension\nJ00,Acute nasopharyngitis [common cold]\n");
 
         $this->actingAs($admin)->post(route('master.terminologi.import'), [
@@ -50,7 +51,7 @@ class ClinicalTerminologyImportTest extends TestCase
 
     public function test_import_is_atomic_when_a_code_row_is_missing_its_display_text(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $file = UploadedFile::fake()->createWithContent('incomplete.csv', "Code,Title\nI10,Hypertension\nJ00,\n");
 
         $this->actingAs($admin)->from(route('master.terminologi.index'))->post(route('master.terminologi.import'), [
@@ -67,7 +68,7 @@ class ClinicalTerminologyImportTest extends TestCase
     #[TestWith(['icd9cm_procedure', '23.099'])]
     public function test_import_rejects_a_file_with_codes_from_the_wrong_system(string $system, string $code): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $file = UploadedFile::fake()->createWithContent('wrong-system.csv', "Code,Display\n{$code},Wrong classification\n");
 
         $this->actingAs($admin)->post(route('master.terminologi.import'), ['file' => $file, 'code_system' => $system])->assertSessionHasErrors('file');
@@ -77,7 +78,7 @@ class ClinicalTerminologyImportTest extends TestCase
 
     public function test_import_rejects_diagnosis_rows_in_a_procedure_catalog(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $file = UploadedFile::fake()->createWithContent('wrong-type.csv', "Code,Display,Type\n23.09,Tooth extraction,diagnosis\n");
 
         $this->actingAs($admin)->post(route('master.terminologi.import'), ['file' => $file, 'code_system' => 'icd9cm_procedure'])->assertSessionHasErrors('file');
@@ -87,7 +88,7 @@ class ClinicalTerminologyImportTest extends TestCase
 
     public function test_official_display_and_version_headers_preserve_leading_zero_procedure_codes(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $file = UploadedFile::fake()->createWithContent('procedures.csv', "CODE,DISPLAY,VERSION\n00.01,Therapeutic ultrasound of vessels of head and neck,ICD9CM_2010\n23.09,Extraction of other tooth,ICD9CM_2010\n93.960,High flow nasal canule oxygenation (IM),ICD9CM_2010\n");
 
         $this->actingAs($admin)->post(route('master.terminologi.import'), ['file' => $file, 'code_system' => 'icd9cm_procedure', 'release' => 'ICD9CM_2010'])
@@ -100,7 +101,7 @@ class ClinicalTerminologyImportTest extends TestCase
 
     public function test_official_icd9_cm_archive_imports_the_selected_dx_flat_file(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $archivePath = tempnam(sys_get_temp_dir(), 'icd9-');
         $archive = new ZipArchive;
         $this->assertSame(true, $archive->open($archivePath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
@@ -128,18 +129,34 @@ class ClinicalTerminologyImportTest extends TestCase
         ]);
     }
 
-    public function test_non_admin_cannot_import_terminology_catalogs(): void
+    public function test_registration_cannot_access_terminology_catalogs(): void
     {
-        $registrationUser = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $registrationUser = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
 
         $this->actingAs($registrationUser)->get(route('master.terminologi.index'))->assertRedirect(route('pendaftaran.dashboard'));
         $this->get(route('master.terminologi.show', ['system' => 'icd10_who', 'release' => 'WHO 2016']))->assertRedirect(route('pendaftaran.dashboard'));
         $this->delete(route('master.terminologi.destroy'), ['system' => 'icd10_who', 'release' => 'WHO 2016'])->assertRedirect(route('pendaftaran.dashboard'));
+        $this->post(route('master.terminologi.import'), [])->assertRedirect(route('pendaftaran.dashboard'));
     }
 
-    public function test_admin_can_view_a_catalog_release_and_search_its_codes(): void
+    public function test_poli_admin_cannot_access_global_terminology_catalogs(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $file = UploadedFile::fake()->createWithContent('codes.csv', "Code,Title\nI10,Hypertension\n");
+
+        $this->actingAs($admin)->get(route('master.terminologi.index'))->assertForbidden();
+        $this->get(route('master.terminologi.show', ['system' => 'icd10_who', 'release' => 'WHO 2016']))->assertForbidden();
+        $this->get(route('master.terminologi.template'))->assertForbidden();
+        $this->post(route('master.terminologi.import'), ['file' => $file, 'code_system' => 'icd10_who'])->assertForbidden();
+        $this->delete(route('master.terminologi.destroy'), ['system' => 'icd10_who', 'release' => 'WHO 2016'])->assertForbidden();
+        $this->assertDatabaseCount('clinical_terminologies', 0);
+    }
+
+    public function test_super_admin_can_view_a_catalog_release_and_search_its_codes(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'WHO 2016', 'code' => 'I10', 'display' => 'Essential hypertension', 'code_type' => 'diagnosis', 'is_active' => true]);
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'WHO 2016', 'code' => 'J00', 'display' => 'Acute nasopharyngitis', 'code_type' => 'diagnosis', 'is_active' => true]);
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'FY 2025', 'code' => 'I10', 'display' => 'Hypertension, current release', 'code_type' => 'diagnosis', 'is_active' => true]);
@@ -155,9 +172,9 @@ class ClinicalTerminologyImportTest extends TestCase
             );
     }
 
-    public function test_admin_can_delete_only_the_selected_terminology_release(): void
+    public function test_super_admin_can_delete_only_the_selected_terminology_release(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'WHO 2016', 'code' => 'I10', 'display' => 'Essential hypertension', 'code_type' => 'diagnosis', 'is_active' => true]);
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'FY 2025', 'code' => 'I10', 'display' => 'Current release hypertension', 'code_type' => 'diagnosis', 'is_active' => true]);
 

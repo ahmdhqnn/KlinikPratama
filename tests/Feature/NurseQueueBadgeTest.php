@@ -54,7 +54,7 @@ class NurseQueueBadgeTest extends TestCase
         Pemeriksaan::create(['kunjungan_id' => $foreignTreatment->id, 'dokter_id' => $doctor->id, 'signed_at' => now()]);
         TindakanKunjungan::create(['kunjungan_id' => $foreignTreatment->id, 'nama_tindakan_manual' => 'Tindakan Lain', 'execution_role' => 'perawat', 'execution_status' => 'pending']);
 
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin)->get(route('profile.show'))->assertInertia(fn (Assert $page) => $page
             ->where('adminQueues.assessment', 4)->where('adminQueues.treatments', 2)
             ->where('adminQueues.examinations', 0)->where('adminQueues.handovers', 0)
@@ -104,7 +104,7 @@ class NurseQueueBadgeTest extends TestCase
 
     public function test_admin_badges_count_waiting_examinations_and_pending_pharmacy_handovers(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'QUEUE', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-ADMIN', 'nama' => 'Pasien Uji']);
         $doctor = Nakes::create(['kode' => 'DOCTOR', 'nama' => 'Dokter Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
@@ -130,7 +130,7 @@ class NurseQueueBadgeTest extends TestCase
     public function test_nurse_and_admin_assessment_badges_include_overdue_visits_but_exclude_future_reservations(): void
     {
         $this->travelTo('2026-10-26 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'ASSESSMENT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         Nakes::create(['kode' => 'ASSESSMENT-NURSE', 'nama' => 'Perawat Uji', 'kategori' => 'medis', 'jabatan' => 'perawat', 'user_id' => $nurse->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);

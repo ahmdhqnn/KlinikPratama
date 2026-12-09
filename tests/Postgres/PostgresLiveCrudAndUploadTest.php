@@ -4,8 +4,10 @@ namespace Tests\Postgres;
 
 use App\GeneralConsentService;
 use App\Models\ClinicalTerminology;
+use App\Models\FarmasiMandiri;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -103,15 +105,25 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         );
 
         $admin = User::query()->where('email', 'admin@kemenpar.go.id')->sole();
-        $pendaftaran = User::query()->where('email', 'pendaftaran@kemenpar.go.id')->sole();
+        $adminUmum = User::query()->where('email', 'admin.umum@kemenpar.go.id')->sole();
+        $pendaftaran = User::query()->where('email', 'pendaftaran.umum@kemenpar.go.id')->sole();
         $perawatUmum = User::query()->where('email', 'perawat.umum@kemenpar.go.id')->sole();
         $dokterUmum = User::query()->where('email', 'dokter.umum@kemenpar.go.id')->sole();
         $dokterGigi = User::query()->where('email', 'dokter.gigi@kemenpar.go.id')->sole();
         $apoteker = User::query()->where('email', 'apoteker.umum@kemenpar.go.id')->sole();
         $apotekerGigi = User::query()->where('email', 'apoteker.gigi@kemenpar.go.id')->sole();
+        $poliUmum = Poliklinik::query()->where('kode', 'PU')->sole();
+        $this->assertSame('super_admin', $admin->role);
+        $this->assertSame('admin', $adminUmum->role);
+        $this->assertSame($poliUmum->id, $adminUmum->poliklinik_id);
+        $this->assertSame('pendaftaran', $pendaftaran->role);
+        $this->assertSame($poliUmum->id, $pendaftaran->poliklinik_id);
+        $this->assertGreaterThan(0, LayananPoli::query()->where('poliklinik_id', $poliUmum->id)->active()->count());
+        $this->assertNotNull(Kunjungan::query()->where('poliklinik_id', $poliUmum->id)->whereNotNull('layanan_poli_id')->first());
 
         // 1. Verify all role dashboards & reports render HTTP 200 without SQL errors on PostgreSQL
         $this->actingAs($admin)->get(route('dashboard'))->assertOk();
+        $this->actingAs($adminUmum)->get(route('dashboard'))->assertOk();
         $this->actingAs($pendaftaran)->get(route('pendaftaran.dashboard'))->assertOk();
         $this->actingAs($perawatUmum)->get(route('perawat.dashboard'))->assertOk();
         $this->actingAs($dokterUmum)->get(route('dokter.dashboard'))->assertOk();
@@ -120,6 +132,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         $this->actingAs($apotekerGigi)->get(route('farmasi.dashboard'))->assertOk();
 
         $this->actingAs($admin)->get(route('laporan.kunjungan'))->assertOk();
+        $this->actingAs($adminUmum)->get(route('laporan.kunjungan'))->assertOk();
         $this->actingAs($admin)->get(route('laporan.stok'))->assertOk();
         $this->actingAs($admin)->get(route('admin.laporan.index'))->assertOk();
         $this->actingAs($admin)->get(route('admin.log-aktivitas'))->assertOk();
@@ -187,7 +200,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             ->assertSessionHas('success');
 
         // 5. Verify Visit Attachment Upload (PDF & Image), Download, Void & Restore
-        $visitWaiting = Kunjungan::query()->where('status', 'menunggu')->firstOrFail();
+        $visitWaiting = Kunjungan::query()->where('status', 'menunggu')->where('poliklinik_id', $poliUmum->id)->firstOrFail();
         $labPdf = UploadedFile::fake()->create('hasil-lab-luar.pdf', 120, 'application/pdf');
         $xrayPng = UploadedFile::fake()->image('rontgen-thorax.png', 600, 600);
 
@@ -239,7 +252,6 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             ->assertOk();
 
         // 7. Verify Master Data Full CRUD (Poliklinik Ruang, Nakes, Obat + Batch Inventory, Pasien + Kepesertaan)
-        $poliUmum = Poliklinik::query()->where('kode', 'PU')->sole();
         $this->actingAs($admin)->post(route('master.poliklinik.ruang.store', $poliUmum), [
             'nama' => 'Ruang Tindakan Umum 2',
         ])->assertRedirect()->assertSessionHas('success');
@@ -354,5 +366,41 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         ])->assertRedirect();
         $this->assertNotNull($createdPatient->fresh()->kepesertaan_id);
         $this->assertTrue(Schema::hasTable('clinical_terminologies'));
+
+        // Both direct-medicine entry points require doctor verification before stock leaves the depo.
+        $handover = [
+            'administrative_review' => true, 'pharmaceutical_review' => true, 'clinical_review' => true,
+            'recipient_verified' => true, 'counseling_completed' => true,
+            'counseling_notes' => 'Pasien memahami dosis dan penyimpanan obat.',
+        ];
+        $this->actingAs($dokterUmum)->post(route('dokter.obat-langsung.store'), [
+            'pasien_id' => $createdPatient->id, 'obat_id' => $createdObat->id,
+            'jumlah' => 2, 'aturan_pakai' => 'Satu tablet pagi dan malam',
+            'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
+        ])->assertRedirect(route('dokter.obat-langsung.index'));
+        $recommendation = FarmasiMandiri::query()->latest('id')->firstOrFail();
+        $this->assertSame(FarmasiMandiri::INITIATED_BY_DOCTOR, $recommendation->initiated_by_role);
+        $this->assertSame(FarmasiMandiri::STATUS_READY_TO_DISPENSE, $recommendation->status);
+        $this->assertSame(95.0, (float) $createdObat->fresh()->stok);
+        $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.handover', $recommendation), $handover)
+            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $recommendation));
+        $this->assertSame(93.0, (float) $createdObat->fresh()->stok);
+
+        $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.store'), [
+            'request_key' => (string) Str::uuid(), 'pasien_id' => $createdPatient->id,
+            'obat_id' => $createdObat->id, 'jumlah' => 2, 'aturan_pakai' => 'Satu tablet pagi dan malam',
+        ])->assertRedirect(route('farmasi.pemberian-obat.index'));
+        $request = FarmasiMandiri::query()->latest('id')->firstOrFail();
+        $this->assertSame(FarmasiMandiri::INITIATED_BY_PHARMACY, $request->initiated_by_role);
+        $this->assertSame(FarmasiMandiri::STATUS_WAITING_VERIFICATION, $request->status);
+        $this->assertSame(93.0, (float) $createdObat->fresh()->stok);
+        $this->actingAs($dokterUmum)->post(route('dokter.obat-langsung.verify', $request), [
+            'decision' => 'approve', 'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
+        ])->assertRedirect(route('dokter.obat-langsung.index'));
+        $this->assertSame(FarmasiMandiri::STATUS_READY_TO_DISPENSE, $request->fresh()->status);
+        $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.handover', $request), $handover)
+            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $request));
+        $this->assertSame(FarmasiMandiri::STATUS_DISPENSED, $request->fresh()->status);
+        $this->assertSame(91.0, (float) $createdObat->fresh()->stok);
     }
 }

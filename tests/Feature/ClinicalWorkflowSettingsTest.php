@@ -22,7 +22,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
     private function createClinicFixtures(string $jenis = 'umum'): array
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $poli = Poliklinik::create([
             'kode' => $jenis === 'gigi' ? 'GIGI' : 'UMUM',
             'nama' => $jenis === 'gigi' ? 'Poli Gigi dan Mulut' : 'Poli Umum',
@@ -104,7 +104,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
     public function test_admin_can_view_and_update_clinical_workflow_with_audit_trail(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
 
         $this->actingAs($admin)->get(route('setting.index', ['tab' => 'alur-klinis']))

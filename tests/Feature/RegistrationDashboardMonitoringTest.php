@@ -16,14 +16,14 @@ class RegistrationDashboardMonitoringTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_monitors_all_clinics_while_nurse_keeps_the_assigned_clinic_queue(): void
+    public function test_registration_and_nurse_monitor_only_their_assigned_clinic_queue(): void
     {
         $this->travelTo('2026-10-26 09:00:00');
         $nurse = User::factory()->create(['role' => 'perawat']);
         $clinic = Poliklinik::create(['kode' => 'MON-UM', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
         $other = Poliklinik::create(['kode' => 'MON-GI', 'nama' => 'Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         Nakes::create(['kode' => 'MON-N', 'nama' => 'Perawat', 'kategori' => 'medis', 'jabatan' => 'perawat', 'user_id' => $nurse->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
-        $doctor = Nakes::create(['kode' => 'MON-D', 'nama' => 'Dokter', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
+        $doctor = Nakes::create(['kode' => 'MON-D', 'nama' => 'Dokter', 'kategori' => 'medis', 'jabatan' => 'dokter', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         foreach ([$clinic, $other] as $scheduledClinic) {
             JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $scheduledClinic->id, 'hari' => 'senin', 'jam_mulai' => '08:00', 'jam_selesai' => '12:00', 'is_active' => true]);
         }
@@ -35,9 +35,9 @@ class RegistrationDashboardMonitoringTest extends TestCase
             Kunjungan::create(['no_kunjungan' => 'LATEST-'.$index, 'pasien_id' => $patient->id,
                 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
         }
-        $registration = User::factory()->create(['role' => 'pendaftaran']);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id]);
         $this->actingAs($registration)->get(route('pendaftaran.dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->component('pendaftaran/dashboard')->has('schedules', 2)->where('visits.total', 6)->has('visits.data', 3)->where('visits.lastPage', 2)
+            ->component('pendaftaran/dashboard')->has('schedules', 1)->where('visits.total', 5)->has('visits.data', 3)->where('visits.lastPage', 2)
             ->where('visits.data.0.number', 'LATEST-3')->where('visits.data.1.number', 'LATEST-2')->where('visits.data.2.number', 'LATEST-1')
             ->where('visits.data.0.date', '26/10/2026')
             ->missing('visits.data.0.triage')->missing('visits.data.0.priority'));

@@ -20,7 +20,7 @@ class NakesInertiaTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin-staff@klinik.test',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         Nakes::create([
@@ -99,7 +99,7 @@ class NakesInertiaTest extends TestCase
 
     public function test_linked_staff_cannot_change_to_a_position_with_a_different_account_role(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $staff = Nakes::create([
             'kode' => 'DR-GUARD',

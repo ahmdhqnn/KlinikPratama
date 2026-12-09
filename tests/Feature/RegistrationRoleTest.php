@@ -23,11 +23,13 @@ class RegistrationRoleTest extends TestCase
 
     public function test_registration_user_lands_on_a_limited_dashboard_and_cannot_open_general_routes(): void
     {
+        $clinic = Poliklinik::create(['kode' => 'ROLE-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -44,32 +46,31 @@ class RegistrationRoleTest extends TestCase
         $this->get(route('users.index'))->assertRedirect(route('pendaftaran.dashboard'));
     }
 
-    public function test_registration_dashboard_counts_all_visits_across_clinics_and_dates(): void
+    public function test_registration_dashboard_counts_only_assigned_clinic_visits_across_dates(): void
     {
+        $assignedClinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran-total@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
+            'poliklinik_id' => $assignedClinic->id,
             'is_active' => true,
         ]);
         $patient = Pasien::create(['no_rm' => 'RM-009998', 'nama' => 'Pasien Uji']);
-        foreach (['umum', 'gigi'] as $clinicType) {
-            $clinic = Poliklinik::create([
-                'kode' => strtoupper($clinicType),
-                'nama' => 'Poli '.ucfirst($clinicType),
-                'jenis' => $clinicType,
-                'is_active' => true,
-            ]);
+        $otherClinic = Poliklinik::create(['kode' => 'GIGI', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        foreach ([$assignedClinic, $otherClinic] as $clinic) {
             Kunjungan::create([
-                'no_kunjungan' => 'KNJ-'.strtoupper($clinicType),
+                'no_kunjungan' => 'KNJ-'.$clinic->kode,
                 'pasien_id' => $patient->id,
                 'poliklinik_id' => $clinic->id,
-                'tanggal' => $clinicType === 'umum' ? today() : today()->subDay(),
+                'tanggal' => today()->subDay(),
                 'status' => 'menunggu',
                 'jenis_pasien' => 'lama',
             ]);
         }
+        Kunjungan::create(['no_kunjungan' => 'KNJ-UMUM-TODAY', 'pasien_id' => $patient->id,
+            'poliklinik_id' => $assignedClinic->id, 'tanggal' => today(), 'status' => 'menunggu', 'jenis_pasien' => 'lama']);
 
         $this->actingAs($user)->get(route('pendaftaran.dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('stats.visitsToday', 1)
@@ -80,20 +81,16 @@ class RegistrationRoleTest extends TestCase
 
     public function test_registration_user_can_open_visit_editor_and_print_queue_ticket_as_inertia_pages(): void
     {
+        $clinic = Poliklinik::create(['kode' => 'POLI-09', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran-tiket@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
         $patient = Pasien::create(['no_rm' => 'RM-009901', 'nama' => 'Pasien Uji', 'jenis_kelamin' => 'P']);
-        $clinic = Poliklinik::create([
-            'kode' => 'POLI-09',
-            'nama' => 'Poli Umum',
-            'jenis' => 'umum',
-            'is_active' => true,
-        ]);
         $visit = Kunjungan::create([
             'no_kunjungan' => 'KNJ-009901',
             'registered_by' => $user->id,
@@ -325,11 +322,13 @@ class RegistrationRoleTest extends TestCase
 
     public function test_admin_can_manage_users(): void
     {
+        $clinic = Poliklinik::create(['kode' => 'ADMIN-ROLE', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Administrator',
             'email' => 'admin@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'admin',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -338,17 +337,13 @@ class RegistrationRoleTest extends TestCase
 
     public function test_admin_links_perawat_account_to_an_existing_profile(): void
     {
+        $clinic = Poliklinik::create(['kode' => 'USER-PRW-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $admin = User::create([
             'name' => 'Administrator',
             'email' => 'admin-create@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'admin',
-            'is_active' => true,
-        ]);
-        $clinic = Poliklinik::create([
-            'kode' => 'USER-PRW-UMUM',
-            'nama' => 'Poli Umum',
-            'jenis' => 'umum',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -391,17 +386,14 @@ class RegistrationRoleTest extends TestCase
     public function test_new_patient_registration_saves_identity_and_creates_a_new_visit(): void
     {
         $this->travelTo('2026-10-16 09:00:00');
+        $poliklinik = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $service = $poliklinik->layananPoli()->create(['kode' => 'PU-TEST', 'nama' => 'Pemeriksaan Umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
-            'is_active' => true,
-        ]);
-        $poliklinik = Poliklinik::create([
-            'kode' => 'UMUM',
-            'nama' => 'Poli Umum',
-            'jenis' => 'umum',
+            'poliklinik_id' => $poliklinik->id,
             'is_active' => true,
         ]);
         $doctor = Nakes::create(['kode' => 'DR-REG', 'nama' => 'Dokter Pendaftaran', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
@@ -424,6 +416,7 @@ class RegistrationRoleTest extends TestCase
             'nama_ibu' => 'Ibu Siti',
             'telepon' => '081234567890',
             'poliklinik_id' => $poliklinik->id,
+            'layanan_poli_id' => $service->id,
         ]);
 
         $pasien = Pasien::firstOrFail();
@@ -472,11 +465,13 @@ class RegistrationRoleTest extends TestCase
 
     public function test_registration_reports_render_with_empty_data(): void
     {
+        $clinic = Poliklinik::create(['kode' => 'EMPTY-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -516,7 +511,8 @@ class RegistrationRoleTest extends TestCase
 
     public function test_admin_can_access_the_same_registration_pages_and_enhanced_patient_directory(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'ADMIN-PAGES', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $this->actingAs($admin)->get(route('pendaftaran.dashboard'))->assertOk();
         $this->get(route('pendaftaran.pendaftaran-baru'))->assertOk();
         $this->get(route('pendaftaran.pendaftaran-lama'))->assertRedirect(route('pendaftaran.pendaftaran-baru', ['tab' => 'registered']));
@@ -527,13 +523,13 @@ class RegistrationRoleTest extends TestCase
     public function test_clinic_visit_monitoring_separates_all_history_from_today(): void
     {
         $this->travelTo('2026-10-19 09:00:00');
-        $user = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $clinic = Poliklinik::create([
             'kode' => 'RECENT-UMUM',
             'nama' => 'Poli Umum',
             'jenis' => 'umum',
             'is_active' => true,
         ]);
+        $user = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $patientToday = Pasien::create(['no_rm' => 'RM-RECENT-01', 'nama' => 'Pasien Hari Ini']);
         $patientPrevious = Pasien::create(['no_rm' => 'RM-RECENT-02', 'nama' => 'Pasien Sebelumnya']);
 
@@ -614,17 +610,14 @@ class RegistrationRoleTest extends TestCase
 
     public function test_existing_patient_registration_uses_the_active_doctor_schedule(): void
     {
+        $poliklinik = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $service = $poliklinik->layananPoli()->create(['kode' => 'PU-TEST', 'nama' => 'Pemeriksaan Umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
-            'is_active' => true,
-        ]);
-        $poliklinik = Poliklinik::create([
-            'kode' => 'UMUM',
-            'nama' => 'Poli Umum',
-            'jenis' => 'umum',
+            'poliklinik_id' => $poliklinik->id,
             'is_active' => true,
         ]);
         $pasien = Pasien::create([
@@ -654,6 +647,7 @@ class RegistrationRoleTest extends TestCase
         $response = $this->actingAs($user)->post(route('pendaftaran.store-pasien-lama'), [
             'pasien_id' => $pasien->id,
             'poliklinik_id' => $poliklinik->id,
+            'layanan_poli_id' => $service->id,
         ]);
 
         $response->assertRedirect(route('pendaftaran.kunjungan-per-poli', ['tanggal' => today()->toDateString()]));
@@ -679,7 +673,7 @@ class RegistrationRoleTest extends TestCase
             'berlaku_sampai' => '2026-10-30',
         ];
 
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => true]))->post(route('pendaftaran.store-jadwal-praktik'), $scheduleData)
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]))->post(route('pendaftaran.store-jadwal-praktik'), $scheduleData)
             ->assertSessionHasNoErrors();
 
         $schedule = JadwalDokter::where('dokter_id', $doctor->id)->firstOrFail();
@@ -702,8 +696,8 @@ class RegistrationRoleTest extends TestCase
 
     public function test_admin_can_open_and_manage_practice_schedules(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'ADMIN-JADWAL', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'DR-ADMIN-JADWAL', 'nama' => 'Dokter Jadwal Admin', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
 
         $this->actingAs($admin)->get(route('pendaftaran.jadwal-praktik'))
@@ -748,17 +742,13 @@ class RegistrationRoleTest extends TestCase
 
     public function test_top_diagnosis_report_uses_recorded_diagnosis_rows(): void
     {
+        $poliklinik = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $user = User::create([
             'name' => 'Petugas Pendaftaran',
             'email' => 'pendaftaran@klinik.test',
             'password' => bcrypt('password'),
             'role' => 'pendaftaran',
-            'is_active' => true,
-        ]);
-        $poliklinik = Poliklinik::create([
-            'kode' => 'UMUM',
-            'nama' => 'Poli Umum',
-            'jenis' => 'umum',
+            'poliklinik_id' => $poliklinik->id,
             'is_active' => true,
         ]);
         $pasien = Pasien::create(['no_rm' => 'RM-000123', 'nama' => 'Pasien', 'tanggal_lahir' => '1980-05-10']);

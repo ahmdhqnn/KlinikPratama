@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\ClinicalNoteRecorder;
+use App\Models\DepoObat;
 use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
@@ -27,7 +28,7 @@ class AuditExecutionRegressionTest extends TestCase
 
     public function test_stock_counts_use_usable_batches_and_doctor_search_uses_ingredients(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $doctor = User::factory()->create(['role' => 'dokter']);
         $clinic = Poliklinik::create(['kode' => 'AUDIT-U', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         Nakes::create(['kode' => 'AUDIT-D', 'nama' => 'Dokter Sintetis', 'kategori' => 'medis', 'jabatan' => 'dokter', 'poliklinik_id' => $clinic->id, 'user_id' => $doctor->id, 'is_active' => true]);
@@ -43,7 +44,7 @@ class AuditExecutionRegressionTest extends TestCase
 
     public function test_catalog_rejects_normalized_names_archived_codes_and_deletion_with_stock(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $medicine = Obat::create(['kode' => 'AUDIT-N', 'nama' => 'Obat   Sintetis', 'jenis' => 'obat', 'is_active' => true]);
         $payload = ['kode' => 'AUDIT-NEW', 'nama' => '  obat sintetis  ', 'jenis' => 'obat', 'konversi_satuan' => 1, 'stok_minimum' => 0];
         $this->actingAs($admin)->post(route('master.obat.store'), $payload)->assertSessionHasErrors('nama');
@@ -57,7 +58,7 @@ class AuditExecutionRegressionTest extends TestCase
 
     public function test_import_rejects_duplicate_normalized_names_with_no_partial_rows(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $file = UploadedFile::fake()->createWithContent('obat.csv', "kode,nama,jenis,konversi_satuan,stok_minimum\nIMP-1,Obat Baru,obat,1,0\nIMP-2,obat  baru,obat,1,0\n");
         $this->actingAs($admin)->post(route('master.obat.import'), ['file' => $file])->assertRedirect()->assertSessionHas('error');
         $this->assertDatabaseCount('obat', 0);
@@ -85,16 +86,20 @@ class AuditExecutionRegressionTest extends TestCase
 
     public function test_farmasi_catalog_and_registration_membership_are_opt_in(): void
     {
+        $depo = DepoObat::create(['kode' => 'SCOPE-DEPO', 'nama' => 'Depo Poli Umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'SCOPE-PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depo->id, 'is_active' => true]);
         $pharmacist = User::factory()->create(['role' => 'farmasi']);
-        $registration = User::factory()->create(['role' => 'pendaftaran']);
+        Nakes::create(['kode' => 'SCOPE-FARMASI', 'nama' => 'Farmasi Umum', 'kategori' => 'non_medis', 'jabatan' => 'farmasi', 'user_id' => $pharmacist->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id]);
         $this->actingAs($pharmacist)->get(route('master.obat.index'))->assertForbidden();
         $this->actingAs($registration)->post(route('kepesertaan.store'), [])->assertForbidden();
         $setting = KlinikSetting::create(['nama_klinik' => 'Klinik Sintetis', 'clinical_workflow' => ['medicine_catalog_access' => 'apoteker']]);
         $this->actingAs($pharmacist)->get(route('master.obat.index'))->assertForbidden();
         $setting->update(['clinical_workflow' => ['medicine_catalog_access' => 'semua_farmasi', 'registration_membership_manage' => 'aktif']]);
-        $this->get(route('master.obat.index'))->assertInertia(fn (Assert $page) => $page->where('auth.user.canManageMedicines', true));
+        $this->get(route('master.obat.index'))->assertInertia(fn (Assert $page) => $page->where('canManageMedicines', true));
         $medicine = Obat::create(['kode' => 'SCOPE-MED', 'nama' => 'Obat Sintetis untuk Uji Akses', 'jenis' => 'obat']);
-        Nakes::create(['kode' => 'SCOPE-FARMASI', 'nama' => 'Farmasi tanpa penugasan poli', 'kategori' => 'non_medis', 'jabatan' => 'farmasi', 'user_id' => $pharmacist->id, 'is_active' => true]);
+        $unassigned = User::factory()->create(['role' => 'farmasi']);
+        $this->actingAs($unassigned);
         $this->get(route('master.obat.stok', $medicine))->assertForbidden();
         $this->actingAs($registration)->post(route('kepesertaan.store'), [])->assertSessionHasErrors('nama');
         $this->get(route('kepesertaan.index'))->assertInertia(fn (Assert $page) => $page->where('canManage', true)->where('canDelete', false));

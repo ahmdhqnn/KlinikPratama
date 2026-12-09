@@ -25,7 +25,7 @@ class RegistrationSearchAndIdentityTest extends TestCase
     #[DataProvider('searchTerms')]
     public function test_registered_member_is_searchable_with_complete_demographics(string $query): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran']);
+        $staff = $this->registrationStaff();
         $member = Kepesertaan::factory()->create([
             'nama' => 'Pasien Terdaftar', 'nik' => '3273015205900001', 'nip' => '1990052020101001',
             'tempat_lahir' => 'Bandung', 'tanggal_lahir' => '1990-05-20', 'jenis_kelamin' => 'P',
@@ -48,23 +48,24 @@ class RegistrationSearchAndIdentityTest extends TestCase
     public function test_identity_mismatch_is_reported_in_search_and_cannot_create_a_visit(): void
     {
         $this->travelTo('2026-10-20 09:00:00');
-        $staff = User::factory()->create(['role' => 'pendaftaran']);
+        $staff = $this->registrationStaff();
         $member = Kepesertaan::factory()->create(['nip' => '1990052020101001']);
         $patient = Pasien::create(['no_rm' => 'RM-MISMATCH', 'nama' => 'Identitas berbeda', 'nik' => $member->nik, 'nip' => '1990052020101002', 'kepesertaan_id' => $member->id]);
-        $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $clinic = $staff->poliklinik;
+        $service = $clinic->layananPoli()->create(['kode' => 'PU-SEARCH', 'nama' => 'Pemeriksaan Umum', 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'D-SEARCH', 'nama' => 'Dokter', 'jabatan' => 'dokter', 'kategori' => 'medis', 'is_active' => true]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'selasa', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
 
         $this->actingAs($staff)->getJson(route('pendaftaran.pasien.search', ['q' => 'RM-MISMATCH']))
             ->assertOk()->assertJsonPath('0.eligibilityReason', 'NIP pasien tidak sesuai direktori kepesertaan. Perbaiki tautan identitas terlebih dahulu.');
-        $this->post(route('pendaftaran.store-pasien-lama'), ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id])
+        $this->post(route('pendaftaran.store-pasien-lama'), ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $service->id])
             ->assertSessionHasErrors('pasien_id');
         $this->assertDatabaseCount('kunjungan', 0);
     }
 
     public function test_ineligible_members_do_not_crash_search(): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran']);
+        $staff = $this->registrationStaff();
         $member = Kepesertaan::factory()->create(['hak_layanan' => false]);
         Pasien::create(['no_rm' => 'RM-INACTIVE', 'nama' => 'Peserta nonaktif', 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
 
@@ -74,7 +75,7 @@ class RegistrationSearchAndIdentityTest extends TestCase
 
     public function test_directory_registration_identifies_members_who_already_have_records(): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran']);
+        $staff = $this->registrationStaff();
         $member = Kepesertaan::factory()->create(['nama' => 'Peserta Sudah Terdaftar']);
         Pasien::create(['no_rm' => 'RM-EXISTING', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
 
@@ -85,9 +86,16 @@ class RegistrationSearchAndIdentityTest extends TestCase
 
     public function test_patient_search_rejects_invalid_input_and_unauthorized_roles(): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran']);
+        $staff = $this->registrationStaff();
         $this->actingAs($staff)->getJson(route('pendaftaran.pasien.search', ['q' => 'a']))->assertUnprocessable()->assertJsonValidationErrors('q');
         $this->actingAs(User::factory()->create(['role' => 'farmasi']))
             ->getJson(route('pendaftaran.pasien.search', ['q' => 'Pasien']))->assertForbidden();
+    }
+
+    private function registrationStaff(): User
+    {
+        $clinic = Poliklinik::firstOrCreate(['kode' => 'UMUM'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+
+        return User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id]);
     }
 }

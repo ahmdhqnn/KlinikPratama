@@ -9,6 +9,7 @@ use App\HakLayananVerifier;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
@@ -30,7 +31,7 @@ class InternalClinicFlowTest extends TestCase
     public function test_excel_sample_preserves_identifiers_and_is_idempotent_for_internal_staff(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 8));
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $sheet = $this->sampleWorkbook();
         $sheet->getActiveSheet()->setCellValueExplicit('C2', 198501152010121027, DataType::TYPE_NUMERIC);
         $file = $this->workbook($sheet);
@@ -73,7 +74,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_legacy_workbook_import_preserves_saved_area_data_when_updated_with_current_template(): void
     {
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $legacy = $this->sampleWorkbook();
         $legacySheet = $legacy->getActiveSheet();
         $legacySheet->fromArray(['rt', 'rw', 'kelurahan', 'kecamatan'], null, 'O1');
@@ -116,7 +117,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_invalid_row_rolls_back_preceding_rows_and_verification_audit(): void
     {
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $sheet = $this->sampleWorkbook();
         $sheet->getActiveSheet()->setCellValue('G3', '');
         $file = $this->workbook($sheet);
@@ -127,7 +128,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_manual_ten_person_sample_imports_complete_internal_identity(): void
     {
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $sheet = $this->sampleWorkbook();
         $worksheet = $sheet->getActiveSheet();
         $sample = $worksheet->rangeToArray('A2:N2')[0];
@@ -159,7 +160,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_fractional_numeric_identifier_and_missing_header_are_rejected_without_partial_import(): void
     {
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         foreach (['fractional_numeric', 'header', 'duplicate', 'family'] as $invalid) {
             $sheet = $this->sampleWorkbook();
             if ($invalid === 'fractional_numeric') {
@@ -179,13 +180,14 @@ class InternalClinicFlowTest extends TestCase
     public function test_visit_captures_verified_entitlement_and_ignores_untrusted_fields(): void
     {
         $this->travelTo('2026-10-16 09:00:00');
-        $actor = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $member = Kepesertaan::factory()->create(['nik' => '0000000000000001']);
         $patient = Pasien::create(['no_rm' => 'RM-I-001', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
         $clinic = Poliklinik::create(['kode' => 'I-UMUM', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
+        LayananPoli::seedDefaults($clinic);
         $doctor = Nakes::create(['kode' => 'DR-INTERNAL', 'nama' => 'Dokter Internal', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
-        $payload = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today()->toDateString(), 'jenis_pasien' => 'lama', 'verified_by' => 999];
+        $payload = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->firstOrFail()->id, 'tanggal' => today()->toDateString(), 'jenis_pasien' => 'lama', 'verified_by' => 999];
         $this->actingAs($actor)->post(route('pelayanan.kunjungan.store'), $payload)->assertSessionHasNoErrors();
         $visit = Kunjungan::firstOrFail();
         $this->assertSame($actor->id, $visit->verified_by);
@@ -223,8 +225,9 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_only_admin_can_manage_internal_membership_and_deleting_it_preserves_patient_record(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'MEMBERSHIP-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $payload = [
             'nama' => 'Pegawai Internal', 'nik' => '3273015205900001', 'nip' => '',
             'kategori' => 'lainnya', 'jenis_lainnya' => 'staf', 'status_kepegawaian' => 'aktif',
@@ -257,7 +260,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_family_and_retired_membership_cannot_be_created_by_admin(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $payload = [
             'nama' => 'Peserta Uji', 'nik' => '3273015205900002', 'kategori' => 'lainnya',
             'jenis_lainnya' => 'keluarga', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'Unit Uji',
@@ -273,7 +276,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_admin_can_save_and_update_custom_internal_participant_type(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $payload = [
             'nama' => 'Peserta Internal', 'nik' => '3273015205900003', 'kategori' => 'lainnya',
             'jenis_lainnya' => 'Tenaga pendukung', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'Unit Pelayanan',
@@ -313,11 +316,14 @@ class InternalClinicFlowTest extends TestCase
         $member = Kepesertaan::factory()->create(['nik' => '0000000000000001']);
         Pasien::create(['no_rm' => 'RM-HISTORIS', 'nama' => 'Historis', 'nik' => $member->nik]);
         $clinic = Poliklinik::create(['kode' => 'DUP-TEST', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
+        LayananPoli::seedDefaults($clinic);
+        $actor->update(['poliklinik_id' => $clinic->id]);
         $doctor = Nakes::create(['kode' => 'DR-DUP', 'nama' => 'Dokter Duplikat', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $this->actingAs($actor)->post(route('pendaftaran.store-pasien-baru'), [
             'kepesertaan_id' => $member->id, 'nama' => 'PALSU', 'nik' => '9999999999999999',
             'tanggal_lahir' => '1990-01-01', 'jenis_kelamin' => 'L', 'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $clinic->layananPoli()->firstOrFail()->id,
             'general_consent_confirmed' => true,
             'general_consent_version' => GeneralConsentService::VERSION,
             'general_consent_relationship' => 'patient',

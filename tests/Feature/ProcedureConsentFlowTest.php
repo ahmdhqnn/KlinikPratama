@@ -211,7 +211,7 @@ class ProcedureConsentFlowTest extends TestCase
     public function test_only_published_sop_can_enable_oral_consent_and_accepted_text_is_preserved(): void
     {
         [$doctor, , $visit, $procedure] = $this->context();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         ClinicalTerminology::create([
             'code_system' => 'icd9cm_procedure', 'code_type' => 'procedure', 'release' => 'TEST', 'code' => '86.3',
             'display' => 'Entri sintetis pengujian', 'is_active' => true,

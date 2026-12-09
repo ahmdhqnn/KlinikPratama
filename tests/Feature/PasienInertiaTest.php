@@ -15,14 +15,14 @@ class PasienInertiaTest extends TestCase
 
     public function test_medical_record_supports_inertia_json_navigation(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-JSON', 'nama' => 'Pasien Navigasi']);
         $this->actingAs($admin)->getJson(route('pelayanan.pasien.rekam-medis', $patient))->assertForbidden();
     }
 
     public function test_legacy_membership_categories_are_rendered_without_breaking_patient_directory(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $member = Kepesertaan::factory()->create(['kategori' => 'kontrak', 'jenis_lainnya' => null]);
         Pasien::create([
             'no_rm' => 'RM-LEGACY-001', 'nama' => $member->nama,
@@ -50,7 +50,7 @@ class PasienInertiaTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin-patient@klinik.test',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         $member = Kepesertaan::factory()->create(['nama' => 'Siti Sehat', 'nik' => '3201234567890001']);

@@ -279,10 +279,11 @@ class WaveThreeAndFourReleaseReadinessTest extends TestCase
         $poliUmum = Poliklinik::query()->where('kode', 'PU')->sole();
         JadwalDokter::query()->where('poliklinik_id', $poliUmum->id)->exists();
 
-        $pendaftaran = User::query()->where('email', 'pendaftaran@kemenpar.go.id')->sole();
+        $pendaftaran = User::query()->where('email', 'pendaftaran.umum@kemenpar.go.id')->sole();
         $this->actingAs($pendaftaran)->post(route('pendaftaran.store-pasien-lama'), [
             'pasien_id' => $tamu->id,
             'poliklinik_id' => $poliUmum->id,
+            'layanan_poli_id' => $poliUmum->layananPoli()->active()->value('id'),
             'general_consent_confirmed' => true,
             'general_consent_version' => GeneralConsentService::VERSION,
             'general_consent_relationship' => 'patient',

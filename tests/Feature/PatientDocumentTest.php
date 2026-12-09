@@ -28,13 +28,13 @@ class PatientDocumentTest extends TestCase
     {
         Storage::fake('local');
 
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $pendaftaran = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $dokter = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $perawat = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
         $farmasi = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
 
         $poli = Poliklinik::create(['kode' => 'PU-DOC', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $pendaftaran = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $poli->id]);
         $nakesDokter = Nakes::create(['kode' => 'DR-DOC', 'nama' => 'dr. Dokumen', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $dokter->id, 'poliklinik_id' => $poli->id, 'is_active' => true]);
         Nakes::create(['kode' => 'PR-DOC', 'nama' => 'Ns. Dokumen', 'kategori' => 'medis', 'jabatan' => 'perawat', 'user_id' => $perawat->id, 'poliklinik_id' => $poli->id, 'is_active' => true]);
         Nakes::create(['kode' => 'APT-DOC', 'nama' => 'apt. Dokumen', 'kategori' => 'medis', 'jabatan' => 'farmasi', 'user_id' => $farmasi->id, 'poliklinik_id' => $poli->id, 'is_active' => true]);
@@ -137,7 +137,7 @@ class PatientDocumentTest extends TestCase
     public function test_patient_with_documents_cannot_be_deleted_and_backup_includes_patient_documents(): void
     {
         Storage::fake('local');
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-DOC-NODELETE', 'nama' => 'Pasien Dengan Dokumen']);
 
         $this->actingAs($admin)->post(route('pelayanan.pasien.documents.store', $patient), [
@@ -221,12 +221,12 @@ class PatientDocumentTest extends TestCase
     {
         Storage::fake('local');
 
-        $pendaftaran = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $dokterUmum = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $dokterGigi = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
 
         $poliUmum = Poliklinik::create(['kode' => 'PU-CTX', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $poliGigi = Poliklinik::create(['kode' => 'PG-CTX', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $pendaftaran = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $poliUmum->id]);
 
         $nakesUmum = Nakes::create(['kode' => 'DR-UM-CTX', 'nama' => 'dr. Umum', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $dokterUmum->id, 'poliklinik_id' => $poliUmum->id, 'is_active' => true]);
         $nakesGigi = Nakes::create(['kode' => 'DRG-CTX', 'nama' => 'drg. Gigi', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $dokterGigi->id, 'poliklinik_id' => $poliGigi->id, 'is_active' => true]);

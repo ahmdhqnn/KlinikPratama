@@ -24,7 +24,7 @@ class RegistrationFlowEnhancementTest extends TestCase
     #[TestWith(['pendaftaran'])]
     public function test_patient_identity_can_be_viewed_and_updated_without_replacing_clinical_history(string $role): void
     {
-        $user = User::factory()->create(['role' => $role]);
+        $user = $this->registrationUser($role);
         $patient = Pasien::create(['no_rm' => 'RM-EDIT', 'nama' => 'Pasien', 'nama_ibu' => 'Ibu Pasien', 'riwayat_alergi' => 'Penisilin']);
 
         $this->actingAs($user)->get(route('pendaftaran.database-pasien'))->assertInertia(fn (Assert $page) => $page
@@ -50,7 +50,7 @@ class RegistrationFlowEnhancementTest extends TestCase
     {
         $member = Kepesertaan::factory()->create(['agama' => 'Islam']);
         $patient = Pasien::create(['no_rm' => 'RM-MEMBER', 'nama' => $member->nama, 'nik' => $member->nik, 'nip' => $member->nip, 'kepesertaan_id' => $member->id]);
-        $user = User::factory()->create(['role' => 'pendaftaran']);
+        $user = $this->registrationUser('pendaftaran');
 
         $this->actingAs($user)->put(route('pelayanan.pasien.update', $patient), [
             'nama' => $member->nama, 'nik' => $member->nik, 'nip' => $member->nip,
@@ -69,7 +69,7 @@ class RegistrationFlowEnhancementTest extends TestCase
 
     public function test_identity_suggestions_are_relevant_deduplicated_and_do_not_expose_patient_attributes(): void
     {
-        $user = User::factory()->create(['role' => 'pendaftaran']);
+        $user = $this->registrationUser('pendaftaran');
         Pasien::create(['no_rm' => 'RM-AREA', 'nama' => 'Nama rahasia', 'tempat_lahir' => 'Bandung', 'kelurahan' => 'Sukamaju', 'kecamatan' => 'Cibiru']);
         Kepesertaan::factory()->create(['tempat_lahir' => 'Bandung', 'kelurahan' => 'Sukasari', 'kecamatan' => 'Cicendo']);
         Kepesertaan::factory()->create(['tempat_lahir' => 'Banjar']);
@@ -103,8 +103,8 @@ class RegistrationFlowEnhancementTest extends TestCase
     public function test_export_contains_all_matching_rows_and_respects_applied_filters(string $role): void
     {
         $this->travelTo('2026-10-26 09:00:00');
-        $user = User::factory()->create(['role' => $role]);
         $visit = $this->visit('EXPORT', '2026-10-26', 'selesai');
+        $user = $this->registrationUser($role, $visit->poliklinik_id);
         $visit->update(['registered_by' => $user->id]);
         for ($index = 1; $index <= 11; $index++) {
             Kunjungan::create([...$visit->only(['pasien_id', 'poliklinik_id', 'tanggal', 'status', 'registered_by']), 'no_kunjungan' => 'EXPORT-'.$index]);
@@ -135,7 +135,7 @@ class RegistrationFlowEnhancementTest extends TestCase
 
         $this->expandSyntheticDiagnosisPopulation($visit);
         $this->expandSyntheticDiagnosisPopulation($older);
-        $page = $this->actingAs(User::factory()->create(['role' => 'pendaftaran']))->get(route('pendaftaran.laporan-top-diagnosa', ['tanggal_mulai' => '2026-10-26']));
+        $page = $this->actingAs($this->registrationUser('pendaftaran', $visit->poliklinik_id))->get(route('pendaftaran.laporan-top-diagnosa', ['tanggal_mulai' => '2026-10-26']));
         $response = $this->get($page->inertiaProps('exportUrl'))->assertDownload('laporan-diagnosis-2026-10-26.xlsx');
         $book = IOFactory::load($response->baseResponse->getFile()->getPathname());
         $this->assertSame([['Kode ICD-10', 'Diagnosis', 'Jumlah kasus'], ['J00', 'Nasofaringitis', 5]], $book->getActiveSheet()->toArray(formatData: false));
@@ -149,7 +149,7 @@ class RegistrationFlowEnhancementTest extends TestCase
         $today = $this->visit('TODAY', '2026-10-26', 'selesai');
         $older = $this->visit('OLD', '2026-10-25', 'menunggu');
         $this->visit('FUTURE', '2026-10-27', 'menunggu');
-        $user = User::factory()->create(['role' => 'pendaftaran']);
+        $user = $this->registrationUser('pendaftaran', $today->poliklinik_id);
 
         $this->actingAs($user)->get(route('pendaftaran.kunjungan-per-poli', ['tanggal' => '2026-10-25', 'status' => 'menunggu']))
             ->assertInertia(fn (Assert $page) => $page->where('stats.completedToday', 1)->where('stats.total', 3)->where('stats.waiting', 1)
@@ -166,5 +166,12 @@ class RegistrationFlowEnhancementTest extends TestCase
 
         return Kunjungan::create(['no_kunjungan' => $number, 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id,
             'tanggal' => $date, 'status' => $status, 'jenis_pasien' => 'lama']);
+    }
+
+    private function registrationUser(string $role, ?int $clinicId = null): User
+    {
+        $clinicId ??= Poliklinik::firstOrCreate(['kode' => 'FLOW-UMUM'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true])->id;
+
+        return User::factory()->create(['role' => $role, 'poliklinik_id' => $clinicId]);
     }
 }

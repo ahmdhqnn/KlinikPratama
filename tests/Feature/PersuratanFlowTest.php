@@ -6,6 +6,7 @@ use App\ClinicalNoteRecorder;
 use App\Models\CorrespondenceTemplate;
 use App\Models\JadwalDokter;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
@@ -64,9 +65,10 @@ class PersuratanFlowTest extends TestCase
 
     public function test_admin_manages_templates_while_doctors_only_see_active_templates(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
-        $this->createDoctor($doctorUser, 'DOK-TEMPLATE');
+        $clinic = Poliklinik::create(['kode' => 'UMUM-TEMPLATE', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $this->createDoctor($doctorUser, 'DOK-TEMPLATE')->update(['poliklinik_id' => $clinic->id]);
         $active = CorrespondenceTemplate::factory()->create(['is_active' => true]);
         CorrespondenceTemplate::factory()->create(['is_active' => false]);
 
@@ -90,7 +92,7 @@ class PersuratanFlowTest extends TestCase
         [, $doctor, $visit] = $this->visitFixture();
         Pemeriksaan::create(['kunjungan_id' => $visit->id, 'dokter_id' => $doctor->id, 'status' => 'selesai', 'signed_at' => now()]);
         $visit->update(['status' => 'selesai']);
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
         $this->actingAs($admin)->get(route('persuratan.index'))->assertInertia(fn (Assert $page) => $page
             ->where('isAdmin', true)
@@ -146,9 +148,11 @@ class PersuratanFlowTest extends TestCase
     {
         $this->travelTo('2026-10-26 09:00:00');
         [$sourceDoctor, , $origin, $originClinic, $destination, $patient] = $this->visitFixture();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $recipient = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $recipientDoctor = $this->createDoctor($recipient, 'DOK-RUJUKAN');
+        $recipientDoctor->update(['poliklinik_id' => $destination->id]);
+        LayananPoli::seedDefaults($destination);
         JadwalDokter::create([
             'dokter_id' => $recipientDoctor->id, 'poliklinik_id' => $destination->id, 'hari' => 'senin',
             'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true,
@@ -166,9 +170,9 @@ class PersuratanFlowTest extends TestCase
         $this->get($registration)->assertInertia(fn (Assert $page) => $page->where('initialTab', 'registered')
             ->where('initialPatient.id', $patient->id)->where('internalReferral.clinicId', $destination->id));
 
-        $payload = ['rujukan_internal_id' => $referral->id, 'pasien_id' => $patient->id, 'poliklinik_id' => $destination->id, 'dokter_id' => $recipientDoctor->id, 'tanggal' => today()->toDateString()];
+        $payload = ['rujukan_internal_id' => $referral->id, 'pasien_id' => $patient->id, 'poliklinik_id' => $destination->id, 'layanan_poli_id' => $destination->layananPoli()->firstOrFail()->id, 'dokter_id' => $recipientDoctor->id, 'tanggal' => today()->toDateString()];
         $register = route('pendaftaran.store-pasien-lama');
-        $registrar = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $registrar = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $destination->id, 'is_active' => true]);
         $directory = route('pendaftaran.rujukan-internal');
         $this->actingAs($recipient)->get($directory)->assertForbidden();
         $this->get($registration)->assertForbidden();
@@ -184,7 +188,7 @@ class PersuratanFlowTest extends TestCase
             ->where('internalReferral.clinicId', $destination->id)
             ->where('referralBackUrl', $directory));
         $this->post($register, [...$payload, 'pasien_id' => Pasien::create(['no_rm' => 'RM-BUKAN-RUJUKAN', 'nama' => 'Pasien lain', 'jenis_kelamin' => 'P'])->id])->assertNotFound();
-        $this->post($register, [...$payload, 'poliklinik_id' => $originClinic->id])->assertSessionHasErrors('poliklinik_id');
+        $this->post($register, [...$payload, 'poliklinik_id' => $originClinic->id])->assertForbidden();
         $this->post($register, $payload)->assertSessionHasNoErrors();
         $visit = $referral->kunjunganTujuan()->sole();
         $this->assertSame($patient->id, $visit->pasien_id);
@@ -249,7 +253,7 @@ class PersuratanFlowTest extends TestCase
         Pemeriksaan::create(['kunjungan_id' => $visit->id, 'dokter_id' => $doctor->id, 'signed_at' => now(), 'signed_by_user_id' => $issuer->id, 'signature_path_snapshot' => $signaturePath]);
         $signature = 'data:image/png;base64,'.base64_encode(Storage::disk('local')->get($signaturePath));
         $viewer = User::factory()->create([
-            'role' => 'admin', 'is_active' => true,
+            'role' => 'super_admin', 'is_active' => true,
             'signature_path' => UploadedFile::fake()->image('viewer.png', 30, 30)->store('signatures', 'local'),
         ]);
         $replacementUser = User::factory()->create([
@@ -451,7 +455,7 @@ class PersuratanFlowTest extends TestCase
 
     public function test_admin_cannot_rewind_number_counter_or_remove_sequence_token(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $template = CorrespondenceTemplate::factory()->create(['nomor_berikutnya' => 8]);
         $this->actingAs($admin)->put(route('persuratan.template.update', $template), $this->templatePayload([
             'kode' => $template->kode, 'nomor_berikutnya' => 7,
@@ -468,6 +472,7 @@ class PersuratanFlowTest extends TestCase
         $user ??= User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor ??= $this->createDoctor($user, 'DOK-LETTER');
         $origin = Poliklinik::firstOrCreate(['kode' => 'UMUM-L'], ['nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $doctor->update(['poliklinik_id' => $origin->id]);
         $target = Poliklinik::firstOrCreate(['kode' => 'GIGI-L'], ['nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-LETTER-'.$doctor->id, 'nama' => 'Pasien Surat', 'jenis_kelamin' => 'P']);
         $visit = Kunjungan::create([

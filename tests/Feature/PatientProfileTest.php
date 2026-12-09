@@ -19,10 +19,10 @@ class PatientProfileTest extends TestCase
 
     public function test_registration_can_navigate_paginated_history_consent_and_internal_referrals(): void
     {
-        $user = User::factory()->create(['role' => 'pendaftaran']);
-        $patient = Pasien::create(['no_rm' => 'RM-PROFILE', 'nama' => 'Pasien Profil', 'riwayat_alergi' => 'Rahasia']);
         $clinic = $this->clinic('umum');
         $destination = $this->clinic('gigi');
+        $user = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $clinic->id]);
+        $patient = Pasien::create(['no_rm' => 'RM-PROFILE', 'nama' => 'Pasien Profil', 'riwayat_alergi' => 'Rahasia']);
         for ($number = 1; $number <= 11; $number++) {
             $visit = $this->visit($patient, $clinic, 'KNJ-PROFILE-'.$number);
         }
@@ -45,7 +45,7 @@ class PatientProfileTest extends TestCase
                 ->where('patient.visits.0.actions.0.url', route('general-consent.show', [$visit, 'asal' => 'profil'])));
         $this->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'rujukan']))
             ->assertInertia(fn (Assert $page) => $page->has('patient.visits', 1)
-                ->where('patient.visits.0.actions.0.url', route('pendaftaran.pendaftaran-baru', ['rujukan_internal_id' => $referral->id])));
+                ->where('patient.visits.0.actions.0.url', null));
         $this->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'catatan-medis']))->assertForbidden();
         $this->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'tidak-ada']))->assertNotFound();
     }
@@ -123,7 +123,7 @@ class PatientProfileTest extends TestCase
 
     public function test_admin_legacy_profile_update_cannot_change_allergies(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $patient = Pasien::create(['no_rm' => 'RM-ADMIN', 'nama' => 'Pasien Lama', 'riwayat_alergi' => 'Alergi awal']);
 
         $this->actingAs($admin)->put(route('pelayanan.pasien.update', $patient), [
@@ -135,7 +135,7 @@ class PatientProfileTest extends TestCase
 
     public function test_admin_can_archive_an_empty_duplicate_but_cannot_move_recorded_visits(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $main = Pasien::create(['no_rm' => 'RM-MAIN', 'nama' => 'Pasien Utama', 'nik' => '3210000000000002']);
         $duplicate = Pasien::create(['no_rm' => 'RM-DUP', 'nama' => 'Pasien Duplikat', 'nik' => $main->nik]);
         $empty = Pasien::create(['no_rm' => 'RM-EMPTY', 'nama' => 'Pasien Kosong', 'nik' => $main->nik]);
@@ -160,7 +160,7 @@ class PatientProfileTest extends TestCase
 
     public function test_admin_can_verify_the_existing_identity_after_archiving_an_empty_duplicate(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
         $identity = ['nama' => 'Pasien Kepesertaan', 'nik' => '3210000000000003', 'nip' => '199503072025011001'];
         $patient = Pasien::create(['no_rm' => 'RM-VERIFY', ...$identity]);
         $duplicate = Pasien::create(['no_rm' => 'RM-VERIFY-DUP', 'nama' => $identity['nama'], 'nik' => $identity['nik']]);

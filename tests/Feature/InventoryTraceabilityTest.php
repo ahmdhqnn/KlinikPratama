@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DepoObat;
 use App\Models\Kunjungan;
+use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
 use App\Models\Pasien;
@@ -91,7 +92,8 @@ class InventoryTraceabilityTest extends TestCase
         $actor = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $medicine = Obat::create(['kode' => 'TEST-01', 'nama' => 'Obat Test', 'jenis' => 'obat', 'stok' => 0, 'is_active' => true, 'satuan_kecil' => 'Tablet']);
         $depot = DepoObat::create(['kode' => 'DEP-TEST', 'nama' => 'Apotek', 'is_active' => true]);
-        $clinic = Poliklinik::create(['kode' => 'P-TEST', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'P-TEST', 'nama' => 'Umum', 'jenis' => 'umum', 'depo_obat_id' => $depot->id, 'is_active' => true]);
+        Nakes::create(['kode' => 'FARM-TEST', 'nama' => 'Petugas Farmasi', 'kategori' => 'medis', 'jabatan' => 'farmasi', 'user_id' => $actor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-TEST', 'nama' => 'Test']);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-TEST', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'farmasi']);
 

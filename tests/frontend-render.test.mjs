@@ -1006,16 +1006,18 @@ test('completed dispensing displays the historical quantity independently of cur
     assert.doesNotMatch(labelAction, /\sdisabled(?:=|\s|>)/);
 });
 
-test('pharmacy direct dispensing captures medicine, safe-use instructions, and counseling', async () => {
+test('pharmacy direct request captures medicine and safe-use instructions for doctor verification', async () => {
     const html = await renderPage('farmasi/pemberian-obat/form', {
         search: '',
         patients: [{ id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', allergies: 'Alergi penisilin' }],
         medicines: [{ id: 1, name: 'Parasetamol', unit: 'tablet', stock: 10 }],
+        doctors: [{ id: 2, name: 'dr. Uji' }],
     });
-    assert.match(html, /Catat pemberian obat langsung/);
-    assert.match(html, /Catatan konseling dan pemahaman penerima/);
-    assert.doesNotMatch(html, /Alasan pemberian langsung|Catatan tambahan|Hasil telaah dan kondisi yang relevan|Nama penerima|Hubungan dengan pasien/);
-    assert.match(html, /Catat dan serahkan obat/);
+    assert.match(html, /Permintaan obat langsung/);
+    assert.match(html, /Dokter tujuan \(opsional\)/);
+    assert.match(html, /Catatan atau keluhan untuk dokter/);
+    assert.match(html, /Kirim permintaan verifikasi/);
+    assert.doesNotMatch(html, /Catatan konseling dan pemahaman penerima|Catat dan serahkan obat/);
     assert.match(html, /Pilih dari daftar/);
     assert.match(html, /Cari pasien/);
     assert.match(html, /role="tablist"/);
@@ -1024,12 +1026,15 @@ test('pharmacy direct dispensing captures medicine, safe-use instructions, and c
 
 test('pharmacy operational pages show today before the full history', async () => {
     const direct = await renderPage('farmasi/pemberian-obat/index', {
-        stats: { today: 1, patients: 1, all: 2 }, search: '',
-        todayRecords: pageOf([{ number: 'FMD-1', date: '31/10/2026 10:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', pharmacist: 'Petugas', printUrl: '/farmasi/pemberian-obat/1/cetak' }]),
-        records: pageOf([]),
+        stats: { ready: 1, waiting: 1, todayDispensed: 1, allDispensed: 2 },
+        filters: { search: '', status: '', dari: '', sampai: '' }, canManageDirectMedicine: true,
+        readyRecords: pageOf([{ id: 1, number: 'FMD-1', date: '31/10/2026 10:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', pharmacist: 'Petugas', status: 'siap_diserahkan', source: 'Rekomendasi dokter', doctor: 'dr. Uji', adjustedFrom: null, rejectionReason: null, printUrl: null, handoverUrl: '/farmasi/pemberian-obat/1/serahkan', cancelUrl: null }]),
+        waitingRecords: pageOf([]), historyRecords: pageOf([]),
     });
-    assert.ok(direct.indexOf('Pemberian obat hari ini') < direct.indexOf('Semua pemberian obat'));
+    assert.ok(direct.indexOf('Siap Diserahkan') < direct.indexOf('Menunggu Verifikasi Dokter'));
+    assert.ok(direct.indexOf('Menunggu Verifikasi Dokter') < direct.indexOf('Riwayat Obat Langsung'));
     assert.match(direct, /href="\/farmasi\/pemberian-obat\/baru"/);
+    assert.match(direct, /href="\/farmasi\/pemberian-obat\/1\/serahkan"/);
 
     const handover = await renderPage('pelayanan/farmasi/index', {
         stats: { today: 1, waiting: 1, processing: 0, completed: 0 }, date: '', search: '',
@@ -1043,12 +1048,13 @@ test('pharmacy operational pages show today before the full history', async () =
 test('pharmacy report shows an exportable, centered direct-dispensing ledger', async () => {
     const html = await renderPage('farmasi/laporan', {
         filters: { dari: '', sampai: '', search: '' }, stats: { total: 1, patients: 1, items: 2 },
-        rows: pageOf([{ date: '31/10/2026 10:00', number: 'FMD-20261031-ABC123', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '1 tablet bila perlu', pharmacist: 'Petugas Farmasi', printUrl: '/farmasi/pemberian-obat/1/cetak' }]),
+        rows: pageOf([{ date: '31/10/2026 10:00', number: 'FMD-20261031-ABC123', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', medicine: 'Parasetamol', quantity: 2, unit: 'tablet', instruction: '1 tablet bila perlu', pharmacist: 'Petugas Farmasi', source: 'Permintaan apoteker', doctor: 'dr. Uji', printUrl: '/farmasi/pemberian-obat/1/cetak' }]),
         exportUrl: '/farmasi/laporan/pemberian-langsung/export',
     });
     assert.match(html, /Laporan obat langsung/);
     assert.match(html, /Ekspor Excel/);
-    assert.match(html, /Tanpa pemeriksaan/);
+    assert.match(html, /Permintaan apoteker/);
+    assert.match(html, /dr\. Uji/);
 });
 
 test('pharmacy handover report remains separate from direct medicine dispensing', async () => {
@@ -3519,7 +3525,7 @@ for (const page of ['dokter/appointments', 'pelayanan/pemeriksaan/index']) {
         const visit = { id: 18, date: '26/10/2026', number: 'K-18', patient: 'Pasien Menunggu', medicalRecordNumber: 'RM-89', clinic: 'Poli Umum', status: 'pemeriksaan', canExamine: false, diagnosisCount: 0, recordUrl: '/pelayanan/pasien/89/rekam-medis', examinationUrl: '/pelayanan/pemeriksaan/18' };
         const html = await renderPage(page, { visits: { ...singlePage, data: [visit] }, todayVisits: { ...singlePage, data: [visit] }, filters: { dari: '', sampai: '' }, date: '', stats: { total: 1, waiting: 1, inProgress: 0, completed: 0 } });
         assert.match(html, /aria-label="Menunggu pengkajian perawat"[^>]*disabled/);
-        assert.match(html, /Pemeriksaan dokter dapat dimulai setelah pengkajian perawat dikirim/);
+        assert.match(html, page === 'dokter/appointments' ? /Pemeriksaan dokter dapat dimulai setelah pengkajian awal dikirim/ : /Pemeriksaan dokter dapat dimulai setelah pengkajian perawat dikirim/);
         assert.doesNotMatch(html, /<a[^>]+href="\/pelayanan\/pemeriksaan\/18"/);
     });
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Nakes;
+use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -14,14 +15,16 @@ class DoctorAccountAssignmentTest extends TestCase
     public function test_admin_must_assign_a_doctor_account_to_an_existing_doctor_profile(): void
     {
         $admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM-ACCOUNT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $doctor = Nakes::create([
             'kode' => 'DR-001',
             'nama' => 'dr. Satu',
             'kategori' => 'medis',
             'jabatan' => 'dokter',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -47,7 +50,8 @@ class DoctorAccountAssignmentTest extends TestCase
 
     public function test_doctor_account_cannot_claim_a_profile_already_linked_to_another_account(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM-ACCOUNT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create([
             'kode' => 'DR-002',
@@ -55,6 +59,7 @@ class DoctorAccountAssignmentTest extends TestCase
             'kategori' => 'medis',
             'jabatan' => 'dokter',
             'user_id' => $doctorUser->id,
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ]);
 
@@ -70,7 +75,8 @@ class DoctorAccountAssignmentTest extends TestCase
 
     public function test_changing_doctor_account_to_registration_unlinks_professional_profile(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM-ACCOUNT', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create([
             'kode' => 'DR-ROLE',
@@ -85,6 +91,7 @@ class DoctorAccountAssignmentTest extends TestCase
             'name' => $doctorUser->name,
             'email' => $doctorUser->email,
             'role' => 'pendaftaran',
+            'poliklinik_id' => $clinic->id,
             'is_active' => true,
         ])->assertSessionHasNoErrors();
 

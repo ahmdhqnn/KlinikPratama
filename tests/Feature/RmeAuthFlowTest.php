@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\KlinikSetting;
 use App\Models\Nakes;
+use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -67,7 +68,7 @@ class RmeAuthFlowTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin@klinik.com',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
 
@@ -83,9 +84,10 @@ class RmeAuthFlowTest extends TestCase
     public function test_doctor_login_opens_dashboard_with_practice_calendar(): void
     {
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM-LOGIN', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         Nakes::create([
             'kode' => 'DOK-LOGIN', 'nama' => 'dr. Login Uji', 'kategori' => 'medis',
-            'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true,
+            'jabatan' => 'dokter', 'user_id' => $user->id, 'poliklinik_id' => $clinic->id, 'is_active' => true,
         ]);
 
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])
@@ -104,7 +106,7 @@ class RmeAuthFlowTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin@klinik.com',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
 

@@ -8,6 +8,7 @@ use App\Models\ClinicalNoteVersion;
 use App\Models\ClinicalTerminology;
 use App\Models\JadwalDokter;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Pasien;
@@ -140,6 +141,7 @@ class AdminClinicalAssistanceTest extends TestCase
     public function test_follow_up_plan_syncs_a_pending_reservation_until_registration_confirms_it(): void
     {
         [$doctor, $admin, $visit] = $this->assistedContext();
+        LayananPoli::seedDefaults($visit->poliklinik);
         $date = today()->addDays(7);
         $data = ['section' => 'rencana', 'kontrol_berikutnya' => $date->toDateString(), 'catatan' => 'Evaluasi setelah terapi.'];
         $saveUrl = route('pelayanan.pemeriksaan.store', $visit);
@@ -159,7 +161,7 @@ class AdminClinicalAssistanceTest extends TestCase
         $this->actingAs($doctor);
         $this->assertSame($reservation->id, $page['data'][0]['id']);
 
-        $registrar = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $registrar = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true]);
         $alternateUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $alternate = Nakes::create(['kode' => 'DOCTOR-ALT', 'nama' => 'Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'poliklinik_id' => $visit->poliklinik_id, 'user_id' => $alternateUser->id, 'is_active' => true]);
         JadwalDokter::create([
@@ -167,7 +169,7 @@ class AdminClinicalAssistanceTest extends TestCase
             'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true,
         ]);
 
-        $confirmation = ['poliklinik_id' => $visit->poliklinik_id];
+        $confirmation = ['poliklinik_id' => $visit->poliklinik_id, 'layanan_poli_id' => $reservation->layanan_poli_id];
         $confirmUrl = route('pendaftaran.update-kunjungan', $reservation);
         $editorUrl = route('pendaftaran.edit-kunjungan', $reservation);
         $this->actingAs($admin)->get(route('pelayanan.kunjungan.edit', $reservation))->assertRedirect($editorUrl);
@@ -251,7 +253,7 @@ class AdminClinicalAssistanceTest extends TestCase
     {
         [$doctor, , $visit] = $this->visitContext();
         $visit->poliklinik->update(['jenis' => $type]);
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true]);
         $this->actingAs($doctor);
         $this->post(route('pelayanan.pemeriksaan.start', $visit))->assertSessionHasNoErrors();
         $this->post(route('pelayanan.pemeriksaan.store', $visit), ['anamnesis' => 'Keluhan pasien dua hari', 'pemeriksaan_fisik' => 'Temuan pemeriksaan dokter', 'pemeriksaan_ekstraoral' => 'Wajah simetris tanpa pembengkakan', 'non_farmakologis' => 'Perawatan sesuai kondisi', 'edukasi' => 'Edukasi sesuai kondisi pasien'])->assertSessionHasNoErrors();

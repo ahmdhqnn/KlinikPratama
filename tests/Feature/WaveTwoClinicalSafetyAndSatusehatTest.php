@@ -316,9 +316,9 @@ class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
 
     public function test_satusehat_general_consent_opt_in_hmac_and_master_fields(): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM-GC', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'satusehat_org_id' => 'org-sub-umum-01', 'is_active' => true]);
+        $staff = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $patient = Pasien::create([
             'no_rm' => 'RM-GC-SS', 'nama' => 'Pasien SATUSEHAT',
             'nik' => '3171010101900001', 'ihs_number' => 'P10000001',

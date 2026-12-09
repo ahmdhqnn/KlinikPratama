@@ -20,7 +20,7 @@ class LaporanInertiaTest extends TestCase
 
     public function test_diagnosis_search_matches_code_or_name_and_exports_the_filtered_result(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'DIAG', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-DIAG', 'nama' => 'Pasien Diagnosis']);
         $visit = Kunjungan::create(['no_kunjungan' => 'K-DIAG', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
@@ -42,7 +42,7 @@ class LaporanInertiaTest extends TestCase
 
     public function test_schedule_search_matches_doctor_or_clinic_without_returning_other_schedules(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         foreach (['Target', 'Pembanding'] as $name) {
             $clinic = Poliklinik::create(['kode' => $name, 'nama' => 'Poli '.$name, 'jenis' => 'umum', 'is_active' => true]);
             $doctor = Nakes::create(['kode' => $name, 'nama' => 'Dokter '.$name, 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
@@ -57,7 +57,7 @@ class LaporanInertiaTest extends TestCase
 
     public function test_report_search_filters_rows_totals_and_excel_consistently(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'SEARCH', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         foreach (['Target', 'Pembanding'] as $index => $name) {
             $patient = Pasien::create(['no_rm' => 'RM-SEARCH-'.$index, 'nama' => 'Pasien '.$name]);
@@ -95,7 +95,7 @@ class LaporanInertiaTest extends TestCase
             'name' => 'Administrator',
             'email' => 'admin-report@klinik.test',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);

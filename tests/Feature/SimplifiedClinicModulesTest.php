@@ -24,7 +24,7 @@ class SimplifiedClinicModulesTest extends TestCase
 
     public function test_retired_modules_have_no_routes(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin);
 
         foreach (['/master/alkes', '/master/depo-obat', '/master/laboratorium', '/master/tindakan', '/laporan/laboratorium'] as $url) {
@@ -33,14 +33,12 @@ class SimplifiedClinicModulesTest extends TestCase
         }
     }
 
-    #[TestWith(['admin', 'obat'])]
-    #[TestWith(['admin', 'bhp'])]
-    #[TestWith(['farmasi', 'obat'])]
-    #[TestWith(['farmasi', 'bhp'])]
-    public function test_inventory_receipts_work_without_any_depot_and_ignore_stale_depot_input(string $role, string $type): void
+    #[TestWith(['obat'])]
+    #[TestWith(['bhp'])]
+    public function test_super_admin_inventory_receipts_work_without_any_depot_and_ignore_stale_depot_input(string $type): void
     {
         $this->freezeTime();
-        $actor = User::factory()->create(['role' => $role, 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $medicine = $this->medicine($type);
 
         $this->actingAs($actor)->post(route('stok.persediaan.receive', $medicine), [
@@ -55,13 +53,41 @@ class SimplifiedClinicModulesTest extends TestCase
             ->where('batches.0.number', 'BATCH-NEW')->missing('depots'));
     }
 
+    #[TestWith(['admin', 'obat'])]
+    #[TestWith(['admin', 'bhp'])]
+    #[TestWith(['farmasi', 'obat'])]
+    #[TestWith(['farmasi', 'bhp'])]
+    public function test_assigned_poli_staff_receive_stock_into_own_depot_ignoring_stale_depot_input(string $role, string $type): void
+    {
+        $this->freezeTime();
+        $depot = DepoObat::create(['kode' => 'POLI-UMUM', 'nama' => 'Depo Poli Umum', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depot->id, 'is_active' => true]);
+        $actor = User::factory()->create(['role' => $role, 'poliklinik_id' => $role === 'admin' ? $clinic->id : null, 'is_active' => true]);
+        if ($role === 'farmasi') {
+            Nakes::create(['kode' => 'FARMASI-UMUM', 'nama' => 'Petugas Farmasi', 'kategori' => 'medis', 'jabatan' => 'farmasi', 'user_id' => $actor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        }
+        $medicine = $this->medicine($type);
+
+        $this->actingAs($actor)->post(route('stok.persediaan.receive', $medicine), [
+            ...$this->receipt(), 'depo_id' => 99999,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('obat_batch', ['obat_id' => $medicine->id, 'depo_id' => $depot->id, 'stok' => 5, 'nomor_batch' => 'BATCH-NEW']);
+        $this->assertDatabaseHas('stok_mutasi', ['obat_id' => $medicine->id, 'depo_id' => $depot->id, 'jumlah' => 5, 'jenis' => 'masuk', 'actor_id' => $actor->id]);
+        $this->assertDatabaseHas('obat', ['id' => $medicine->id, 'stok' => 5]);
+        $this->get(route('stok.persediaan.show', $medicine))->assertInertia(fn (Assert $page) => $page
+            ->where('batches.0.number', 'BATCH-NEW')->has('batches', 1)->missing('depots'));
+    }
+
     public function test_quarantined_legacy_batch_can_be_verified_without_selecting_or_losing_its_old_depot(): void
     {
         $this->freezeTime();
         $actor = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $medicine = $this->medicine('bhp');
         $medicine->update(['stok' => 8]);
-        $depot = DepoObat::create(['kode' => 'OLD', 'nama' => 'Depo lama', 'is_active' => false]);
+        $depot = DepoObat::create(['kode' => 'OLD', 'nama' => 'Depo lama', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'depo_obat_id' => $depot->id, 'is_active' => true]);
+        Nakes::create(['kode' => 'FARMASI-UMUM', 'nama' => 'Petugas Farmasi', 'kategori' => 'medis', 'jabatan' => 'farmasi', 'user_id' => $actor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         $batch = ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depot->id, 'stok' => 8, 'status' => 'karantina']);
 
         $this->actingAs($actor)->post(route('stok.batch.reconcile', $batch), $this->receipt())->assertRedirect()->assertSessionHasNoErrors();
@@ -86,7 +112,7 @@ class SimplifiedClinicModulesTest extends TestCase
 
     public function test_clinic_settings_omit_depots_and_laboratory_and_preserve_existing_depot_links(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $depot = DepoObat::create(['kode' => 'OLD', 'nama' => 'Depo lama', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli umum', 'jenis' => 'umum', 'depo_obat_id' => $depot->id, 'is_active' => true]);
         Poliklinik::create(['kode' => 'LAB', 'nama' => 'Laboratorium', 'jenis' => 'lab', 'is_active' => true]);

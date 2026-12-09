@@ -53,7 +53,7 @@ class NurseAssessmentReportTest extends TestCase
                 $rows = $export->query()->get();
                 $this->assertCount(1, $rows);
                 $this->assertSame($nurse->id, $rows->first()->petugas_id);
-                $this->assertSame(chr(39).'=1+1', $export->map($rows->first())[8]);
+                $this->assertSame(chr(39).'=1+1', $export->map($rows->first())[array_search('Keluhan', $export->headings(), true)]);
                 $this->assertSame($type === 'gigi', in_array('Lokasi Nyeri Gigi', $export->headings(), true));
 
                 return true;
@@ -78,7 +78,7 @@ class NurseAssessmentReportTest extends TestCase
 
     public function test_admin_assessment_report_and_export_cover_all_active_clinics_and_staff(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         foreach (['umum', 'gigi'] as $type) {
             $clinic = Poliklinik::create(['kode' => 'ADMIN-SCREEN-'.$type, 'nama' => 'Poli '.ucfirst($type), 'jenis' => $type, 'is_active' => true]);
             $staff = Nakes::create(['kode' => 'ADMIN-SCREEN-NURSE-'.$type, 'nama' => 'Perawat '.ucfirst($type), 'kategori' => 'medis', 'jabatan' => $type === 'gigi' ? 'terapis_gigi' : 'perawat', 'poliklinik_id' => $clinic->id, 'is_active' => true]);

@@ -28,7 +28,7 @@ class DentalScheduleAccessTest extends TestCase
                 ->where('canManage', false)->where('canManageHolidays', false)->where('canSelectClinic', false)
                 ->where('filters.poliklinikId', $clinic->id)->has('clinics', 1)->has('schedules.data', 0)
                 ->has('doctors', 0));
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => true]));
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]));
         $this->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $clinic))
             ->assertRedirect()->assertSessionHasNoErrors();
         $schedule = JadwalDokter::where('poliklinik_id', $clinic->id)->firstOrFail();
@@ -69,7 +69,7 @@ class DentalScheduleAccessTest extends TestCase
         $date = today()->addWeek()->toDateString();
         $holidayId = DB::table('hari_libur_praktik')->insertGetId(['tanggal' => $date, 'nama' => 'Libur instansi', 'jenis' => 'instansi', 'created_at' => now(), 'updated_at' => now()]);
 
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'is_active' => true]))->post(route('pendaftaran.jadwal-praktik.asn'), $data)->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]))->post(route('pendaftaran.jadwal-praktik.asn'), $data)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseCount('jadwal_dokter', 5);
         $this->post(route('pendaftaran.jadwal-praktik.pengecualian.store'), [...$data, 'tanggal' => $date, 'is_active' => false, 'alasan' => 'Dokter berhalangan'])
             ->assertRedirect()->assertSessionHasNoErrors();
@@ -129,8 +129,8 @@ class DentalScheduleAccessTest extends TestCase
         $this->freezeTime();
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
-        $doctor = Nakes::create(['kode' => 'DR-1', 'nama' => 'Dokter Sendiri', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'is_active' => true]);
-        $other = Nakes::create(['kode' => 'DR-2', 'nama' => 'Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
+        $doctor = Nakes::create(['kode' => 'DR-1', 'nama' => 'Dokter Sendiri', 'kategori' => 'medis', 'jabatan' => 'dokter', 'user_id' => $user->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $other = Nakes::create(['kode' => 'DR-2', 'nama' => 'Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter', 'poliklinik_id' => $clinic->id, 'is_active' => true]);
         JadwalDokter::create($this->scheduleData($doctor, $clinic));
         JadwalDokter::create($this->scheduleData($other, $clinic));
 
@@ -144,9 +144,9 @@ class DentalScheduleAccessTest extends TestCase
         $this->get(route('pendaftaran.dashboard'))->assertForbidden();
     }
 
-    public function test_admin_clinic_filter_applies_to_practice_exceptions(): void
+    public function test_super_admin_clinic_filter_applies_to_practice_exceptions(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         [, $dental, $doctor] = $this->dentalContext();
         $general = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         foreach ([$dental, $general] as $clinic) {
@@ -165,7 +165,7 @@ class DentalScheduleAccessTest extends TestCase
     public function test_holiday_calendar_shows_four_items_per_page_without_hiding_remaining_dates(): void
     {
         $this->freezeTime();
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         DB::table('hari_libur_praktik')->delete();
         foreach (range(1, 5) as $day) {
             DB::table('hari_libur_praktik')->insert([
@@ -187,7 +187,7 @@ class DentalScheduleAccessTest extends TestCase
         $this->actingAs($nurse)->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $clinic))->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('jadwal_dokter', ['poliklinik_id' => $clinic->id, 'dokter_id' => $doctor->id]);
         $otherClinic = Poliklinik::create(['kode' => 'AUDIT-OTHER', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
-        $this->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $otherClinic))->assertNotFound();
+        $this->post(route('pendaftaran.store-jadwal-praktik'), $this->scheduleData($doctor, $otherClinic))->assertForbidden();
         $this->assertDatabaseCount('jadwal_dokter', 1);
     }
 

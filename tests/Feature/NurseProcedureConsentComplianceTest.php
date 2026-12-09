@@ -14,7 +14,6 @@ use App\Models\Pemeriksaan;
 use App\Models\Poliklinik;
 use App\Models\Screening;
 use App\Models\Tindakan;
-use App\Models\TindakanKunjungan;
 use App\Models\User;
 use App\ProcedureConsentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,7 +32,7 @@ class NurseProcedureConsentComplianceTest extends TestCase
     {
         Storage::fake('local');
 
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $nurseUser = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
 

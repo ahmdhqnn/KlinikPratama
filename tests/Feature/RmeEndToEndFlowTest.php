@@ -6,6 +6,7 @@ use App\Models\ClinicalTerminology;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -27,7 +28,7 @@ class RmeEndToEndFlowTest extends TestCase
             'name' => 'Admin Klinik',
             'email' => 'admin@klinik.com',
             'password' => bcrypt('password'),
-            'role' => 'admin',
+            'role' => 'super_admin',
             'is_active' => true,
         ]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
@@ -44,6 +45,13 @@ class RmeEndToEndFlowTest extends TestCase
         ]);
 
         $poli = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        LayananPoli::seedDefaults($poli);
+        $doctor->update(['poliklinik_id' => $poli->id]);
+        Nakes::create([
+            'kode' => 'FAR-E2E', 'nama' => $pharmacist->name, 'kategori' => 'medis',
+            'jabatan' => 'farmasi', 'poliklinik_id' => $poli->id,
+            'user_id' => $pharmacist->id, 'is_active' => true,
+        ]);
         Nakes::create([
             'kode' => 'PRW-E2E',
             'nama' => $nurse->name,
@@ -103,6 +111,7 @@ class RmeEndToEndFlowTest extends TestCase
         $resKunjungan = $this->actingAs($admin)->post('/pelayanan/kunjungan', [
             'pasien_id' => $pasien->id,
             'poliklinik_id' => $poli->id,
+            'layanan_poli_id' => $poli->layananPoli()->firstOrFail()->id,
             'dokter_id' => $doctor->id,
             'tanggal' => today()->toDateString(),
             'jenis_pasien' => 'baru',

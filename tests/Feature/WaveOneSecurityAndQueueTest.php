@@ -6,6 +6,7 @@ use App\Models\ClinicalTerminology;
 use App\Models\GeneralConsent;
 use App\Models\JadwalDokter;
 use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Pasien;
@@ -163,7 +164,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
 
     public function test_admin_medicine_stock_page_masks_clinical_patient_identifiers(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $pharmacist = User::factory()->create(['role' => 'farmasi', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-SECRET-999', 'nama' => 'Pasien Rahasia']);
         $medicine = Obat::create([
@@ -233,8 +234,10 @@ class WaveOneSecurityAndQueueTest extends TestCase
 
     public function test_queue_numbers_persist_across_cancellations_and_reservation_confirmations(): void
     {
-        $staff = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'POL-Q', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $staff = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
+        LayananPoli::seedDefaults($clinic);
+        $serviceId = $clinic->layananPoli()->active()->value('id');
         $doctor = Nakes::create(['kode' => 'DR-Q', 'nama' => 'dr. Antrean', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         JadwalDokter::create([
             'dokter_id' => $doctor->id,
@@ -266,6 +269,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
         $this->post(route('pendaftaran.store-pasien-lama'), [
             'pasien_id' => $p1->id,
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'dokter_id' => $doctor->id,
             'tanggal' => today()->toDateString(),
         ])->assertRedirect();
@@ -273,6 +277,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
         $this->post(route('pendaftaran.store-pasien-lama'), [
             'pasien_id' => $p2->id,
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'dokter_id' => $doctor->id,
             'tanggal' => today()->toDateString(),
         ])->assertRedirect();
@@ -291,6 +296,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
         // Confirm older follow-up reservation -> gets Queue #3, NOT Queue #1!
         $this->put(route('pendaftaran.update-kunjungan', $followUp), [
             'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $serviceId,
             'dokter_id' => $doctor->id,
             'tanggal' => today()->toDateString(),
         ])->assertRedirect();
@@ -306,7 +312,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
      */
     private function preparedExaminationContext(): array
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $doctorUser = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'POL-W1', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $doctor = Nakes::create([

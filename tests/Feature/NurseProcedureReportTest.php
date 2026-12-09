@@ -104,7 +104,7 @@ class NurseProcedureReportTest extends TestCase
 
     public function test_admin_action_report_covers_active_clinics_and_keeps_nurse_report_scoped(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $general = Poliklinik::create(['kode' => 'ADMIN-REPORT-UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $dental = Poliklinik::create(['kode' => 'ADMIN-REPORT-GIGI', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $inactive = Poliklinik::create(['kode' => 'ADMIN-REPORT-OFF', 'nama' => 'Poli Nonaktif', 'jenis' => 'umum', 'is_active' => false]);

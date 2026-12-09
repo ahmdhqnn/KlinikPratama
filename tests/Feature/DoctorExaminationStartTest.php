@@ -93,8 +93,8 @@ class DoctorExaminationStartTest extends TestCase
     {
         [$doctor, $staff, $visit] = $this->visitContext();
         $visit->pemeriksaan()->create(['dokter_id' => $staff->id, 'status' => 'draft'])->update(['started_at' => null]);
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true]);
 
         $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
             ->where('visit.examinationStarted', false));
@@ -200,7 +200,7 @@ class DoctorExaminationStartTest extends TestCase
     public function test_other_roles_observe_progress_without_starting_the_doctors_examination(string $role): void
     {
         [$doctor, , $visit] = $this->visitContext();
-        $actor = User::factory()->create(['role' => $role, 'is_active' => true]);
+        $actor = User::factory()->create(['role' => $role, 'poliklinik_id' => $role === 'admin' || $role === 'pendaftaran' ? $visit->poliklinik_id : null, 'is_active' => true]);
         if ($role === 'perawat') {
             Nakes::create(['kode' => 'NURSE', 'nama' => 'Perawat', 'kategori' => 'medis', 'jabatan' => 'perawat', 'poliklinik_id' => $visit->poliklinik_id, 'user_id' => $actor->id, 'is_active' => true]);
         }

@@ -18,7 +18,7 @@ class PhaseOneUatAlignmentTest extends TestCase
     public function test_asn_schedule_observes_weekends_national_holidays_and_joint_leave_with_authorized_exceptions(): void
     {
         $this->travelTo('2026-10-16 09:00:00');
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
         $doctor = Nakes::create(['kode' => 'DR-UAT', 'nama' => 'Dokter UAT', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM-UAT', 'nama' => 'Poli Umum UAT', 'jenis' => 'umum', 'is_active' => true]);
@@ -35,7 +35,7 @@ class PhaseOneUatAlignmentTest extends TestCase
         }
         $this->getJson(route('pendaftaran.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => '2026-10-19']))
             ->assertOk()->assertJsonFragment(['id' => $doctor->id]);
-        $this->actingAs(User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]))
+        $this->actingAs(User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $clinic->id]))
             ->getJson(route('pendaftaran.dokter.terjadwal', ['tanggal' => '2026-10-19']))
             ->assertOk()->assertJsonFragment([
                 'id' => $doctor->id,
@@ -55,7 +55,7 @@ class PhaseOneUatAlignmentTest extends TestCase
 
     public function test_inventory_receipt_records_stock_by_batch(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $depot = DepoObat::create(['kode' => 'APT-UAT', 'nama' => 'Apotek UAT', 'is_active' => true]);
         $medicine = Obat::create(['kode' => 'OBT-UAT', 'nama' => 'Obat UAT', 'jenis' => 'obat', 'stok' => 0, 'is_active' => true]);
 
