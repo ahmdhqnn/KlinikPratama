@@ -152,6 +152,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         ->name('admin.audit-bantuan');
     Route::prefix('admin/laporan')->name('admin.laporan.')->middleware(EnsureAdminRole::class)->group(function (): void {
         Route::get('/', [AdminReportController::class, 'index'])->name('index');
+        Route::get('obat-langsung/export', [AggregateClinicalReportController::class, 'exportDirectMedicines'])->name('obat-langsung.export');
+        Route::get('obat-langsung', [AggregateClinicalReportController::class, 'directMedicines'])->name('obat-langsung');
         Route::get('pengkajian/export', [AggregateClinicalReportController::class, 'export'])->name('pengkajian.export');
         Route::get('pengkajian', [AggregateClinicalReportController::class, 'index'])->name('pengkajian');
         Route::get('tindakan-perawat/cetak', [AggregateClinicalReportController::class, 'export'])->name('tindakan-perawat.cetak');

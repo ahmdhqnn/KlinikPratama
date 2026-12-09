@@ -10,6 +10,19 @@ import { createServer } from 'vite';
 
 let server;
 
+test('notification history remembers previously shown items across changing top-five queues', async () => {
+    const { rememberNotificationKeys } = await server.ssrLoadModule('/resources/js/lib/notification-history.ts');
+    const values = new Map();
+    const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+    const key = 'klinik:doctor-direct-meds:7';
+    assert.deepEqual(rememberNotificationKeys(storage, key, ['verify:1']), ['verify:1']);
+    assert.deepEqual(rememberNotificationKeys(storage, key, ['verify:2', 'verify:3', 'verify:4', 'verify:5', 'verify:6']), ['verify:2', 'verify:3', 'verify:4', 'verify:5', 'verify:6']);
+    assert.deepEqual(rememberNotificationKeys(storage, key, ['verify:1']), []);
+    for (let id = 7; id <= 105; id++) rememberNotificationKeys(storage, key, [`verify:${id}`]);
+    assert.equal(JSON.parse(values.get(key)).length, 100);
+    assert.deepEqual(rememberNotificationKeys(storage, key, ['verify:105']), []);
+});
+
 test('pharmacy browser drafts are isolated by account and reject stale server state and expired copies', async () => {
     const { draftStorageKey, handoverDraftIsCurrent } = await server.ssrLoadModule('/resources/js/pages/pelayanan/farmasi/show.tsx');
     assert.notEqual(draftStorageKey(7, 1), draftStorageKey(7, 2));
@@ -2102,13 +2115,13 @@ test('super administrator and admin poli have distinct scoped navigation', async
 });
 
 for (const [role, clinicType, dashboard, primary, categories, linkCount] of [
-    ['super_admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 20],
-    ['admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 16],
+    ['super_admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 21],
+    ['admin', null, '/', '/pelayanan/antrian', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Akun'], 17],
     ['pendaftaran', null, '/pendaftaran', '/pendaftaran/pendaftaran-baru', ['Ringkasan', 'Operasional', 'Pengelolaan', 'Laporan', 'Akun'], 9],
     ['perawat', 'umum', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
     ['perawat', 'gigi', '/perawat/dashboard', '/pelayanan/screening', ['Ringkasan', 'Operasional', 'Koordinasi layanan', 'Laporan', 'Akun'], 10],
-    ['dokter', 'umum', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 13],
-    ['dokter', 'gigi', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 13],
+    ['dokter', 'umum', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 14],
+    ['dokter', 'gigi', '/dokter', '/pelayanan/pemeriksaan', ['Ringkasan', 'Operasional', 'Penunjang', 'Laporan', 'Akun'], 14],
     ['farmasi', null, '/farmasi/dashboard', '/pelayanan/farmasi', ['Ringkasan', 'Operasional', 'Pengelolaan obat', 'Laporan', 'Akun'], 10],
 ]) {
     test(role + ' ' + (clinicType ?? '') + ' groups its menus and places primary work immediately after dashboard', async () => {

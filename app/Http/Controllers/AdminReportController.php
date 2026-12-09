@@ -18,6 +18,7 @@ class AdminReportController extends Controller
             ['title' => 'Pelayanan dan persediaan', 'description' => 'Ringkasan operasional tanpa rincian klinis pasien.', 'reports' => [
                 ['title' => 'Ringkasan pelayanan', 'description' => 'Rekap kunjungan per poliklinik dan status, dengan filter periode dan ekspor Excel.', 'href' => route('laporan.kunjungan')],
                 ['title' => 'Stok obat dan BHP', 'description' => 'Posisi stok obat dan BHP, batas minimum, serta ekspor Excel.', 'href' => route('laporan.stok')],
+                ['title' => 'Obat langsung', 'description' => 'Rekap status, sumber permintaan, dan pemakaian obat per poli tanpa identitas pasien.', 'href' => route('admin.laporan.obat-langsung')],
             ]],
             ['title' => 'Kepesertaan dan pelayanan klinis', 'description' => 'Rekap agregat dengan filter periode dan ekspor Excel.', 'reports' => [
                 ['title' => 'Kunjungan per unit kerja', 'description' => 'Unit kerja tercatat pada data kunjungan.', 'href' => route('laporan.kunjungan', ['kelompok' => 'unit'])],

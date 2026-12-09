@@ -6,6 +6,7 @@ use App\ClinicalAuditRecorder;
 use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\Exports\OperationalReportExport;
+use App\Models\FarmasiMandiri;
 use App\Models\Kepesertaan;
 use App\Models\Kunjungan;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,70 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AggregateClinicalReportController extends Controller
 {
+    private function directMedicineFilters(Request $request): array
+    {
+        $filters = $request->validate(['poli' => ['nullable', 'in:umum,gigi']]);
+        $period = DateRangeFilter::fromRequest($request);
+
+        return ['poli' => $filters['poli'] ?? null, 'from' => $period->from, 'to' => $period->to];
+    }
+
+    private function directMedicineBase(Request $request, array $filters): Builder
+    {
+        $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
+
+        return FarmasiMandiri::query()->join('poliklinik', 'poliklinik.id', '=', 'farmasi_mandiris.poliklinik_id')
+            ->when($clinicId !== null, fn (Builder $query) => $query->where('farmasi_mandiris.poliklinik_id', $clinicId))
+            ->when($clinicId === null ? $filters['poli'] : null, fn (Builder $query, string $poli) => $query->where('poliklinik.jenis', $poli))
+            ->when($filters['from'], fn (Builder $query, string $from) => $query->whereDate('farmasi_mandiris.created_at', '>=', $from))
+            ->when($filters['to'], fn (Builder $query, string $to) => $query->whereDate('farmasi_mandiris.created_at', '<=', $to));
+    }
+
+    private function directMedicineRows(Request $request, array $filters): array
+    {
+        $base = $this->directMedicineBase($request, $filters);
+        $statuses = (clone $base)->selectRaw('poliklinik.id as clinic_id, poliklinik.nama as clinic, poliklinik.jenis as clinic_type, farmasi_mandiris.initiated_by_role as source, farmasi_mandiris.status, COUNT(*) as total')
+            ->groupBy('poliklinik.id', 'poliklinik.nama', 'poliklinik.jenis', 'farmasi_mandiris.initiated_by_role', 'farmasi_mandiris.status')
+            ->orderBy('poliklinik.nama')->orderBy('poliklinik.id')->orderBy('farmasi_mandiris.initiated_by_role')->orderBy('farmasi_mandiris.status')->get()
+            ->map(fn ($row): array => ['clinicId' => (int) $row->clinic_id, 'clinic' => $row->clinic, 'clinicType' => $row->clinic_type, 'source' => $row->source, 'status' => $row->status, 'total' => (int) $row->total])->all();
+        $medicines = (clone $base)->join('obat', 'obat.id', '=', 'farmasi_mandiris.obat_id')
+            ->where('farmasi_mandiris.status', FarmasiMandiri::STATUS_DISPENSED)
+            ->selectRaw('poliklinik.id as clinic_id, poliklinik.nama as clinic, poliklinik.jenis as clinic_type, obat.id as medicine_id, obat.kode as medicine_code, obat.nama as medicine, obat.satuan_kecil as unit, SUM(farmasi_mandiris.jumlah) as quantity, COUNT(*) as total')
+            ->groupBy('poliklinik.id', 'poliklinik.nama', 'poliklinik.jenis', 'obat.id', 'obat.kode', 'obat.nama', 'obat.satuan_kecil')
+            ->orderBy('poliklinik.nama')->orderBy('poliklinik.id')->orderBy('obat.nama')->orderBy('obat.id')->get()
+            ->map(fn ($row): array => ['clinicId' => (int) $row->clinic_id, 'clinic' => $row->clinic, 'clinicType' => $row->clinic_type, 'medicineId' => (int) $row->medicine_id, 'medicineCode' => $row->medicine_code, 'medicine' => $row->medicine, 'unit' => $row->unit, 'quantity' => (float) $row->quantity, 'total' => (int) $row->total])->all();
+
+        return [$statuses, $medicines];
+    }
+
+    public function directMedicines(Request $request, ClinicalAuditRecorder $audit): Response
+    {
+        $filters = $this->directMedicineFilters($request);
+        [$statuses, $medicines] = $this->directMedicineRows($request, $filters);
+        $audit->record($request, 'aggregate_direct_medicine.view', metadata: $filters);
+
+        return Inertia::render('laporan/obat-langsung-agregat', [
+            'filters' => ['from' => $filters['from'] ?? '', 'to' => $filters['to'] ?? '', 'clinic' => $request->user()->isSuperAdmin() ? ($filters['poli'] ?? '') : (app(ClinicScopeResolver::class)->clinic($request->user())?->jenis ?? '')],
+            'canChooseClinic' => $request->user()->isSuperAdmin(),
+            'statuses' => $statuses, 'medicines' => $medicines,
+            'exportUrl' => route('admin.laporan.obat-langsung.export', ['dari' => $filters['from'], 'sampai' => $filters['to'], 'poli' => $filters['poli']]),
+        ]);
+    }
+
+    public function exportDirectMedicines(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
+    {
+        $filters = $this->directMedicineFilters($request);
+        $audit->record($request, 'aggregate_direct_medicine.export', metadata: $filters);
+        $query = $this->directMedicineBase($request, $filters)->selectRaw("poliklinik.id as clinic_id, poliklinik.nama as clinic, poliklinik.jenis as clinic_type, farmasi_mandiris.initiated_by_role as source, farmasi_mandiris.status, obat.id as medicine_id, obat.kode as medicine_code, obat.nama as medicine, obat.satuan_kecil as unit, COUNT(*) as total, SUM(CASE WHEN farmasi_mandiris.status = 'diserahkan' THEN farmasi_mandiris.jumlah ELSE 0 END) as quantity")
+            ->join('obat', 'obat.id', '=', 'farmasi_mandiris.obat_id')
+            ->groupBy('poliklinik.id', 'poliklinik.nama', 'poliklinik.jenis', 'farmasi_mandiris.initiated_by_role', 'farmasi_mandiris.status', 'obat.id', 'obat.kode', 'obat.nama', 'obat.satuan_kecil')
+            ->orderBy('poliklinik.nama')->orderBy('poliklinik.id')->orderBy('farmasi_mandiris.initiated_by_role')->orderBy('farmasi_mandiris.status')->orderBy('obat.nama')->orderBy('obat.id');
+
+        return Excel::download(new OperationalReportExport($query, ['Poliklinik', 'Jenis poli', 'Sumber', 'Status', 'Kode obat', 'Nama obat', 'Satuan', 'Jumlah catatan', 'Jumlah diserahkan'],
+            fn ($row): array => [$row->clinic, $row->clinic_type, $row->source, $row->status, $row->medicine_code, $row->medicine, $row->unit, (int) $row->total, (float) $row->quantity]),
+            'laporan-obat-langsung-'.today()->toDateString().'.xlsx');
+    }
+
     private function filters(Request $request): array
     {
         $filters = $request->validate([

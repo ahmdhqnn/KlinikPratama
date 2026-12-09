@@ -32,9 +32,9 @@ export interface SharedProps extends PageProps {
         confirmations?: NurseConfirmationItem[];
     } | null;
     adminQueues?: { assessment: number; treatments: number; examinations: number; handovers: number } | null;
-    doctorQueues?: { examinations: number } | null;
+    doctorQueues?: { examinations: number; directMedicinePending: number; notifications: NurseConfirmationItem[] } | null;
     registrationReferralCount?: number | null;
-    pharmacyQueues?: { handovers: number } | null;
+    pharmacyQueues?: { handovers: number; directMedicineReady: number; directMedicineWaiting: number; notifications: NurseConfirmationItem[] } | null;
     breadcrumbs?: BreadcrumbItem[];
     auth: { user: AppUser | null };
     flash: {

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\ClinicalWorkflowSettings;
 use App\ClinicScopeResolver;
 use App\DoctorAccessService;
+use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\ProcedureSignatureSession;
 use App\Models\RujukanInternal;
@@ -213,7 +214,7 @@ class HandleInertiaRequests extends Middleware
         ];
     }
 
-    /** @return array{examinations: int}|null */
+    /** @return array{examinations: int, directMedicinePending: int, notifications: array}|null */
     private function doctorQueues(Request $request): ?array
     {
         $doctor = $request->user()?->role === 'dokter' ? $request->user()->nakes : null;
@@ -222,11 +223,23 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        return ['examinations' => app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
-            ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count()];
+        $pending = FarmasiMandiri::query()->forClinic((int) $doctor->poliklinik_id)->waitingVerification()
+            ->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $doctor->id));
+
+        return [
+            'examinations' => app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
+                ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
+            'directMedicinePending' => (clone $pending)->count(),
+            'notifications' => (clone $pending)->with('obat:id,nama')->latest('created_at')->limit(5)->get()
+                ->map(fn (FarmasiMandiri $item): array => [
+                    'key' => 'verify:'.$item->id, 'kind' => 'verification', 'title' => 'Permintaan obat langsung',
+                    'description' => $item->obat?->nama ?? 'Obat menunggu verifikasi', 'actionLabel' => 'Verifikasi',
+                    'url' => route('dokter.obat-langsung.index', ['highlight' => $item->id]),
+                ])->all(),
+        ];
     }
 
-    /** @return array{handovers: int}|null */
+    /** @return array{handovers: int, directMedicineReady: int, directMedicineWaiting: int, notifications: array}|null */
     private function pharmacyQueues(Request $request): ?array
     {
         if ($request->user()?->role !== 'farmasi') {
@@ -235,7 +248,29 @@ class HandleInertiaRequests extends Middleware
 
         $clinic = app(ClinicScopeResolver::class)->clinic($request->user());
 
-        return ['handovers' => $clinic ? $this->pendingHandovers($clinic->id) : 0];
+        if (! $clinic) {
+            return ['handovers' => 0, 'directMedicineReady' => 0, 'directMedicineWaiting' => 0, 'notifications' => []];
+        }
+
+        $records = FarmasiMandiri::query()->forClinic($clinic->id);
+        $ready = (clone $records)->readyToDispense()->with('obat:id,nama')->latest('updated_at')->limit(5)->get();
+        $rejected = (clone $records)->where('status', FarmasiMandiri::STATUS_REJECTED)
+            ->whereDate('verified_at', today())->with('obat:id,nama')->latest('verified_at')->limit(5)->get();
+        $notifications = $ready->concat($rejected);
+
+        return [
+            'handovers' => $this->pendingHandovers($clinic->id),
+            'directMedicineReady' => (clone $records)->readyToDispense()->count(),
+            'directMedicineWaiting' => (clone $records)->waitingVerification()->count(),
+            'notifications' => $notifications->map(fn (FarmasiMandiri $item): array => [
+                'key' => $item->status.':'.$item->id, 'kind' => $item->status,
+                'title' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Permintaan obat ditolak' : 'Obat langsung siap diserahkan',
+                'description' => $item->obat?->nama ?? 'Obat langsung',
+                'actionLabel' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Lihat' : 'Siapkan & Serahkan',
+                'url' => $item->status === FarmasiMandiri::STATUS_REJECTED
+                    ? route('farmasi.pemberian-obat.index') : route('farmasi.pemberian-obat.handover.form', $item),
+            ])->all(),
+        ];
     }
 
     private function registrationReferralCount(Request $request): ?int

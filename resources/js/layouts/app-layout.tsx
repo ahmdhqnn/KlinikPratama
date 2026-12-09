@@ -42,6 +42,7 @@ import { SessionSecurity } from '@/components/session-security';
 import { PageLoading } from '@/components/page-loading';
 import type { PageProps } from '@inertiajs/core';
 import { activeNavigationHref, roleDashboardHref } from '@/lib/navigation';
+import { rememberNotificationKeys } from '@/lib/notification-history';
 import { SidebarNavigationItem, navigationLinks, type NavigationItem, type NavigationLink } from '@/components/sidebar-navigation-item';
 
 interface AppUser {
@@ -77,9 +78,9 @@ interface SharedPageProps extends PageProps {
         confirmations?: NurseConfirmationItem[];
     } | null;
     adminQueues?: { assessment: number; treatments: number; examinations: number; handovers: number } | null;
-    doctorQueues?: { examinations: number } | null;
+    doctorQueues?: { examinations: number; directMedicinePending: number; notifications: NurseConfirmationItem[] } | null;
     registrationReferralCount?: number | null;
-    pharmacyQueues?: { handovers: number } | null;
+    pharmacyQueues?: { handovers: number; directMedicineReady: number; directMedicineWaiting: number; notifications: NurseConfirmationItem[] } | null;
     breadcrumbs?: BreadcrumbItem[];
     auth: { user: AppUser | null };
     flash: { nonce?: string | null; success?: string | null; error?: string | null; warning?: string | null; info?: string | null };
@@ -116,6 +117,7 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
                 { label: 'Pusat laporan', href: '/admin/laporan', icon: BarChart3, exact: true },
                 { label: 'Ringkasan pelayanan', href: '/laporan/kunjungan', icon: ClipboardList },
                 { label: 'Stok obat & BHP', href: '/laporan/stok', icon: Boxes },
+                { label: 'Obat langsung', href: '/admin/laporan/obat-langsung', icon: Pill },
             ] },
             { label: 'Audit & aktivitas', icon: ShieldCheck, children: [
                 { label: 'Log aktivitas', href: '/admin/log-aktivitas', icon: Activity },
@@ -144,6 +146,7 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
                 { label: 'Pusat laporan', href: '/admin/laporan', icon: BarChart3 },
                 { label: 'Ringkasan pelayanan', href: '/laporan/kunjungan', icon: ClipboardList },
                 { label: 'Stok obat & BHP', href: '/laporan/stok', icon: Boxes },
+                { label: 'Obat langsung', href: '/admin/laporan/obat-langsung', icon: Pill },
             ] },
             { label: 'Audit & aktivitas', icon: ShieldCheck, children: [
                 { label: 'Log aktivitas', href: '/admin/log-aktivitas', icon: Activity },
@@ -202,6 +205,7 @@ const navigationByRole: Record<string, NavigationGroup[]> = {
             items: [
                 { label: 'Pemeriksaan', href: '/pelayanan/pemeriksaan', icon: Stethoscope },
                 { label: 'Tindakan', href: '/dokter/tindakan', icon: ClipboardCheck },
+                { label: 'Obat langsung', href: '/dokter/obat-langsung', icon: Pill },
                 { label: 'Persuratan', href: '/persuratan', icon: FileText },
                 { label: 'Pasien', href: '/dokter/pasien', activePaths: ['/pelayanan/pasien'], icon: UsersRound },
             ],
@@ -310,6 +314,9 @@ function getPageTitle(component: string): string {
         'farmasi/pemberian-obat/index': 'Obat langsung',
         'farmasi/pemberian-obat/serahkan': 'Penyerahan obat langsung',
         'farmasi/pemberian-obat/cetak': 'Bukti pemberian obat',
+        'dokter/obat-langsung/index': 'Obat langsung',
+        'dokter/obat-langsung/form': 'Rekomendasi obat langsung',
+        'laporan/obat-langsung-agregat': 'Laporan obat langsung',
         'farmasi/laporan': 'Laporan obat langsung',
         'farmasi/laporan-penyerahan': 'Laporan penyerahan obat',
         'farmasi/laporan-resep-luar': 'Laporan resep luar',
@@ -505,10 +512,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         : item.label;
                     const badge = user?.role === 'perawat'
                         ? item.href === '/pelayanan/screening' ? nurseQueues?.assessment : item.href === '/pelayanan/tindakan-perawat' ? nurseQueues?.treatments : undefined
-                        : user?.role === 'dokter' && item.href === '/pelayanan/pemeriksaan'
-                            ? doctorQueues?.examinations
-                            : user?.role === 'farmasi' && item.href === '/pelayanan/farmasi'
-                                ? pharmacyQueues?.handovers
+                        : user?.role === 'dokter'
+                            ? item.href === '/pelayanan/pemeriksaan' ? doctorQueues?.examinations : item.href === '/dokter/obat-langsung' ? doctorQueues?.directMedicinePending : undefined
+                            : user?.role === 'farmasi'
+                                ? item.href === '/pelayanan/farmasi' ? pharmacyQueues?.handovers : item.href === '/farmasi/pemberian-obat' ? pharmacyQueues?.directMedicineReady : undefined
                                 : undefined;
 
                     if (item.href === '/pendaftaran/rujukan-internal') {
@@ -574,7 +581,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 router.reload({ only: [queueProp], async: true });
             }
         };
-        const interval = window.setInterval(refreshQueues, user?.role === 'perawat' ? 15_000 : 30_000);
+        const interval = window.setInterval(refreshQueues, ['perawat', 'dokter', 'farmasi'].includes(user?.role ?? '') ? 15_000 : 30_000);
         window.addEventListener('focus', refreshQueues);
 
         return () => {
@@ -590,27 +597,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         const items = nurseQueues?.confirmations ?? [];
         const storageKey = `klinik:nurse-confirmations:${user.id}`;
-        let seen = new Set<string>();
-        try {
-            const raw = window.sessionStorage.getItem(storageKey);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) {
-                    seen = new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
-                }
-            }
-        } catch {
-            seen = new Set<string>();
-        }
-
-        const activeKeys = new Set(items.map((item) => item.key));
-        const nextSeen = new Set([...seen].filter((key) => activeKeys.has(key)));
+        const freshKeys = new Set(rememberNotificationKeys(window.sessionStorage, storageKey, items.map((item) => item.key)));
 
         for (const item of items) {
-            if (nextSeen.has(item.key)) {
+            if (!freshKeys.has(item.key)) {
                 continue;
             }
-            nextSeen.add(item.key);
             const targetPath = (() => {
                 try {
                     return new URL(item.url, window.location.origin).pathname;
@@ -632,12 +624,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             });
         }
 
-        try {
-            window.sessionStorage.setItem(storageKey, JSON.stringify([...nextSeen]));
-        } catch {
-            // Ignore private-browsing storage quota errors.
-        }
     }, [nurseQueues?.confirmations, pathname, user?.id, user?.role]);
+
+    useEffect(() => {
+        if ((user?.role !== 'dokter' && user?.role !== 'farmasi') || typeof window === 'undefined') return;
+        const items = user.role === 'dokter' ? doctorQueues?.notifications ?? [] : pharmacyQueues?.notifications ?? [];
+        const storageKey = `klinik:${user.role === 'dokter' ? 'doctor' : 'pharmacy'}-direct-meds:${user.id}`;
+        const freshKeys = new Set(rememberNotificationKeys(window.sessionStorage, storageKey, items.map((item) => item.key)));
+        for (const item of items) {
+            if (!freshKeys.has(item.key)) continue;
+            if (pathname === new URL(item.url, window.location.origin).pathname) continue;
+            toast.info(item.title, {
+                id: `${user.role}-direct-medicine-${item.key}`, description: item.description, duration: 12000,
+                action: { label: item.actionLabel, onClick: () => router.visit(item.url) },
+            });
+        }
+    }, [doctorQueues?.notifications, pharmacyQueues?.notifications, pathname, user?.id, user?.role]);
 
     useEffect(() => {
         if (flash.success) {
