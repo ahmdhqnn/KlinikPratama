@@ -487,20 +487,33 @@ function htmlElementById(html, id) {
 
 test('general screening keeps inherited family history clear and separates optional handover', async () => {
     const noFamilyHistory = 'Tidak ada riwayat penyakit keluarga yang relevan setelah dikonfirmasi.';
+    const noSpecialHistory = 'Tidak ada kondisi khusus, operasi, rawat inap yang relevan setelah dikonfirmasi.';
     const html = await renderPage('pelayanan/screening/show', {
         visit: {
             id: 1, number: 'K-UMUM', status: 'screening', clinic: 'Poli Umum', clinicType: 'umum', doctor: 'Dokter Uji',
-            patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-UMUM', gender: 'L', age: 45, bloodType: null },
-            screening: { status_riwayat_penyakit: 'ada', penyakit_nama: 'Hipertensi', riwayat_penyakit: 'Hipertensi sejak 2020', riwayat_penyakit_keluarga: noFamilyHistory },
+            patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-UMUM', gender: 'P', age: 35, bloodType: null },
+            screening: { status_riwayat_penyakit: 'ada', penyakit_nama: 'Hipertensi', riwayat_penyakit: 'Hipertensi sejak 2020', riwayat_penyakit_keluarga: noFamilyHistory, riwayat_kondisi_khusus: noSpecialHistory, status_kehamilan: 'tidak_hamil', general_assessment: { hospitalization_status: 'tidak_ada', surgery_status: 'tidak_ada' } },
             historyPrefill: { visitDate: '05/11/2026', values: { riwayat_penyakit_keluarga: noFamilyHistory }, applied: true }, startedAt: '06/11/2026 09:00',
         }, staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
     const markup = html.slice(html.indexOf('</script>'));
     assert.ok(markup.indexOf('id="penyakit_nama"') < markup.indexOf('id="riwayat_penyakit"'));
     assert.ok(markup.indexOf('id="riwayat_penyakit"') < markup.indexOf('id="penyakit_keterangan"'));
+    assert.match(markup, /grid min-w-0 gap-4 md:grid-cols-2[^>]*><div class="min-w-0 md:col-span-2">[\s\S]*?id="penyakit_nama"/);
+    assert.ok(markup.indexOf('id="general-hospitalization_status-tidak_ada"') < markup.indexOf('id="riwayat_kondisi_khusus"'));
+    assert.ok(markup.indexOf('id="general-surgery_status-tidak_ada"') < markup.indexOf('id="riwayat_kondisi_khusus"'));
+    assert.ok(markup.indexOf('id="riwayat_kondisi_khusus"') < markup.indexOf('Status kehamilan dan menyusui'));
     const family = htmlElementById(markup, 'no-family-history');
     assert.match(family, /aria-checked="true"/);
     assert.match(family, /disabled=""/);
+    const special = htmlElementById(markup, 'no-special-history');
+    assert.match(special, /aria-checked="true"/);
+    assert.doesNotMatch(special, /disabled=""/);
+    assert.match(markup, /Riwayat tersimpan/);
+    assert.match(markup, /Rawat inap: /);
+    assert.match(markup, /Pernah menjalani operasi: /);
+    assert.match(markup, /Kondisi khusus: /);
+    assert.match(markup, /Riwayat penyakit keluarga: /);
     assert.match(html, /id="status_riwayat_obat-ada"/);
     assert.match(html, /id="status_riwayat_obat-tidak_ada"/);
     assert.match(html, /id="status_riwayat_obat-belum_diketahui"/);

@@ -29,8 +29,10 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
                 'kunjungan_id' => $previous->id, 'submitted_at' => now()->subDay(),
                 'status_alergi' => 'ada', 'riwayat_alergi' => 'Penisilin',
                 'status_riwayat_penyakit' => 'ada', 'riwayat_penyakit' => 'Hipertensi',
+                'riwayat_kondisi_khusus' => 'Riwayat rawat inap karena demam berdarah',
+                'riwayat_penyakit_keluarga' => 'Diabetes pada ibu',
                 'tinggi_badan' => 170, 'riwayat_perawatan_gigi' => 'Tambal gigi 26',
-                'general_assessment' => ['special_needs_status' => 'ada', 'special_needs' => 'Kursi roda', 'chronic' => 'Hipertensi'],
+                'general_assessment' => ['special_needs_status' => 'ada', 'special_needs' => 'Kursi roda', 'chronic' => 'Hipertensi', 'hospitalization_status' => 'ada', 'surgery_status' => 'tidak_ada'],
                 'keluhan' => 'Keluhan kemarin', 'td_sistole' => 160, 'nadi' => 90,
                 'berat_badan' => 70, 'triase_perawat' => 'kuning', 'catatan_triase' => 'Catatan lama',
             ]);
@@ -41,12 +43,20 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
                     ->where('visit.historyPrefill.applied', true)
                     ->where('visit.screening.riwayat_alergi', 'Penisilin')
                     ->where('visit.screening.riwayat_penyakit', 'Hipertensi')
+                    ->where('visit.screening.riwayat_kondisi_khusus', 'Riwayat rawat inap karena demam berdarah')
+                    ->where('visit.screening.riwayat_penyakit_keluarga', 'Diabetes pada ibu')
                     ->where('visit.screening.tinggi_badan', 170)
                     ->where('visit.screening.general_assessment.special_needs', 'Kursi roda')
                     ->where('visit.screening.keluhan', null)
                     ->where('visit.screening.td_sistole', null)
                     ->where('visit.screening.berat_badan', null)
                     ->where('visit.screening.catatan_triase', null));
+            if ($type === 'umum') {
+                $this->actingAs($nurse)->get(route('pelayanan.screening.show', $visit))
+                    ->assertInertia(fn (Assert $page) => $page
+                        ->where('visit.screening.general_assessment.hospitalization_status', 'ada')
+                        ->where('visit.screening.general_assessment.surgery_status', 'tidak_ada'));
+            }
             $this->assertNull($visit->screening->fresh()->riwayat_alergi);
         }
     }

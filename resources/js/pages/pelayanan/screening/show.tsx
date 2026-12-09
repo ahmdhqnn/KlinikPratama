@@ -142,7 +142,8 @@ const historyOptions: Option[] = [['ada', 'Ada riwayat'], ['tidak_ada', 'Tidak a
 const narrativeFields = ['catatan_triase', 'extraoral_notes', 'kelainan_mukosa', 'pemeriksaan_fisik', 'alasan_pengukuran_tidak_lengkap'] as const;
 const narrativePrefix = 'Ringkasan otomatis. ';
 const noDentalHistory = 'Tidak ada riwayat perawatan gigi atau komplikasi yang dilaporkan setelah dikonfirmasi.';
-const noSpecialHistory = 'Tidak ada kondisi khusus, operasi, rawat inap, atau kehamilan yang relevan setelah dikonfirmasi.';
+const noSpecialHistory = 'Tidak ada kondisi khusus, operasi, rawat inap yang relevan setelah dikonfirmasi.';
+const previousNoSpecialHistory = 'Tidak ada kondisi khusus, operasi, rawat inap, atau kehamilan yang relevan setelah dikonfirmasi.';
 const noFamilyHistory = 'Tidak ada riwayat penyakit keluarga yang relevan setelah dikonfirmasi.';
 
 function assessmentNarratives(
@@ -221,6 +222,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         values.penyakit_nama = '';
         values.penyakit_keterangan = '';
     }
+    if (values.riwayat_kondisi_khusus === previousNoSpecialHistory) values.riwayat_kondisi_khusus = noSpecialHistory;
     const list = (key: string): string[] => Array.isArray(visit.screening[key]) ? visit.screening[key].map(String) : [];
     const originalGeneral = (visit.screening.general_assessment as GeneralNursingData | null) ?? {};
     const savedGeneral = visit.editable ? {
@@ -238,7 +240,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         form.setData(data => {
             const next = { ...data, konfirmasi_riwayat: false };
             for (const key of scalarFields) {
-                if (Object.hasOwn(previous, key) && previous[key] != null) next[key] = String(previous[key]);
+                if (Object.hasOwn(previous, key) && previous[key] != null) next[key] = key === 'riwayat_kondisi_khusus' && previous[key] === previousNoSpecialHistory ? noSpecialHistory : String(previous[key]);
             }
             for (const key of ['kebiasaan_gigi_opsi', 'risiko_medis_gigi', 'riwayat_infeksi_gigi', 'dental_medication_categories'] as const) {
                 if (Array.isArray(previous[key])) next[key] = previous[key].map(String);
@@ -674,6 +676,10 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         </div>
         {!isDental && generalExtra('visit')}
     </>;
+    const specialHistoryFields = <>
+        {text('riwayat_kondisi_khusus', 'Kondisi khusus, operasi, atau rawat inap yang relevan', false, true, true)}
+        <label className="flex items-start gap-2 text-sm leading-6"><Checkbox id="no-special-history" className="mt-1 shrink-0" checked={form.data.riwayat_kondisi_khusus === noSpecialHistory} disabled={Boolean(form.data.riwayat_kondisi_khusus.trim() && form.data.riwayat_kondisi_khusus !== noSpecialHistory) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.hospitalization_status ?? '')) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.surgery_status ?? ''))} onCheckedChange={checked => update('riwayat_kondisi_khusus', checked === true ? noSpecialHistory : '')} /><span>Tidak ada kondisi khusus, operasi, rawat inap yang relevan setelah dikonfirmasi</span></label>
+    </>;
     const historyFields = <>
         <div className="space-y-4">
             {text('alergi_verifikasi', 'Perbedaan alergi yang perlu diverifikasi', false, true)}{single('status_alergi', 'Konfirmasi alergi pada kunjungan ini', [['ada', 'Ada alergi'], ['tidak_ada', 'Tidak ada alergi'], ['belum_diketahui', 'Belum diketahui'], ['belum_dikonfirmasi', 'Belum dapat dikonfirmasi']])}
@@ -682,9 +688,10 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         <div className="space-y-4 border-t border-neutral-100 pt-5">
             {single('status_riwayat_penyakit', 'Riwayat penyakit yang pernah atau sedang dialami', historyOptions)}
             {isDental && dentalDiseaseDetails}
-            {!isDental && form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4"><div className="min-w-0">{text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}</div>{text('riwayat_penyakit', 'Rincian penyakit yang dilaporkan', true, true)}{text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}</div>}
+            {!isDental && form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4 md:grid-cols-2"><div className="min-w-0 md:col-span-2">{text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}</div>{text('riwayat_penyakit', 'Rincian penyakit yang dilaporkan', true, true)}{text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}</div>}
         </div>
         {!isDental && generalExtra('history')}
+        {!isDental && specialHistoryFields}
         {visit.patient.gender === 'P' && !maternalRelevant && <label className="flex items-start gap-2 text-sm leading-6">
             <Checkbox className="mt-1 shrink-0" checked={maternalOpen} onCheckedChange={checked => setMaternalOpen(checked === true)} />
             <span>Catat status kehamilan dan menyusui bila relevan</span>
@@ -708,8 +715,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 )}
             </div>
         )}
-        {text('riwayat_kondisi_khusus', 'Kondisi khusus, operasi, rawat inap atau kehamilan yang relevan', false, true, true)}
-        <label className="flex items-start gap-2 text-sm leading-6"><Checkbox id="no-special-history" className="mt-1 shrink-0" checked={form.data.riwayat_kondisi_khusus === noSpecialHistory} disabled={Boolean(form.data.riwayat_kondisi_khusus.trim() && form.data.riwayat_kondisi_khusus !== noSpecialHistory) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.hospitalization_status ?? '')) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.surgery_status ?? ''))} onCheckedChange={checked => update('riwayat_kondisi_khusus', checked === true ? noSpecialHistory : '')} /><span>Tidak ada kondisi khusus, operasi, rawat inap, atau kehamilan yang relevan setelah dikonfirmasi</span></label>
+        {isDental && specialHistoryFields}
         {isDental && dentalHealth}
         {!isDental && <div className="space-y-4 border-t border-neutral-100 pt-5">{single('status_riwayat_obat', 'Status penggunaan obat', [['ada', 'Ada obat yang digunakan'], ['tidak_ada', 'Tidak menggunakan obat'], ['belum_diketahui', 'Belum diketahui']], false, false)}{form.data.status_riwayat_obat === 'ada' && text('riwayat_obat', 'Obat rutin / sedang digunakan', true, true, true)}</div>}
         {text('riwayat_penyakit_keluarga', 'Riwayat penyakit keluarga yang relevan', false, true, true)}
@@ -800,6 +806,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             </section>,
         ))
         : parts.map(({ id, title, description, content }, index) => section(id, `${index + 1}. ${title}`, description, content));
+    const storedStatus = (value: unknown) => value === 'ada' ? 'Ada' : value === 'tidak_ada' ? 'Tidak ada' : value === 'belum_diketahui' ? 'Belum diketahui' : 'Belum tercatat';
 
     return <><Head title={`Pengkajian awal ${isDental ? 'gigi' : 'umum'} - ${visit.patient.name}`} />
         <form className="space-y-6" noValidate onSubmit={submit}>
@@ -884,17 +891,20 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 />
             )}
             {assessmentStarted && <Card>
-                <CardHeader><CardTitle>Riwayat jangka panjang</CardTitle><CardDescription>Konfirmasi atau perbarui riwayat yang masih berlaku. Keluhan, tanda vital, kondisi awal, triase, catatan, dan berkas tetap dicatat baru setiap kunjungan.</CardDescription></CardHeader>
+                <CardHeader><CardTitle>Riwayat tersimpan</CardTitle><CardDescription>Tinjau dan perbarui riwayat bila berubah. Keluhan, tanda vital, kondisi awal, triase, catatan, dan berkas dicatat baru setiap kunjungan.</CardDescription></CardHeader>
                 <CardContent className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <p className="text-sm text-neutral-700">{visit.historyPrefill
-                            ? historyCopied ? `Terisi dari kunjungan ${visit.historyPrefill.visitDate} — Konfirmasi bila berubah` : `Riwayat tersedia dari kunjungan ${visit.historyPrefill.visitDate}`
+                            ? historyCopied ? `Terisi dari kunjungan ${visit.historyPrefill.visitDate} — Konfirmasi bila berubah` : `Riwayat tersimpan dari kunjungan ${visit.historyPrefill.visitDate}`
                             : 'Belum ada pengkajian kunjungan sebelumnya yang dapat disalin.'}</p>
                         <Button disabled={!canFill || !visit.historyPrefill || form.processing} onClick={copyLastHistory} size="sm" type="button" variant="secondary"><Copy className="size-4" />Salin dari Kunjungan Terakhir</Button>
                     </div>
                     <div className="grid gap-2 text-sm text-neutral-700 sm:grid-cols-2">
                         <p>Alergi: {form.data.status_alergi === 'ada' ? form.data.riwayat_alergi || 'Perlu dilengkapi' : form.data.status_alergi === 'tidak_ada' ? 'Tidak ada' : 'Belum dikonfirmasi'}</p>
                         <p>Riwayat penyakit: {form.data.status_riwayat_penyakit === 'ada' ? form.data.riwayat_penyakit || 'Perlu dilengkapi' : form.data.status_riwayat_penyakit === 'tidak_ada' ? 'Tidak ada' : 'Belum dikonfirmasi'}</p>
+                        {!isDental && <><p>Rawat inap: {storedStatus(form.data.general_assessment.hospitalization_status)}{form.data.general_assessment.hospitalization_status === 'ada' && form.data.general_assessment.hospitalization ? ` · ${form.data.general_assessment.hospitalization}` : ''}</p><p>Pernah menjalani operasi: {storedStatus(form.data.general_assessment.surgery_status)}{form.data.general_assessment.surgery_status === 'ada' && form.data.general_assessment.surgery ? ` · ${form.data.general_assessment.surgery}` : ''}</p></>}
+                        <p>Kondisi khusus: {form.data.riwayat_kondisi_khusus === noSpecialHistory ? 'Tidak ada' : form.data.riwayat_kondisi_khusus || 'Belum tercatat'}</p>
+                        <p>Riwayat penyakit keluarga: {form.data.riwayat_penyakit_keluarga === noFamilyHistory ? 'Tidak ada' : form.data.riwayat_penyakit_keluarga || 'Belum tercatat'}</p>
                         <p>Tinggi badan terakhir: {form.data.tinggi_badan ? `${form.data.tinggi_badan} cm` : 'Belum tercatat'}</p>
                         <p>Golongan darah: {visit.patient.bloodType || 'Belum tercatat'}</p>
                     </div>
