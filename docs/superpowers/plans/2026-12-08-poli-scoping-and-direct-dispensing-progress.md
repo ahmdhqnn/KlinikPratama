@@ -11,7 +11,7 @@ Metode: implementer baru per task, review independen, perbaikan temuan sebelum l
 | 4. Navigasi dan UI role/poli | Disetujui reviewer independen | TypeScript lulus; 338 tes frontend lulus, diulang reviewer. Visual browser belum diuji. |
 | 5. Master layanan poli | Disetujui reviewer independen setelah perbaikan | 4 tes, 35 assertion; seeder menjaga pilihan kunjungan dan hanya memilih layanan aktif. TypeScript/Pint lulus. |
 | 6. Integrasi layanan lintas role | Disetujui reviewer independen setelah perbaikan | 40 tes PHP fokus, 589 assertion; regresi terbaru 6/6, 144 assertion; TypeScript, 338 tes frontend, Pint, diff-check lulus. Agregat layanan identik dibedakan dengan ID/kode; layanan nonaktif lama tetap tersedia saat edit. |
-| 7. State machine dan transaksi obat langsung | Menunggu | |
+| 7. State machine dan transaksi obat langsung | Disetujui reviewer independen setelah perbaikan | 11 tes fokus, 56 assertion; Pint, lint PHP, dan diff-check lulus. Idempotensi, batas poli/depo, penyerahan FEFO, serta trigger retensi diperiksa. Controller lama wajib dialihkan pada Task 8. |
 | 8. Alur dan UI apoteker | Menunggu | |
 | 9. Alur dan UI dokter, profil pasien | Menunggu | |
 | 10. Notifikasi dan laporan agregat | Menunggu | |

@@ -58,8 +58,8 @@ class PersediaanRecorder
         DB::transaction(function () use ($medicineId, $quantity, $actor, $patient, $referenceType, $referenceId, $depoId): void {
             $medicine = Obat::whereKey($medicineId)->lockForUpdate()->firstOrFail();
             $this->assertBalance($medicine);
-            if (! $medicine->is_active || $medicine->jenis !== 'obat' || ! $medicine->boleh_diberikan_langsung || $quantity <= 0) {
-                throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif yang sudah disetujui untuk layanan langsung.']);
+            if (! $medicine->is_active || $medicine->jenis !== 'obat' || $quantity <= 0) {
+                throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif untuk layanan langsung.']);
             }
             $batches = $medicine->batches()->usable()->forDepo($depoId)->orderBy('expired_at')->orderBy('id')->lockForUpdate()->get();
             if (round((float) $batches->sum('stok'), 2) < $quantity) {
