@@ -811,12 +811,12 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                 nama_diagnosa: '',
                 keterangan: source.slice(0, 2000),
             }));
-            if (source.length > 2000) toast.info('Keterangan diagnosis dibatasi 2.000 karakter. Detail lengkap tersedia di pemeriksaan fisik.');
+            if (source.length > 2000) toast.info('Keterangan diagnosis dibatasi 2.000 karakter. Detail lengkap tersedia di catatan pemeriksaan.');
             diagnosisForm.clearErrors();
             setIcdQuery(term);
             navigateSection('diagnosa', 'icd-search');
         };
-        if (hasDiagnosisDraft) confirmAction('Ganti kode, nama, dan keterangan pada draf diagnosis dengan temuan ini?', apply, 'Gunakan temuan');
+        if (hasDiagnosisDraft) confirmAction('Ganti kode, nama, dan keterangan pada draf diagnosis dengan catatan ini?', apply, 'Gunakan catatan');
         else apply();
     }
 
@@ -1372,8 +1372,8 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                 <Dialog open={examSummaryDialogOpen} onOpenChange={setExamSummaryDialogOpen}>
                     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
                         <DialogHeader>
-                            <DialogTitle>{isDental ? 'Ringkasan pemeriksaan & odontogram' : 'Ringkasan pemeriksaan fisik'}</DialogTitle>
-                            <DialogDescription>Tinjau temuan objektif tersimpan sebagai acuan penetapan diagnosis.</DialogDescription>
+                            <DialogTitle>{isDental ? 'Ringkasan pemeriksaan & odontogram' : 'Ringkasan pemeriksaan'}</DialogTitle>
+                            <DialogDescription>Tinjau catatan tersimpan sebagai acuan penetapan diagnosis.</DialogDescription>
                         </DialogHeader>
                         {isDental ? <DentalExaminationSummary
                             anamnesis={visit.examination?.anamnesis}
@@ -2112,7 +2112,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
 
                     <TabsContent className="space-y-6 p-5 sm:p-6" value="diagnosa">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1"><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-diagnosa"><ClipboardPlus aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Diagnosis</h3><p className="mt-1 text-sm text-neutral-500">Tetapkan diagnosis berdasarkan seluruh hasil pemeriksaan. Gunakan usulan kode sebagai bantuan, lalu tinjau uraian dan pilih kategori kunjungan.</p></div>
+                            <div className="min-w-0 flex-1"><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-diagnosa"><ClipboardPlus aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Diagnosis</h3><p className="mt-1 text-sm text-neutral-500">Tetapkan diagnosis berdasarkan catatan klinis yang diperoleh. Gunakan usulan kode sebagai bantuan, lalu tinjau uraian dan pilih kategori kunjungan.</p></div>
                         </div>
                         {isDental && <DentalDiagnosisBridge
                             groups={dentalDiagnosisGroups}
@@ -2130,8 +2130,12 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                         />}
                         {isDental && dentalDiagnosisQueue.length > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm"><p>Tinjau dan simpan draf saat ini. Berikutnya: {dentalDiagnosisQueue.length} usulan diagnosis akan diisi bergiliran.</p><Button type="button" size="sm" variant="secondary" onClick={() => setDentalDiagnosisQueue([])}>Hentikan antrean usulan</Button></div>}
                         {!isDental && <GeneralDiagnosisSuggestions
+                            counseling={savedCounseling}
+                            anamnesis={visit.examination?.anamnesis}
+                            counselingReason={visit.examination?.clinicalAssessment?.encounter_scope?.reason}
+                            counselingObservation={visit.examination?.clinicalAssessment?.encounter_scope?.observation}
                             bodyMap={visit.examination?.bodyMap}
-                            onReview={() => navigateSection(physicalTab)}
+                            onReview={(sourceId) => navigateSection(savedCounseling && (!sourceId || sourceId === 'anamnesis' || sourceId === 'all') ? 'anamnesis' : physicalTab)}
                             physicalExam={visit.examination?.physicalExam}
                             physicalSystems={visit.examination?.physicalSystems}
                             disabled={!canEdit || saving}
@@ -2140,14 +2144,14 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             headerAction={
                                 <Button onClick={() => setExamSummaryDialogOpen(true)} size="sm" type="button" variant="secondary">
                                     <Stethoscope className="size-4" />
-                                    Ringkasan pemeriksaan fisik
+                                    Ringkasan pemeriksaan
                                 </Button>
                             }
                             onSelectFinding={(source) => {
                                 if (!canEdit || saving) return;
                                 diagnosisForm.setData('keterangan', source.slice(0, 2000));
                                 if (source.length > 2000) {
-                                    toast.info('Keterangan diagnosis dibatasi 2.000 karakter. Detail lengkap tersedia di pemeriksaan fisik.');
+                                    toast.info('Keterangan diagnosis dibatasi 2.000 karakter. Detail lengkap tersedia di catatan pemeriksaan.');
                                 }
                             }}
                             onSearch={searchDiagnosisFromFinding}

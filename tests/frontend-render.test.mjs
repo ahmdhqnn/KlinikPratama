@@ -2616,7 +2616,7 @@ test('general diagnosis exposes physical summary button on suggestions card and 
     const diagnosis = examinationPanel(html, 'diagnosa');
     assert.match(html, /aria-selected="true"[^>]*data-value="diagnosa"/);
     assert.doesNotMatch(diagnosis, /id="general-examination-summary"/);
-    assert.match(diagnosis, /Usulan kode berdasarkan temuan[\s\S]*Ringkasan pemeriksaan fisik/);
+    assert.match(diagnosis, /Usulan kode berdasarkan temuan[\s\S]*Ringkasan pemeriksaan/);
     assert.match(diagnosis, /aria-label="Temuan asal usulan diagnosis"/);
 
     const summary = renderToString(createElement(GeneralExaminationSummary, {
@@ -3174,6 +3174,23 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
     assert.match(html, /aria-label="Temuan asal usulan diagnosis"/);
     assert.match(html, /Pilih semua temuan dan isi keterangan/);
     assert.doesNotMatch(html, /<select[^>]*id="general-diagnosis-source"/);
+    const counselingSources = generalDiagnosisSources({
+        counseling: true,
+        anamnesis: 'Konsultasi pengelolaan stres',
+        counselingReason: 'Meminta edukasi',
+        counselingObservation: 'Komunikasi terarah',
+        bodyMap: recordedBodyMap(),
+        physicalExam: 'Temuan fisik lama',
+    });
+    assert.deepEqual(counselingSources.map(source => source.id), ['anamnesis', 'counseling-reason', 'counseling-observation']);
+    const counselingHtml = renderToString(createElement(GeneralDiagnosisSuggestions, {
+        counseling: true, anamnesis: 'Konsultasi pengelolaan stres', counselingReason: 'Meminta edukasi', counselingObservation: 'Komunikasi terarah',
+        bodyMap: recordedBodyMap(), physicalExam: 'Temuan fisik lama', adult: true, codeSystem: 'icd10_cm', disabled: false, onSearch() {},
+    }));
+    assert.match(counselingHtml, /Catatan asal usulan diagnosis/);
+    assert.match(counselingHtml, /Usulan kode berdasarkan catatan/);
+    assert.match(counselingHtml, /Konsultasi pengelolaan stres/);
+    assert.doesNotMatch(counselingHtml, /Temuan fisik lama|Lokasi \/ sistem|Z00\.00/);
 });
 
 test('diagnosis summary switches between manual and interactive findings without nested vertical scrolling', async () => {
@@ -5647,6 +5664,9 @@ test('general nonphysical mode hides anatomy and complaint location across exami
     assert.match(physical, /<section hidden=""[^>]*aria-label="Temuan fisik dan diagram anatomi"/);
     assert.match(physical, /Komunikasi terarah/);
     assert.doesNotMatch(examinationPanel(html, 'anamnesis'), /id="keluhan-lokal"/);
+    const diagnosis = examinationPanel(html, 'diagnosa');
+    assert.match(diagnosis, /Usulan kode berdasarkan catatan/);
+    assert.doesNotMatch(diagnosis, /Ringkasan pemeriksaan fisik|Pemeriksaan kesehatan umum dewasa/);
     props.initialTab = 'soap';
     const soap = examinationPanel(await renderPage('pelayanan/pemeriksaan/show', props), 'soap');
     assert.doesNotMatch(soap, /id="soap-local-complaint"|id="soap-physical"/);
