@@ -262,7 +262,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         ])->assertRedirect()->assertSessionHas('success');
         $this->assertFalse($newRoom->fresh()->is_active);
 
-        // Nakes CRUD
+        // Nakes CRUD. The server owns `kode` (SDM-…-{id}); the client value is ignored.
         $this->actingAs($admin)->post(route('master.nakes.store'), [
             'kode' => 'DKT-CRUD-99',
             'nama' => 'dr. Fajar Pratama',
@@ -278,6 +278,8 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             'buat_akun' => false,
         ])->assertRedirect()->assertSessionHas('success');
         $createdNakes = Nakes::query()->where('nik', '3171011101890099')->sole();
+        $this->assertSame(sprintf('SDM-MED-DOK-%06d', $createdNakes->id), $createdNakes->kode);
+        $this->assertNull($createdNakes->str_berlaku_sampai);
         $this->actingAs($admin)->put(route('master.nakes.update', $createdNakes), [
             'kode' => 'DKT-CRUD-99',
             'nama' => 'dr. Fajar Pratama, M.Kes.',
