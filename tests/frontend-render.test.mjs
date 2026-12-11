@@ -3206,7 +3206,10 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
         bodyMap: recordedBodyMap(),
         physicalExam: 'Temuan fisik lama',
     });
-    assert.deepEqual(counselingSources.map(source => source.id), ['anamnesis', 'counseling-reason', 'counseling-observation']);
+    assert.deepEqual(counselingSources.map(source => source.id), ['counseling-note']);
+    assert.equal(counselingSources[0].searchValue, 'Konsultasi pengelolaan stres');
+    assert.equal(counselingSources[0].value, 'Anamnesis: Konsultasi pengelolaan stres\nTujuan konsultasi: Meminta edukasi\nKondisi yang teramati: Komunikasi terarah');
+    assert.equal(generalDiagnosisSources({ counseling: true, counselingReason: 'Meminta edukasi' })[0].searchValue, '');
     const counselingHtml = renderToString(createElement(GeneralDiagnosisSuggestions, {
         counseling: true, anamnesis: 'Konsultasi pengelolaan stres', counselingReason: 'Meminta edukasi', counselingObservation: 'Komunikasi terarah',
         bodyMap: recordedBodyMap(), physicalExam: 'Temuan fisik lama', adult: true, codeSystem: 'icd10_cm', disabled: false, onSearch() {},
@@ -3214,6 +3217,8 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
     assert.match(counselingHtml, /Catatan asal usulan diagnosis/);
     assert.match(counselingHtml, /Usulan kode berdasarkan catatan/);
     assert.match(counselingHtml, /Konsultasi pengelolaan stres/);
+    assert.equal((counselingHtml.match(/>Pilih catatan<\/button>/g) ?? []).length, 1);
+    assert.doesNotMatch(counselingHtml, /Pilih semua catatan|Pilih semua temuan/);
     assert.doesNotMatch(counselingHtml, /Temuan fisik lama|Lokasi \/ sistem|Z00\.00/);
 });
 

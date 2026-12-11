@@ -34,11 +34,20 @@ export function generalDiagnosisSources({
     physicalExam,
     physicalSystems = {},
 }: Pick<Props, 'counseling' | 'anamnesis' | 'counselingReason' | 'counselingObservation' | 'bodyMap' | 'physicalExam' | 'physicalSystems'>) {
-    return (counseling ? [
-        { id: 'anamnesis', label: 'Anamnesis', value: anamnesis },
-        { id: 'counseling-reason', label: 'Tujuan konsultasi', value: counselingReason },
-        { id: 'counseling-observation', label: 'Kondisi yang teramati', value: counselingObservation },
-    ] : [
+    if (counseling) {
+        const context = [
+            ['Anamnesis', anamnesis],
+            ['Tujuan konsultasi', counselingReason],
+            ['Kondisi yang teramati', counselingObservation],
+        ].flatMap(([label, answer]) => {
+            const value = normalizeClinicalAnswer(answer);
+            return value ? [`${label}: ${value}`] : [];
+        }).join('\n');
+
+        return context ? [{ id: 'counseling-note', label: 'Catatan konsultasi', value: context, context, searchValue: normalizeClinicalAnswer(anamnesis) ?? '' }] : [];
+    }
+
+    return ([
         ...bodyMap?.findings.map(finding => ({
             id: 'map-' + finding.id,
             label: findingLocation(finding)?.label ?? finding.locationLabel ?? 'Pemeriksaan fisik',
@@ -56,7 +65,7 @@ export function generalDiagnosisSources({
 export function GeneralDiagnosisSuggestions({ counseling = false, anamnesis, counselingReason, counselingObservation, bodyMap, physicalExam, physicalSystems = {}, disabled, adult, codeSystem, headerAction, onReview, onSelectFinding, onSearch }: Props) {
     const findings = generalDiagnosisSources({ counseling, anamnesis, counselingReason, counselingObservation, bodyMap, physicalExam, physicalSystems });
     const [selection, setSelection] = useState<{ id: string; term: string } | null>(null);
-    const allSelected = selection?.id === 'all';
+    const allSelected = !counseling && selection?.id === 'all';
     const allContext = findings.map(finding => 'context' in finding ? finding.context : `${finding.label}: ${finding.value}`).join('\n');
     const selected = allSelected ? { id: 'all', label: counseling ? 'Semua catatan konsultasi' : 'Semua temuan pemeriksaan', value: findings.map(finding => finding.value).join('; '), context: allContext } : findings.find(finding => finding.id === selection?.id);
     const context = selected ? ('context' in selected && typeof selected.context === 'string' ? selected.context : `${selected.label}: ${selected.value}`) : '';
@@ -68,17 +77,17 @@ export function GeneralDiagnosisSuggestions({ counseling = false, anamnesis, cou
             {headerAction}
         </div>
         {findings.length === 0 ? <p className="text-sm text-neutral-600">{counseling ? 'Simpan anamnesis atau catatan konseling untuk memulai pencarian. Kode tetap dapat dicari langsung di bawah.' : 'Simpan temuan pemeriksaan untuk memulai pencarian dari temuan.'}</p> : <>
-            <p className="text-sm text-neutral-600">{counseling ? 'Pilih catatan yang relevan, lalu tinjau istilah dan hasil katalog sebelum menetapkan kode.' : 'Pilih temuan tersimpan, lalu gunakan istilah yang sesuai dengan hasil pemeriksaan. Tinjau konteks dan hasil katalog sebelum memilih kode.'}</p>
-            <Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={allSelected} onClick={() => {
+            <p className="text-sm text-neutral-600">{counseling ? 'Pilih catatan konsultasi sebagai konteks. Tinjau istilah dan hasil katalog; tujuan konsultasi saja bukan dasar penetapan diagnosis.' : 'Pilih temuan tersimpan, lalu gunakan istilah yang sesuai dengan hasil pemeriksaan. Tinjau konteks dan hasil katalog sebelum memilih kode.'}</p>
+            {!counseling && <Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={allSelected} onClick={() => {
                 setSelection({ id: 'all', term: '' });
                 onSelectFinding?.(allContext);
-            }}>{counseling ? 'Pilih semua catatan dan isi keterangan' : 'Pilih semua temuan dan isi keterangan'}</Button>
+            }}>Pilih semua temuan dan isi keterangan</Button>}
             <TableScroll className="overflow-x-auto"><Table aria-label={counseling ? 'Catatan asal usulan diagnosis' : 'Temuan asal usulan diagnosis'} className="min-w-[32rem]">
                 <TableHeader><TableRow><TableHead>{counseling ? 'Sumber catatan' : 'Lokasi / sistem'}</TableHead><TableHead>{counseling ? 'Catatan' : 'Temuan'}</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
                 <TableBody>{findings.map(finding => <TableRow key={finding.id}>
                     <TableCell>{finding.label}</TableCell><TableCell className="whitespace-pre-wrap break-words">{finding.value}</TableCell>
                     <TableCell><Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={selected?.id === finding.id} onClick={() => {
-                        setSelection({ id: finding.id, term: generalFindingSearch(finding.value) });
+                        setSelection({ id: finding.id, term: generalFindingSearch('searchValue' in finding ? finding.searchValue : finding.value) });
                         onSelectFinding?.('context' in finding ? finding.context : `${finding.label}: ${finding.value}`);
                     }}>{selected?.id === finding.id ? 'Terpilih' : counseling ? 'Pilih catatan' : 'Pilih temuan'}</Button></TableCell>
                 </TableRow>)}</TableBody>
@@ -87,7 +96,7 @@ export function GeneralDiagnosisSuggestions({ counseling = false, anamnesis, cou
 
             {selected && <>
                 <p className="whitespace-pre-wrap rounded-lg bg-neutral-50 p-3 text-sm [overflow-wrap:anywhere]">{context}</p>
-                <div className="flex flex-wrap gap-2">{generalFindingSearches(selected.value).map(query => <Button key={query} type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => setSelection({ id: selected.id, term: query })}>{query}</Button>)}</div>
+                <div className="flex flex-wrap gap-2">{generalFindingSearches('searchValue' in selected && typeof selected.searchValue === 'string' ? selected.searchValue : selected.value).map(query => <Button key={query} type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => setSelection({ id: selected.id, term: query })}>{query}</Button>)}</div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                     <Field className="min-w-0" htmlFor="general-diagnosis-term" label="Istilah pencarian kode"><Input id="general-diagnosis-term" maxLength={100} value={term} disabled={disabled} onChange={event => setSelection({ id: selected.id, term: event.target.value })} /></Field>
                     <Button className="h-10" type="button" variant="secondary" disabled={disabled || term.trim().length < 2} onClick={() => onSearch(term.trim(), context ?? '')}><Search className="size-4" />Cari usulan kode</Button>

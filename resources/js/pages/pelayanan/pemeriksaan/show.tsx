@@ -2135,7 +2135,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                             counselingReason={visit.examination?.clinicalAssessment?.encounter_scope?.reason}
                             counselingObservation={visit.examination?.clinicalAssessment?.encounter_scope?.observation}
                             bodyMap={visit.examination?.bodyMap}
-                            onReview={(sourceId) => navigateSection(savedCounseling && (!sourceId || sourceId === 'anamnesis' || sourceId === 'all') ? 'anamnesis' : physicalTab)}
+                            onReview={() => navigateSection(savedCounseling ? 'anamnesis' : physicalTab)}
                             physicalExam={visit.examination?.physicalExam}
                             physicalSystems={visit.examination?.physicalSystems}
                             disabled={!canEdit || saving}
