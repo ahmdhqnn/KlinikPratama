@@ -5168,7 +5168,8 @@ test('clinical workflow settings streamline nurse screening and remove redundant
     assert.doesNotMatch(nurseHtml, /Ringkasan sistem tubuh/);
     assert.doesNotMatch(nurseHtml, /Nutrisi dan kebutuhan pasien/);
     assert.match(nurseHtml, /dicatat langsung pada tahap pemeriksaan dokter/);
-    assert.doesNotMatch(nurseHtml, /Pengkajian awal dikirim ke dokter/);
+    assert.match(nurseHtml, /Pengkajian awal dikirim ke dokter/);
+    assert.match(nurseHtml, /Simpan serah terima/);
     assert.match(nurseHtml, />Tutup<\/span>/);
 
     // When nutrition is enabled on nurse side, it appears right below Anthropometry and before Triage,
@@ -5406,6 +5407,7 @@ test('dental and general screening/examination follow aligned structure, expanda
     const idxDiagnosis = dentalScreeningHtml.indexOf('Diagnosis asuhan kesehatan gigi dan mulut');
     const idxAssessmentNote = dentalScreeningHtml.indexOf('Catatan pengkajian');
     const idxHandover = dentalScreeningHtml.indexOf('Ringkasan dan serah terima');
+    assert.match(dentalScreeningHtml, /Simpan serah terima/);
     assert.ok(idxHistory > -1 && idxDentalHistory > idxHistory && idxDentalHabits > idxDentalHistory && idxVitals > idxDentalHabits,
         'Dental history and patient habits must sit directly below Riwayat kesehatan umum and before Tanda vital');
     assert.match(dentalScreeningHtml, /Kondisi awal dan triase/, 'dental triage is available in compact mode');

@@ -348,6 +348,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('screening/{kunjungan}/mulai', [ScreeningController::class, 'start'])->name('screening.start');
             Route::get('screening/{kunjungan}/cetak', [ScreeningController::class, 'print'])->name('screening.print');
             Route::get('screening/{kunjungan}', [ScreeningController::class, 'show'])->name('screening.show');
+            Route::post('screening/{kunjungan}/serah-terima', [ScreeningController::class, 'saveHandover'])->name('screening.handover');
             Route::post('screening/{kunjungan}', [ScreeningController::class, 'store'])->name('screening.store');
             Route::put('screening/{kunjungan}', [ScreeningController::class, 'update'])->name('screening.update');
             Route::post('kunjungan/{kunjungan}/screening', [ScreeningController::class, 'store'])->name('kunjungan.screening.store');

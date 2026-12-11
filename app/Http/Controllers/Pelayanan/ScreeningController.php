@@ -829,6 +829,8 @@ class ScreeningController extends Controller
                 $data['general_assessment'] = $general;
                 if (! $isDental) {
                     $data['pemeriksaan_fisik'] = $previous?->pemeriksaan_fisik;
+                } elseif (! in_array('belum_diketahui', $data['risiko_medis_gigi'] ?? [], true)) {
+                    $data['catatan_medis_gigi'] = $previous?->catatan_medis_gigi;
                 }
             }
             if ($previous?->submitted_at && ! $previous->versions()->exists()) {
@@ -851,6 +853,71 @@ class ScreeningController extends Controller
 
         return redirect()->route($wasSubmitted || $isDraft ? 'pelayanan.screening.show' : 'pelayanan.kunjungan.show', $kunjungan)
             ->with('success', $wasSubmitted ? 'Perubahan pengkajian tersimpan. Catatan tetap tersedia untuk dokter.' : ($isDraft ? 'Draf pengkajian tersimpan. Pasien masih dalam proses pengkajian awal.' : 'Pengkajian awal tersimpan dan pasien diteruskan ke dokter.'));
+    }
+
+    public function saveHandover(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        abort_unless(in_array($request->user()->role, ['admin', 'perawat'], true), 403);
+        $kunjungan->loadMissing(['poliklinik', 'screening', 'pemeriksaan']);
+        abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
+        $nurse = $request->user()->role === 'perawat' ? $this->perawatClinicResolver->nakes($request->user()) : null;
+        abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
+        abort_unless($kunjungan->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
+        abort_unless($kunjungan->screening?->started_at || $kunjungan->screening?->submitted_at, 422, 'Klik Mulai pengkajian sebelum menyimpan hasil.');
+        $this->scheduling->ensureServiceDate($kunjungan);
+
+        $rules = [
+            'screening_revision' => ['required', 'regex:/^(new|[a-f0-9]{64})$/D'],
+            'revision_reason' => ['nullable', 'string', 'min:10', 'max:2000'],
+            'assistance_reason' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'string', 'min:10', 'max:1000'],
+            'petugas_id' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'integer', Rule::exists('nakes', 'id')->where('poliklinik_id', $kunjungan->poliklinik_id)->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('is_active', true)->whereNull('deleted_at')],
+            'general_assessment' => ['required', 'array:'.implode(',', GeneralAssessment::HANDOVER_FIELDS)],
+            'pemeriksaan_fisik' => ['nullable', 'string', 'max:5000'],
+            'catatan_medis_gigi' => ['nullable', 'string', 'max:5000'],
+        ];
+        foreach (GeneralAssessment::HANDOVER_FIELDS as $field) {
+            $rules['general_assessment.'.$field] = in_array($field, ['needs_status', 'initial_actions_status'], true)
+                ? ['nullable', Rule::in(['ada', 'tidak_ada', 'belum_diketahui'])]
+                : ['nullable', 'string', 'max:2000'];
+        }
+        $rules['general_assessment.needs'][] = 'required_if:general_assessment.needs_status,ada';
+        $rules['general_assessment.initial_actions'][] = 'required_if:general_assessment.initial_actions_status,ada';
+        $data = $request->validate($rules);
+
+        DB::transaction(function () use ($request, $kunjungan, $auditRecorder, $nurse, $data): void {
+            $visit = Kunjungan::with(['screening', 'pemeriksaan'])->whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            abort_if($nurse && (int) $visit->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
+            abort_unless($visit->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
+            $screening = $visit->screening;
+            abort_unless($screening?->started_at || $screening?->submitted_at, 422, 'Klik Mulai pengkajian sebelum menyimpan hasil.');
+            $this->scheduling->ensureServiceDate($visit);
+            if ($data['screening_revision'] !== $screening->revisionToken()) {
+                throw ValidationException::withMessages(['screening_revision' => 'Pengkajian berubah sejak halaman dibuka. Muat ulang sebelum menyimpan serah terima.']);
+            }
+            if ($screening->submitted_at && (! filled($data['revision_reason'] ?? null) || mb_strlen(trim($data['revision_reason'])) < 10)) {
+                throw ValidationException::withMessages(['revision_reason' => 'Catat alasan revisi pengkajian terkirim, minimal 10 karakter.']);
+            }
+            if ($request->user()->isAdmin()) {
+                $auditRecorder->record($request, 'admin_assistance.screening_write', $visit->pasien_id, $visit->id, ['reason' => $data['assistance_reason'], 'staff_id' => (int) $data['petugas_id'], 'clinic_id' => $visit->poliklinik_id]);
+            }
+            $general = $screening->general_assessment ?? [];
+            foreach (GeneralAssessment::HANDOVER_FIELDS as $field) {
+                $general[$field] = $data['general_assessment'][$field] ?? null;
+            }
+            $changes = ['general_assessment' => $general];
+            if ($visit->poliklinik?->jenis === 'umum') {
+                $changes['pemeriksaan_fisik'] = $data['pemeriksaan_fisik'] ?? null;
+            } else {
+                $changes['catatan_medis_gigi'] = $data['catatan_medis_gigi'] ?? null;
+            }
+            $screening->update($changes);
+            if ($screening->submitted_at) {
+                $screening->versions()->create(['kind' => 'revision', 'petugas_id' => $screening->petugas_id, 'version' => ($screening->versions()->max('version') ?? 0) + 1, 'actor_id' => $request->user()->id, 'reason' => trim($data['revision_reason']), 'payload' => $screening->fresh()->attributesToArray(), 'recorded_at' => now()]);
+            }
+            $auditRecorder->record($request, 'screening.handover_saved', $visit->pasien_id, $visit->id);
+        });
+
+        return redirect()->route('pelayanan.screening.show', $kunjungan)->with('success', 'Serah terima tersimpan.');
     }
 
     public function update(StoreScreeningRequest $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse

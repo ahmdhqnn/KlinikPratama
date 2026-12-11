@@ -16,6 +16,65 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_handover_button_saves_only_its_own_fields_and_main_draft_preserves_them(): void
+    {
+        [$nurse, $visit] = $this->createVisitContext('umum');
+        $revision = $visit->screening->revisionToken();
+
+        $this->actingAs($nurse)->post(route('pelayanan.screening.handover', $visit), [
+            'screening_revision' => $revision,
+            'general_assessment' => ['needs_status' => 'ada', 'needs' => 'Perlu bantuan mobilisasi'],
+            'pemeriksaan_fisik' => 'Pasien tampak lemah',
+            'keluhan' => 'Tidak boleh ikut tersimpan',
+        ])->assertRedirect(route('pelayanan.screening.show', $visit))->assertSessionHasNoErrors();
+
+        $saved = $visit->screening->fresh();
+        $this->assertSame('Perlu bantuan mobilisasi', $saved->general_assessment['needs']);
+        $this->assertSame('Pasien tampak lemah', $saved->pemeriksaan_fisik);
+        $this->assertNull($saved->keluhan);
+
+        $this->actingAs($nurse)->post(route('pelayanan.screening.store', $visit), [
+            'tindakan' => 'draf', 'screening_revision' => $saved->revisionToken(), 'handover_enabled' => false,
+            'keluhan' => 'Kontrol', 'general_assessment' => ['needs_status' => 'tidak_ada', 'needs' => 'Tidak boleh menimpa'],
+        ])->assertSessionHasNoErrors();
+
+        $saved = $visit->screening->fresh();
+        $this->assertSame('Kontrol', $saved->keluhan);
+        $this->assertSame('Perlu bantuan mobilisasi', $saved->general_assessment['needs']);
+    }
+
+    public function test_handover_rejects_stale_revision_and_other_clinic_nurse(): void
+    {
+        [$nurse, $visit] = $this->createVisitContext('umum');
+        $payload = ['screening_revision' => 'new', 'general_assessment' => ['needs_status' => 'tidak_ada']];
+        $this->actingAs($nurse)->post(route('pelayanan.screening.handover', $visit), $payload)
+            ->assertSessionHasErrors('screening_revision');
+
+        [$otherNurse] = $this->createVisitContext('gigi');
+        $this->actingAs($otherNurse)->post(route('pelayanan.screening.handover', $visit), [
+            ...$payload, 'screening_revision' => $visit->screening->revisionToken(),
+        ])->assertNotFound();
+        $this->assertNull($visit->screening->fresh()->general_assessment);
+    }
+
+    public function test_dental_handover_saves_note_without_changing_other_screening_fields(): void
+    {
+        [$nurse, $visit] = $this->createVisitContext('gigi');
+        $visit->screening->update(['keluhan' => 'Nyeri gigi']);
+
+        $this->actingAs($nurse)->post(route('pelayanan.screening.handover', $visit), [
+            'screening_revision' => $visit->screening->fresh()->revisionToken(),
+            'general_assessment' => ['initial_actions_status' => 'ada', 'initial_actions' => 'Kompres dingin'],
+            'catatan_medis_gigi' => 'Perlu dikonfirmasi dokter gigi',
+            'keluhan' => 'Tidak boleh mengganti keluhan',
+        ])->assertSessionHasNoErrors();
+
+        $saved = $visit->screening->fresh();
+        $this->assertSame('Nyeri gigi', $saved->keluhan);
+        $this->assertSame('Kompres dingin', $saved->general_assessment['initial_actions']);
+        $this->assertSame('Perlu dikonfirmasi dokter gigi', $saved->catatan_medis_gigi);
+    }
+
     public function test_closed_handover_does_not_write_new_notes_or_erase_saved_notes(): void
     {
         [$nurse, $visit] = $this->createVisitContext('umum');

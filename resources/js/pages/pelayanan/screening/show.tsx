@@ -274,7 +274,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         setFamilyHistoryInherited(previous.riwayat_penyakit_keluarga === noFamilyHistory);
     };
     const [expanded, setExpanded] = useState<Record<Section, boolean>>({ complaint: true, history: true, dental_history: true, vitals: true, anthropometry: false, nutrition: false, dental_pain: false, mucosa: false, systems: false, triage: visit.clinicType !== 'gigi', assessment_note: true, ringkas: true, attachments: false, dhe: false, diagnosis: false });
-    const [handoverEnabled, setHandoverEnabled] = useState(Boolean((visit.clinicType === 'umum' && values.pemeriksaan_fisik) || ['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up'].some(key => Boolean(originalGeneral[key]))));
+    const [handoverSaving, setHandoverSaving] = useState(false);
     const [attachmentPending, setAttachmentPending] = useState(false);
     const [starting, setStarting] = useState(false);
     const [otherSymptomsOpen, setOtherSymptomsOpen] = useState(false);
@@ -433,19 +433,18 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             toast.warning('Unggah atau batalkan berkas di bagian Berkas pendukung sebelum menyimpan pengkajian.');
             return;
         }
-        const payload = { ...form.data, tindakan: action, screening_revision: revision.current, handover_enabled: handoverEnabled };
+        const payload = { ...form.data, tindakan: action, screening_revision: revision.current, handover_enabled: false };
         if (!isDental) payload.general_assessment = {
             ...form.data.general_assessment,
             ...(showGeneralComplaintDetails ? { complaint_notes: composeNarrative(generalComplaintNarrative, String(form.data.general_assessment.complaint_notes ?? '')) } : {}),
             ...(showGeneralSystems ? { systems_notes: composeNarrative(generalSystemsNarrative, String(form.data.general_assessment.systems_notes ?? '')) } : {}),
         };
-        if (!handoverEnabled) {
-            payload.general_assessment = { ...payload.general_assessment };
-            for (const key of ['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up']) delete payload.general_assessment[key];
-            if (!isDental) delete (payload as Partial<typeof payload>).pemeriksaan_fisik;
-        }
+        payload.general_assessment = { ...payload.general_assessment };
+        for (const key of ['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up']) delete payload.general_assessment[key];
+        if (!isDental) delete (payload as Partial<typeof payload>).pemeriksaan_fisik;
+        if (isDental && !form.data.risiko_medis_gigi.includes('belum_diketahui')) delete (payload as Partial<typeof payload>).catatan_medis_gigi;
         for (const key of narrativeFields) {
-            if (key === 'pemeriksaan_fisik' && !handoverEnabled) continue;
+            if (key === 'pemeriksaan_fisik') continue;
             if (key === 'kelainan_mukosa' && !showDentalMucosa) continue;
             const line = narrativeLine(key);
             const note = form.data[key];
@@ -455,6 +454,18 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         if (fingerprint !== requestFingerprint.current || !requestId.current) { requestId.current = crypto.randomUUID(); requestFingerprint.current = fingerprint; }
         form.transform(() => ({ ...payload, request_id: requestId.current }));
         form.post(`/pelayanan/screening/${visit.id}`, { preserveScroll: true, onError, onSuccess: (page) => { updateRevision(page); requestId.current = null; form.setDefaults(); } });
+    }
+    function saveHandover() {
+        if (!canFill || handoverSaving) return;
+        setHandoverSaving(true);
+        router.post(`/pelayanan/screening/${visit.id}/serah-terima`, {
+            screening_revision: revision.current,
+            revision_reason: form.data.revision_reason,
+            assistance_reason: form.data.assistance_reason,
+            petugas_id: form.data.petugas_id,
+            general_assessment: Object.fromEntries(['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up'].map(key => [key, form.data.general_assessment[key] ?? null])),
+            ...(isDental ? { catatan_medis_gigi: form.data.catatan_medis_gigi } : { pemeriksaan_fisik: [narrativeLine('pemeriksaan_fisik'), form.data.pemeriksaan_fisik].filter(Boolean).join('\n') }),
+        }, { preserveScroll: true, preserveState: true, onSuccess: updateRevision, onError: (errors) => { form.setError(errors); }, onFinish: () => setHandoverSaving(false) });
     }
     function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); save('kirim'); }
     function start() {
@@ -992,7 +1003,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 </CardContent>
             </Card>}
             {visit.generalConsent && visit.generalConsent.required && !(['accepted', 'refused'].includes(visit.generalConsent.status) && visit.generalConsent.versionCurrent) && <Card><CardHeader><CardTitle>Dokumentasi persetujuan umum</CardTitle><CardDescription>Persetujuan umum belum lengkap atau sudah dicabut. Petugas pendaftaran mencatat keputusan pasien sebelum pengkajian dikirim.</CardDescription></CardHeader><CardContent className="space-y-4">{(form.errors as Record<string, string>).general_consent && <p role="alert" className="text-sm text-red-600">{(form.errors as Record<string, string>).general_consent}</p>}<div className="flex justify-end"><Button asChild variant="secondary"><Link href={visit.generalConsent.url}>Tinjau persetujuan umum</Link></Button></div><Field label="Alasan penundaan administrasi pada kondisi darurat" htmlFor="general-consent-emergency" error={form.errors.general_consent_emergency_reason}><Textarea id="general-consent-emergency" value={form.data.general_consent_emergency_reason} minLength={20} maxLength={2000} onChange={(event) => form.setData('general_consent_emergency_reason', event.target.value)} placeholder="Hanya berlaku bila penilaian klinis menunjukkan kondisi darurat. Catat alasan dan tindak lanjut administrasi." /></Field><p className="text-xs text-neutral-500">Draf tetap dapat disimpan. Penundaan tidak membuat persetujuan fiktif dan dicatat dalam audit.</p></CardContent></Card>}
-            <Card><CardHeader className="flex flex-row items-start justify-between gap-4"><div><CardTitle>Ringkasan dan serah terima</CardTitle><CardDescription>Catat informasi tambahan jika perlu disampaikan kepada dokter.</CardDescription></div><Button type="button" size="sm" variant="secondary" aria-expanded={handoverEnabled} disabled={!canFill || form.processing || starting} onClick={() => setHandoverEnabled(value => !value)}>{handoverEnabled ? 'Tutup' : 'Buka'}<ChevronDown aria-hidden="true" className={`size-4 transition-transform ${handoverEnabled ? 'rotate-180' : ''}`} /></Button></CardHeader>{handoverEnabled && <CardContent><fieldset disabled={!canFill || form.processing || starting} className="space-y-4">{handover}</fieldset></CardContent>}</Card>
+            <Card><CardHeader><CardTitle>Ringkasan dan serah terima</CardTitle><CardDescription>Catat informasi tambahan jika perlu disampaikan kepada dokter.</CardDescription></CardHeader><CardContent className="space-y-4"><fieldset disabled={!canFill || form.processing || starting || handoverSaving} className="space-y-4">{handover}</fieldset><div className="flex justify-end"><Button type="button" size="sm" variant="secondary" disabled={!canFill || form.processing || starting || handoverSaving} onClick={saveHandover}><Save className="size-4" />{handoverSaving ? 'Menyimpan…' : 'Simpan serah terima'}</Button></div></CardContent></Card>
             {showDentalDhe && <fieldset disabled={!canFill || form.processing || starting}>{section('dhe', 'Pelaksanaan DHE', 'Catat edukasi kesehatan gigi dan mulut yang diberikan pada kunjungan ini.', <div className="space-y-4">{single('dhe_status', 'Dental Health Education dilaksanakan', [['ya', 'Ya'], ['tidak', 'Tidak']], false)}{form.data.dhe_status === 'ya' && text('dhe_catatan', 'Materi dan respons pasien', false, true, true)}</div>)}</fieldset>}
             {section('attachments', 'Berkas pendukung', 'Tambahkan hasil pemeriksaan atau dokumen lain yang membantu dokter.', <VisitAttachments archive={visit.attachmentArchive} attachments={visit.attachments} uploadUrl={canFill ? visit.attachmentUploadUrl : undefined} disabled={!canFill || form.processing || starting} onPendingChange={setAttachmentPending} />)}
             {visit.submitted && <div className="rounded-xl bg-surface p-4">{text('revision_reason', 'Alasan revisi pengkajian terkirim', true, true)}</div>}
