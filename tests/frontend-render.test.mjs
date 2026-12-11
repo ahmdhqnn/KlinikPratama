@@ -10,15 +10,16 @@ import { createServer } from 'vite';
 
 let server;
 
-test('password fields expose an accessible non-submit visibility control and retain login custom control', async () => {
+test('password fields expose one accessible visibility control, including login', async () => {
     const { Input } = await server.ssrLoadModule('/resources/js/components/ui/input.tsx');
     const html = renderToString(createElement(Input, { id: 'password-test', type: 'password', value: 'synthetic', onChange() {} }));
     assert.match(html, /type="password"/);
     assert.match(html, /type="button"/);
     assert.match(html, /aria-controls="password-test"/);
     assert.match(html, /aria-pressed="false"/);
-    const login = renderToString(createElement(Input, { type: 'password', 'data-password-toggle': true }));
-    assert.doesNotMatch(login, /<button/);
+    const login = await renderPage('auth/login', {});
+    assert.equal((login.match(/aria-label="Tampilkan kata sandi atau PIN"/g) ?? []).length, 1);
+    assert.doesNotMatch(login, /data-password-toggle/);
 });
 
 test('work units preserve legacy display and do not invent a meaning for PT', async () => {
@@ -435,7 +436,7 @@ test('diagnosis selector uses WHO and draft save remains separate from signature
     props.initialTab = 'diagnosa';
     props.diagnosisCodeSystems = [{ value: 'icd10_who', label: 'ICD-10 WHO' }, { value: 'icd9cm_diagnosis', label: 'ICD-9-CM diagnosis' }, { value: 'icd10_cm', label: 'ICD-10-CM' }];
     const html = await renderPage('pelayanan/pemeriksaan/show', props);
-    assert.match(html, /Simpan draf pemeriksaan/);
+    assert.match(html, /Simpan draf/);
     assert.match(html, /Simpan perubahan pemeriksaan sebagai draf/);
     assert.match(html.slice(html.indexOf('<div data-server-rendered')), /ICD-10 WHO/);
     assert.doesNotMatch(html, />ICD-10-CM<|>ICD-9-CM diagnosis</);
@@ -493,7 +494,8 @@ test('general nursing form locks before start and presents each clinical input o
     const narrated = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, status: 'screening', startedAt: '06/11/2026 09:00', screening: { status_alergi: 'ada', riwayat_alergi: 'Amoxicillin', general_assessment: { systems: { neurological: { status: 'negative', notes: 'Kesemutan dilaporkan pasien' } } } } } });
     assert.match(narrated, /Kesemutan dilaporkan pasien/);
     for (const id of ['no-family-history', 'general-complaint_notes', 'general-systems_notes']) assert.match(active, new RegExp(`id="${id}"`));
-    assert.doesNotMatch(active, /id="no-special-history"|id="pemeriksaan_fisik"/);
+    assert.doesNotMatch(active, /id="no-special-history"/);
+    assert.match(active, /<details[^>]*id="section-handover"/);
     for (const id of ['keluhan', 'lama_keluhan', 'sumber_informasi', 'keluhan_tambahan', 'riwayat_obat', 'catatan_triase', 'alasan_pengukuran_tidak_lengkap']) {
         const count = (active.match(new RegExp(`id="${id}"`, 'g')) ?? []).length;
         assert.ok(count <= 1, `${id} must not be rendered twice`);
@@ -585,7 +587,7 @@ test('general screening keeps inherited family history clear and separates optio
     assert.match(html, /id="status_riwayat_obat-ada"/);
     assert.match(html, /id="status_riwayat_obat-tidak_ada"/);
     assert.match(html, /id="status_riwayat_obat-belum_diketahui"/);
-    assert.doesNotMatch(html, /id="general-handover_follow_up"/);
+    assert.match(html, /<details[^>]*id="section-handover"/);
     assert.match(html, /rounded-xl border border-neutral-200 bg-neutral-50\/60 p-4 sm:p-5/);
 });
 
@@ -651,7 +653,7 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /id="lama_keluhan"/);
         assert.match(html, /id="konfirmasi_riwayat"/);
         assert.match(html, /Ringkasan dan serah terima/);
-        assert.doesNotMatch(html, /id="general-handover_follow_up"/);
+        assert.match(html, /<details[^>]*id="section-handover"/);
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length, 'nursing form IDs must be unique');
         assert.match(html, /role="checkbox"/);
@@ -1946,6 +1948,8 @@ test('medical record shows all visits and prints only verified collapsed visit c
     assert.doesNotMatch(print, /<button|Model peta gigi/);
     assert.equal((html.match(/class="rme-print-episode"/g) ?? []).length, 1);
     assert.match(print, /K-004/);
+    assert.match(print, /class="document-signatures"/);
+    assert.match(print, /Dokumen ini memuat data rekam medis rawat jalan/);
     assert.doesNotMatch(print, /K-001|K-002|K-003/);
     assert.match(html.match(/<button[^>]*aria-label="Cetak rekam medis kunjungan K-001"[^>]*>/)?.[0] ?? '', /disabled=""/);
     const pagePrintButton = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?Cetak kunjungan final pada halaman ini<\/button>/)?.[0];
@@ -2018,6 +2022,20 @@ test('screening print returns to the nurse assessment queue and follows the shar
     assert.match(html, /Alamat/);
     assert.doesNotMatch(html, /Pengkajian saya/);
     assert.doesNotMatch(html, /Pengkajian khusus gigi dan mulut/);
+});
+
+test('screening print keeps version history in a toolbar control outside the printed document', async () => {
+    const html = await renderPage('pelayanan/screening/print', { document: {
+        clinic: { name: 'Klinik Uji', address: 'Jl. Contoh', phone: null, email: null, logoUrl: null },
+        patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-008', gender: 'P', age: 30, address: null },
+        visitNumber: 'K-008', clinicName: 'Poli Umum', clinicType: 'umum', doctorName: 'Dokter Uji', nurseName: 'Perawat Uji',
+        versions: [{ version: 1, reason: null, recordedAt: '24/10/2026 09:10', actor: 'Perawat Uji', summary: { 'Keluhan utama': 'Demam' } }],
+        visitStatus: 'pemeriksaan', isDraft: false, startedAt: null, submittedAt: '24/10/2026 09:10',
+        printDate: '24 Oktober 2026', printedAt: '24/10/2026 09:15', signatureDataUrl: null, backUrl: '/pelayanan/screening',
+        sections: { history: { 'Keluhan utama': 'Demam' }, vitals: {}, measurements: {}, measurementNote: null, triage: {}, dental: {}, additional: {} },
+    } });
+    assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>.*?Riwayat versi pengkajian \([\s\S]*?1[\s\S]*?\)<\/button>[\s\S]*?<button[^>]*>.*?Cetak dokumen<\/button>/);
+    assert.doesNotMatch(html.slice(html.indexOf('screening-print-document')), /Riwayat versi pengkajian perawat/);
 });
 
 function examinationProps(clinicType = 'gigi', overrides = {}) {
@@ -2954,6 +2972,16 @@ test('manual examination has a complete finding form beside annotations and pres
     assert.doesNotMatch(html, /body-system-finding|Temuan klinis -/);
     for (const id of ['body-location-detail', 'body-pain', 'body-objective-finding']) assert.equal((html.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, 1);
     assert.match(html, /Temuan pemeriksaan/);
+});
+
+test('a newly selected examination location stays neutral until an incomplete finding is submitted', async () => {
+    const { PhysicalExaminationWorkspace } = await server.ssrLoadModule('/resources/js/components/anatomy/physical-examination-workspace.tsx');
+    const { emptyBodyFinding } = await server.ssrLoadModule('/resources/js/lib/body-examination.ts');
+    const draft = { ...emptyBodyFinding, locationId: 'lungs', locationLabel: 'Paru', category: 'Thorax', detail: 'Basal kanan' };
+    const html = renderToString(createElement(PhysicalExaminationWorkspace, { systems: {}, draft, onChange() {}, onDraftChange() {} }));
+    assert.doesNotMatch(html, /Isi temuan pemeriksaan yang benar-benar dinilai/);
+    assert.match(html, /Temuan belum ditambahkan/);
+    assert.match(html, /<button[^>]*>[^<]*<svg[\s\S]*?Tambahkan temuan<\/button>/);
 });
 
 test('body locations preserve patient laterality when changing anterior and posterior views', async () => {
@@ -4078,16 +4106,18 @@ test('odontogram updates require a change, retain the selection after saving and
 test('new body findings require confirmation and disable again once added until new input is entered', async () => {
     const { emptyBodyFinding } = await server.ssrLoadModule('/resources/js/lib/body-examination.ts');
     const { emptyBodyMap, createRecordedFinding } = await server.ssrLoadModule('/resources/js/lib/body-map.ts');
-    const confirmations = [];
+    const confirmations = [], errors = [];
     const scope = {
         disabled: false, editingId: null, legacySystem: null, bodyMap: emptyBodyMap(), draft: { ...emptyBodyFinding },
         compact: true, tab: 'interactive', mode: 'body', view: 'front', model: 'female', createRecordedFinding,
         crypto: { randomUUID: () => 'new-finding' }, confirmAction: (...args) => confirmations.push(args),
+        setError: (message) => errors.push(message),
         onBodyMapChange: (value) => { scope.bodyMap = value; }, resetDraft: () => { scope.draft = { ...emptyBodyFinding }; },
     };
     const apply = await examinationWorkspaceHandler('applyFinding', scope);
     apply();
     assert.equal(confirmations.length, 0);
+    assert.match(errors[0], /Isi temuan pemeriksaan/);
     scope.draft.finding = 'Temuan yang diperiksa';
     apply();
     assert.equal(scope.bodyMap.findings.length, 0);
@@ -4798,7 +4828,7 @@ test('printing one RME visit retains selection during preparation and restores t
     const states = [];
     let finish;
     const preparation = new Promise((resolve) => { finish = resolve; });
-    const scope = { visits: [{ id: 42, examination: { signedAt: '2026-11-06' } }, { id: 84, examination: { signedAt: '2026-11-06' } }, { id: 99, examination: null }], canPrintPage: false, canPrintVisit: visit => Boolean(visit.examination?.signedAt), flushSync: (fn) => fn(), setPrintVisitId: (id) => states.push(id), printWithFonts: () => preparation };
+    const scope = { visits: [{ id: 42, examination: { signedAt: '2026-11-06' } }, { id: 84, examination: { signedAt: '2026-11-06' } }, { id: 99, examination: null }], canPrintPage: false, canPrintVisit: visit => Boolean(visit.examination?.signedAt), flushSync: (fn) => fn(), setPrintVisitId: (id) => states.push(id), setPrintedAt() {}, printWithFonts: () => preparation };
     runInNewContext(functionBody + '; this.run = printVisits;', scope);
     await scope.run(99);
     await scope.run();
@@ -4937,7 +4967,7 @@ test('patient profile presents active navigation and authorized consent links', 
     const html = await renderPage('pelayanan/pasien/show', {
         patient: { name: 'Pasien <Contoh>', medicalRecordNumber: 'RM-001', gender: 'P', age: 30, allergies: null,
             visits: [{ id: 1, number: 'KNJ-01', clinic: 'Poli Umum', doctor: 'Dokter Uji', status: 'selesai',
-                actions: [{ label: 'Persetujuan umum', url: '/kunjungan/1/persetujuan-umum?asal=profil' }] }] },
+                records: [{ title: 'Persetujuan umum', category: 'Persetujuan umum', summary: 'Belum terdokumentasi', author: null, date: null, actions: [{ label: 'Persetujuan umum', url: '/kunjungan/1/persetujuan-umum?asal=profil' }] }], actions: [{ label: 'Persetujuan umum', url: '/kunjungan/1/persetujuan-umum?asal=profil' }] }] },
         section: 'persetujuan',
         menu: [{ id: 'informasi', label: 'Informasi pasien', url: '/pelayanan/pasien/7' },
             { id: 'persetujuan', label: 'Persetujuan dan penolakan', url: '/pelayanan/pasien/7?bagian=persetujuan' }],
@@ -4948,6 +4978,101 @@ test('patient profile presents active navigation and authorized consent links', 
     assert.match(html, /href="\/kunjungan\/1\/persetujuan-umum\?asal=profil"/);
     assert.match(html, /Belum terdokumentasi|Pasien &lt;Contoh&gt;/);
     assert.doesNotMatch(html, /Rekam medis lengkap|Riwayat alergi|Edit data/);
+});
+
+test('patient profile assessment table shows the document, nurse and specific document action', async () => {
+    const html = await renderPage('pelayanan/pasien/show', {
+        patient: { id: 7, name: 'Pasien Sintetis', medicalRecordNumber: 'RM-007', visits: [{
+            id: 1, number: 'KNJ-01', clinic: 'Poli Umum', actions: [], records: [{
+                title: 'Pengkajian awal Poli Umum', category: 'Terkirim', summary: 'Keluhan sintetis',
+                date: '11/12/2026', author: 'Perawat Sintetis', actions: [
+                    { label: 'Dokumen pengkajian awal', url: '/pelayanan/screening/1/cetak?asal=profil' },
+                    { label: 'Rekam medis lengkap', url: '/pelayanan/pasien/7/rekam-medis?kunjungan_id=1' },
+                ],
+            }],
+        }] },
+        section: 'pengkajian', menu: [{ id: 'pengkajian', label: 'Pengkajian awal', url: '/pelayanan/pasien/7?bagian=pengkajian' }],
+        backUrl: '/dokter/pasien', editUrl: null, openVisitUrl: null, recordUrl: null,
+        pagination: singlePage, directRecords: [], generalConsent: null,
+    });
+    assert.match(html, /Dokumen pengkajian awal/);
+    assert.match(html, /Tanggal &amp; perawat/);
+    assert.match(html, /Perawat Sintetis/);
+    assert.match(html, /Keluhan sintetis/);
+    assert.match(html, /href="\/pelayanan\/screening\/1\/cetak\?asal=profil"/);
+    assert.doesNotMatch(html, /<th[^>]*>No\. kunjungan<\/th>|<th[^>]*>Dokter<\/th>/);
+});
+
+test('focused clinical detail renders only its section and preserves explicit profile and RME actions', async () => {
+    const visit = {
+        id: 1, number: 'KNJ-DETAIL', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Detail', date: '11/12/2026',
+        screening: null, examination: { anamnesis: 'ANAMNESIS_KHUSUS', signedAt: '11/12/2026', signedBy: 'Dokter Detail',
+            integrityValid: true, diagnoses: [], versions: [], generalClinicalSummary: { 'Penunjang - Laboratorium': 'HASIL_LAB_KHUSUS' },
+        },
+        prescriptions: [{ id: 1, name: 'OBAT_KHUSUS', quantity: 3, unit: 'tablet', instructions: 'Aturan sintetis', note: 'Catatan obat' }],
+        treatments: [{ id: 1, name: 'TINDAKAN_KHUSUS', quantity: 1, code: '99.99' }], procedureExecutions: [],
+        odontogram: [{ toothFdi: '26', surface: 'O', findingCode: 'caries', notes: 'TEMUAN_GIGI_KHUSUS' }],
+        pharmacy: { status: 'selesai', dispensedAt: '11/12/2026', recipient: 'PENERIMA_KHUSUS', pharmacist: 'Apoteker Detail',
+            recipientVerified: true, counselingCompleted: true, counselingNotes: 'KONSELING_KHUSUS',
+            items: [{ id: 1, name: 'Obat diserahkan', quantity: 2, unit: 'tablet', instructions: 'Aturan penyerahan' }],
+        },
+    };
+    const sections = { 'catatan-medis': 'ANAMNESIS_KHUSUS', odontogram: 'TEMUAN_GIGI_KHUSUS', penunjang: 'HASIL_LAB_KHUSUS', tindakan: 'TINDAKAN_KHUSUS', obat: 'OBAT_KHUSUS' };
+    for (const [section, expected] of Object.entries(sections)) {
+        const html = await renderPage('pelayanan/pasien/catatan-detail', {
+            visit, section, patient: { id: 7, name: 'Pasien Detail', medicalRecordNumber: 'RM-DETAIL', gender: 'P' },
+            clinicProfile: {}, backUrl: `/pelayanan/pasien/7?bagian=${section}`, recordUrl: '/pelayanan/pasien/7/rekam-medis?kunjungan_id=1', documentsUrl: '/pelayanan/pasien/7?bagian=dokumen',
+        });
+        const visibleHtml = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/data-page="[^"]*"/g, '');
+        assert.ok(visibleHtml.includes(expected), `${section} must show its own detail`);
+        for (const other of Object.values(sections).filter((value) => value !== expected)) assert.ok(!visibleHtml.includes(other), `${section} must omit ${other}`);
+        assert.ok(html.includes(`href="/pelayanan/pasien/7?bagian=${section}"`));
+        assert.match(html, /Rekam medis lengkap|Cetak catatan/);
+        assert.match(visibleHtml, /clinical-sheet patient-clinical-document print-preview-paper/);
+        assert.match(visibleHtml, /max-w-\[210mm\]/);
+        assert.match(visibleHtml, /clinical-document-head/);
+        assert.match(visibleHtml, /Identitas pasien dan pelayanan/);
+        assert.match(visibleHtml, /Dokumen rekam medis, bersifat rahasia/);
+        assert.match(visibleHtml, /Cetak dokumen/);
+        const paper = visibleHtml.match(/<article[\s\S]*?<\/article>/)?.[0];
+        assert.ok(paper && !paper.includes('hidden print:block'), 'letterhead must appear on the document preview');
+        assert.doesNotMatch(paper, /DATA KOSONG|Data yang tersedia akan ditampilkan/);
+        if (section === 'obat') {
+            assert.match(paper, /patient-document-rx/);
+            assert.match(paper, /R\//);
+            assert.match(paper.replace(/<!--.*?-->/g, ''), /S\. Aturan sintetis/);
+            assert.match(paper, /Jumlah aktual/);
+            assert.match(paper, /Pengesahan dokter berlaku untuk resep/);
+            assert.match(html, /PENERIMA_KHUSUS/);
+            assert.match(html, /KONSELING_KHUSUS/);
+            assert.match(html, /Obat diserahkan/);
+        }
+    }
+    const invalid = await renderPage('pelayanan/pasien/catatan-detail', {
+        visit: { ...visit, examination: { integrityValid: false } }, section: 'catatan-medis',
+        patient: { name: 'Pasien Detail', medicalRecordNumber: 'RM-DETAIL' }, clinicProfile: {}, backUrl: '/profil', recordUrl: '/rme', documentsUrl: '/dokumen',
+    });
+    assert.match(invalid, /Integritas catatan belum valid/);
+    assert.doesNotMatch(invalid, /ANAMNESIS_KHUSUS/);
+    assert.match(invalid, /disabled=""[^>]*title="Cetak tersedia/);
+});
+
+test('clinical documents present body findings as figures and tables without interactive application controls', async () => {
+    const html = await renderPage('pelayanan/pasien/catatan-detail', {
+        section: 'catatan-medis', patient: { name: 'Pasien Sintetis', medicalRecordNumber: 'RM-DOC' }, clinicProfile: {},
+        visit: { id: 1, number: 'KNJ-DOC', clinic: 'Poli Umum', clinicType: 'umum', doctor: 'Dokter Sintetis', date: '11/12/2026',
+            examination: { integrityValid: true, signedAt: '11/12/2026', diagnoses: [], versions: [], extraoralExamination: 'EKSTRAORAL_GIGI', oralHygieneIndex: 2,
+                bodyMap: { version: 1, annotation: { strokes: [], note: 'CATATAN_GAMBAR' }, findings: [{ id: 'quick-1', locationId: 'general', entryMode: 'quick', mode: 'body', view: 'front', model: 'male', category: '', side: '', detail: '', method: '', symptom: '', finding: 'TEMUAN_DOKUMEN', pain: 0, annotationNote: 'ANOTASI_DOKUMEN' }] },
+            }, prescriptions: [], treatments: [], procedureExecutions: [], odontogram: [],
+        }, backUrl: '/profil', recordUrl: '/rme', documentsUrl: '/dokumen',
+    });
+    const paper = html.match(/<article[\s\S]*?<\/article>/)?.[0];
+    assert.match(paper, /Rincian temuan pemeriksaan fisik/);
+    assert.match(paper, /TEMUAN_DOKUMEN/);
+    assert.match(paper, /ANOTASI_DOKUMEN/);
+    assert.match(paper, /CATATAN_GAMBAR/);
+    assert.match(paper, /Nyeri <!-- -->0/);
+    assert.doesNotMatch(paper, /EKSTRAORAL_GIGI|Indeks kebersihan mulut|<button|role="tab/);
 });
 
 test('general consent records separate decisions and renders no clinical narrative', async () => {
@@ -5610,6 +5735,8 @@ test('migrated Inertia verification, audit print, signature, and specific featur
     assert.match(externalRxHtml, /Kunjungan \/ poliklinik/);
     assert.match(externalRxHtml, /KNJ-303 · Poli Umum/);
     assert.match(externalRxHtml, /Kode Fasyankes: FASYANKES-3171/);
+    assert.doesNotMatch(externalRxHtml, /https:\/\/kemenpar\.go\.id/);
+    assert.match(externalRxHtml, /class="clinical-document-footer"/);
 
     const directPrintHtml = await renderPage('farmasi/pemberian-obat/cetak', {
         clinic,
@@ -5651,6 +5778,8 @@ test('migrated Inertia verification, audit print, signature, and specific featur
     assert.match(queueTicketHtml, /Pelayanan pendaftaran · Poli Gigi/);
     assert.match(queueTicketHtml, /Cetak tiket antrean kunjungan/);
     assert.match(queueTicketHtml, /Cetak tiket/);
+    assert.match(queueTicketHtml, /clinical-sheet print-preview-paper[^>]*max-w-\[210mm\]/);
+    assert.match(queueTicketHtml, /queue-ticket mx-auto w-full max-w-\[80mm\]/);
 });
 
 test('editing an old physical finding preserves hidden method and local complaint in compact mode', async () => {

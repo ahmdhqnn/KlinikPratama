@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { QrCodePreview } from '@/components/qr-code-preview';
 import { printWithFonts } from '@/lib/print-typography';
 import { signingCredentialFieldConfig } from '@/lib/signing-credential';
@@ -89,7 +90,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             .letter-data td { padding:3px 0; vertical-align:top; white-space:pre-wrap; }
             .letter-data .colon { width:14px; }
             .letter-content { white-space:pre-wrap; margin:20px 0; }
-            .letter-signature { width:48%; margin:30px 0 0 auto; text-align:center; break-inside:avoid; }
+            .letter-signature { width:48%; margin:30px 0 0 auto; border-top:1px solid #737373; padding-top:4mm; text-align:center; break-inside:avoid; }
             .letter-signature img { height:65px; max-width:180px; margin:6px auto; object-fit:contain; }
             .letter-signature .signature-space { height:65px; }
             .letter-signature p { margin:3px 0; }
@@ -193,13 +194,14 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
         </>}
         {doc.content && <div className="letter-content">{doc.content}</div>}
         {doc.notes && <div className="letter-content">Catatan konsultasi: {doc.notes}</div>}
-        <footer className="letter-signature break-inside-avoid"><p>{printDate}</p><p>{referral ? 'Hormat kami,' : 'Dokter pemeriksa,'}</p>
+        <section className="letter-signature break-inside-avoid"><p>{printDate}</p><p>{referral ? 'Hormat kami,' : 'Dokter pemeriksa,'}</p>
             {doc.doctor.signatureDataUrl ? <img className="object-contain" alt={`Tanda tangan ${doc.doctor.name}`} src={doc.doctor.signatureDataUrl} /> : <div className="signature-space" />}
             <p><strong><u>{doc.doctor.name}</u></strong></p>
             {doc.doctor.sip && <p className="letter-small">SIP: {doc.doctor.sip}</p>}
             {doc.doctor.str && <p className="letter-small">STR: {doc.doctor.str}</p>}
-        </footer>
+        </section>
         {doc.verification && <div className="mt-6 flex break-inside-avoid items-center gap-3 border-t border-neutral-300 pt-3"><QrCodePreview alt="QR verifikasi arsip dokumen" dialogDescription="Pindai untuk memeriksa status dan keaslian arsip penerbitan dokumen medis." dialogTitle="QR verifikasi arsip dokumen" sizeClassName="size-24" src={doc.verification.qrDataUrl} /><p className="text-xs leading-5">Pindai untuk memeriksa status arsip penerbitan.<br />QR tidak memuat identitas atau isi medis pasien.<br />Bukan tanda tangan elektronik tersertifikasi.</p></div>}
+        <ClinicalDocumentFooter reference={doc.number ?? doc.visitNumber} description={doc.kind === 'resep_luar' ? 'Dokumen ini memuat resep luar yang diterbitkan pada kunjungan ini.' : doc.kind === 'rujukan_internal' ? 'Dokumen ini memuat rujukan internal yang diterbitkan pada kunjungan ini.' : 'Dokumen ini memuat surat medis yang diterbitkan pada kunjungan ini.'} />
     </article>;
 }
 

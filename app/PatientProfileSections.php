@@ -5,12 +5,15 @@ namespace App;
 use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
+use App\Models\OdontogramFinding;
+use App\Models\PatientDocument;
 use App\Models\Poliklinik;
 use App\Models\TindakanKunjungan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 
 final class PatientProfileSections
 {
@@ -61,6 +64,9 @@ final class PatientProfileSections
             'label' => $item[0],
             'url' => route('pelayanan.pasien.show', [$patient, ...($key === 'informasi' ? [] : ['bagian' => $key])]),
         ])->values();
+        if (in_array($role, ['dokter', 'perawat'], true) && $sections->has('catatan-medis')) {
+            $menu->push(['id' => 'rekam-medis', 'label' => 'Rekam medis lengkap', 'url' => route('pelayanan.pasien.rekam-medis', $patient)]);
+        }
 
         $result = [
             'section' => $section,
@@ -173,12 +179,38 @@ final class PatientProfileSections
             }
         }
 
-        $with = ['poliklinik:id,nama,jenis', 'layananPoli:id,kode,nama', 'ruangPoli:id,nama', 'dokter:id,nama,user_id', 'pemeriksaan:id,kunjungan_id,started_at,anamnesis', 'farmasi:id,kunjungan_id,status'];
+        $with = ['poliklinik:id,nama,jenis', 'layananPoli:id,kode,nama', 'ruangPoli:id,nama', 'dokter:id,nama,user_id', 'pemeriksaan', 'farmasi:id,kunjungan_id,status'];
         if (in_array($role, ['dokter', 'perawat'], true)) {
-            $with[] = 'screening:id,kunjungan_id,keluhan';
+            $with[] = 'screening.petugas';
         }
+        $with = [...$with, ...match ($section) {
+            'odontogram' => ['odontogramFindings.recordedBy'],
+            'tindakan' => ['tindakanKunjungan.tindakan', 'tindakanKunjungan.performedBy'],
+            'obat' => ['resep.resepObat.obat'],
+            'penunjang' => ['patientDocuments' => fn ($query) => $query->whereIn('category', PatientDocument::SUPPORTING_CATEGORIES)->with('uploadedBy')],
+            'pelepasan' => ['informationReleaseEvents.actor'],
+            default => [],
+        }];
         $visits->with($with)->latest('tanggal')->latest('id');
+        if ($section === 'pelepasan' && $role === 'dokter') {
+            $visits->where('dokter_id', app(DoctorAccessService::class)->doctorId($request->user()));
+        }
+        if (in_array($section, ['persetujuan', 'pelepasan'], true)) {
+            $latestVisitId = (clone $visits)->first()?->id;
+            $visits->where(function (Builder $query) use ($section, $latestVisitId): void {
+                $query->whereKey($latestVisitId);
+                if ($section === 'persetujuan') {
+                    $query->orWhereHas('informedConsent')
+                        ->orWhereHas('tindakanKunjungan', fn (Builder $items) => $items->where('consent_review_required', true)->orWhereHas('informedConsents'));
+                } else {
+                    $query->orWhereHas('informationReleaseEvents');
+                }
+            });
+        }
         $this->filterVisits($visits, $section, $role);
+        if (! in_array($section, ['informasi', 'kunjungan', 'kontrol'], true)) {
+            $visits->withCount(['odontogramFindings', 'tindakanKunjungan', 'suratMedis', 'rujukanInternal', 'informedConsent', 'informationReleaseEvents']);
+        }
         $records = $section === 'informasi'
             ? $visits->paginate(5, ['*'], 'visit_page')->withQueryString()
             : $visits->paginate(10)->appends($request->only(['bagian', 'visit_tab', 'visit_poli', 'visit_dokter', 'visit_jenis', 'visit_status', 'visit_tahun']));
@@ -199,7 +231,21 @@ final class PatientProfileSections
             'status' => $visit->status,
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'isReservation' => $visit->status === 'menunggu' && ($visit->isPendingReservation() || $visit->tanggal?->isFuture()),
+            'recordSummary' => match ($section) {
+                'catatan-medis' => Str::limit($visit->pemeriksaan?->anamnesis ?: 'Catatan pemeriksaan dokter', 140),
+                'pengkajian' => Str::limit($visit->screening?->keluhan ?: 'Pengkajian awal tersimpan', 140),
+                'odontogram' => $visit->odontogram_findings_count.' temuan odontogram',
+                'tindakan' => $visit->tindakan_kunjungan_count.' tindakan tercatat',
+                'persetujuan' => $visit->informed_consent_count > 0 ? $visit->informed_consent_count.' persetujuan tindakan' : 'Persetujuan umum',
+                'surat' => $visit->suratMedis->count().' surat medis',
+                'rujukan' => ($visit->rujukan_internal_count + ($role === 'dokter' ? $visit->suratMedis->count() : 0)).' rujukan tercatat',
+                'penunjang' => 'Hasil penunjang atau lampiran klinis',
+                'obat' => 'Resep atau penyerahan obat',
+                'pelepasan' => $visit->information_release_events_count > 0 ? $visit->information_release_events_count.' peristiwa pelepasan' : 'Buka register pelepasan',
+                default => null,
+            },
             'actions' => $this->actions($visit, $section, $role),
+            'records' => $this->specificRecords($visit, $section, $role),
         ])->values();
         $result['pagination'] = $records instanceof LengthAwarePaginator ? $this->pagination($records) : null;
         if ($section === 'persetujuan' && $items->isNotEmpty()) {
@@ -214,26 +260,135 @@ final class PatientProfileSections
         return $result;
     }
 
+    private function specificRecords(Kunjungan $visit, string $section, string $role): array
+    {
+        if (in_array($section, ['informasi', 'kunjungan', 'kontrol'], true)) {
+            return [];
+        }
+        $actions = $this->actions($visit, $section, $role);
+        $record = ['label' => 'Rekam medis lengkap', 'url' => route('pelayanan.pasien.rekam-medis', [$visit->pasien_id, 'kunjungan_id' => $visit->id])];
+        $specific = fn (string $label): array => ['label' => $label, 'url' => route('pelayanan.pasien.catatan.show', [$visit->pasien_id, $section, $visit->id])];
+        $row = fn (string $title, ?string $category, ?string $summary, ?string $author, array $links, ?string $date = null): array => [
+            'title' => $title, 'category' => $category, 'summary' => $summary,
+            'author' => $author, 'date' => $date ?? $visit->tanggal?->format('d/m/Y'), 'actions' => $links,
+        ];
+        $doctor = $visit->dokter?->nama;
+        $generalConsent = $section === 'persetujuan' ? $this->generalConsent->summary($visit) : null;
+        $note = null;
+        if (in_array($section, ['catatan-medis', 'odontogram', 'penunjang', 'tindakan', 'obat'], true) && $visit->pemeriksaan?->signed_at) {
+            $visit->pemeriksaan->loadMissing('clinicalNoteVersions');
+            if (! app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan)) {
+                return [$row('Catatan perlu diverifikasi', 'Integritas belum valid', 'Buka detail untuk memeriksa sumber catatan.', $doctor, $actions)];
+            }
+            $note = $visit->pemeriksaan->clinicalNoteVersions->sortByDesc('version')->first()->payload;
+        }
+        if ($note !== null && in_array($section, ['odontogram', 'tindakan', 'obat'], true)) {
+            $key = ['odontogram' => 'odontogram', 'tindakan' => 'treatments', 'obat' => 'prescriptions'][$section];
+            $snapshotRows = collect($note[$key] ?? [])->map(fn ($item): array => match ($section) {
+                'odontogram' => $row('Gigi '.$item['tooth_fdi'], OdontogramFinding::surfaceLabels()[$item['surface']] ?? $item['surface'],
+                    implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])), $doctor, $actions),
+                'tindakan' => $row($item['name'], 'Rencana tindakan final', implode(' · ', array_filter([$item['code'] ?? null, $item['note'] ?? null])), $doctor, $actions),
+                'obat' => $row($item['name'], ! empty($item['external']) ? 'Resep luar' : 'Resep klinik',
+                    trim(($item['quantity'] ?? '').' '.($item['unit'] ?? '')).' · '.($item['instructions'] ?? 'Aturan pakai belum dicatat'),
+                    $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat resep dan penyerahan'), $record]),
+            })->all();
+
+            return $snapshotRows ?: [$row(self::SECTIONS[$section][0], 'Riwayat tersimpan', 'Buka detail untuk riwayat versi dan entri dibatalkan.', $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat detail'), $record])];
+        }
+
+        return match ($section) {
+            'pengkajian' => [$row('Pengkajian awal '.($visit->poliklinik?->nama ?? ''),
+                $visit->screening?->submitted_at ? 'Terkirim' : ($visit->screening?->started_at || in_array($visit->status, ['menunggu', 'screening'], true) ? 'Draf' : 'Catatan tersimpan'), $visit->screening?->keluhan,
+                $visit->screening?->petugas?->nama, [...$actions, $record], $visit->screening?->submitted_at?->format('d/m/Y H:i'))],
+            'catatan-medis' => [$row('Catatan pemeriksaan dokter', $visit->pemeriksaan?->signed_at ? 'Final' : 'Draf',
+                $note !== null ? ($note['anamnesis'] ?? null) : $visit->pemeriksaan?->anamnesis, $doctor, $actions)],
+            'odontogram' => $visit->odontogramFindings->map(fn ($item): array => $row('Gigi '.$item->tooth_fdi,
+                OdontogramFinding::surfaceLabels()[$item->surface] ?? $item->surface,
+                implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item->finding_code] ?? $item->finding_code, $item->notes])),
+                $item->recordedBy?->name, $actions))->all() ?: [$row('Odontogram kunjungan', 'Riwayat tersimpan', $visit->pemeriksaan?->ringkasan_odontogram ?: 'Buka detail untuk entri dibatalkan.', $doctor, $actions)],
+            'tindakan' => $visit->tindakanKunjungan->map(fn ($item): array => $row(
+                $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama ?? 'Tindakan medis',
+                match ($item->execution_status) {
+                    'completed' => 'Selesai', 'in_progress' => 'Dalam pelaksanaan', 'cancelled' => 'Dibatalkan', default => 'Direncanakan'
+                },
+                implode(' · ', array_filter([$item->kode_icd9cm, $item->tooth_fdi ? 'Gigi '.$item->tooth_fdi : null, $item->execution_result, $item->catatan])),
+                $item->performedBy?->name ?? $doctor, $actions, $item->performed_at?->format('d/m/Y H:i')))->all() ?: [$row('Riwayat tindakan', 'Entri dibatalkan', 'Buka detail untuk alasan dan petugas pembatalan.', $doctor, $actions)],
+            'obat' => $visit->resep?->resepObat->map(fn ($item): array => $row($item->nama_obat ?: ($item->obat?->nama ?? 'Obat'),
+                $item->is_resep_luar ? 'Resep luar' : 'Resep klinik',
+                trim($item->jumlah.' '.$item->satuan).' · '.($item->aturan_pakai ?: 'Aturan pakai belum dicatat').($visit->farmasi?->status === 'selesai' ? ' · Layanan farmasi selesai' : ''), $doctor,
+                $role === 'farmasi' ? $actions : [$specific('Lihat resep dan penyerahan'), $record]))->all()
+                ?: [$row('Riwayat resep', 'Tidak ada resep aktif', 'Buka detail untuk riwayat resep dan pembatalan.', $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat resep dan penyerahan'), $record])],
+            'penunjang' => [
+                ...collect($note !== null ? ($note['supporting_exams'] ?? []) : ($visit->pemeriksaan?->supporting_exams ?? []))->filter(fn ($value) => filled($value))->map(fn ($value, $key): array => $row(
+                    ['laboratory' => 'Laboratorium', 'rapid' => 'Pemeriksaan cepat', 'radiology' => 'Radiologi', 'results' => 'Hasil penunjang'][$key] ?? 'Pemeriksaan penunjang',
+                    'Hasil pemeriksaan', is_scalar($value) ? (string) $value : collect($value)->flatten()->filter(fn ($part) => is_scalar($part))->implode(' · '), $doctor, $actions))->values()->all(),
+                ...collect($visit->attachmentSummaries())->map(fn ($item): array => $row($item['name'], 'Lampiran klinis', $item['note'], null,
+                    [['label' => 'Lihat / unduh lampiran', 'url' => $item['downloadUrl'], 'native' => true], $record]))->all(),
+                ...collect($visit->attachmentSummaries(true))->map(fn ($item): array => $row($item['name'], 'Lampiran diarsipkan', $item['voidReason'], null,
+                    [$specific('Lihat arsip lampiran')]))->all(),
+                ...$visit->patientDocuments->whereNull('archived_at')->map(fn ($item): array => $row($item->title, $item->categoryLabel(), $item->notes,
+                    $item->uploadedBy?->name, array_values(array_filter([
+                        auth()->user()->can('preview', $item) ? ['label' => 'Lihat dokumen', 'url' => route('pelayanan.pasien.documents.preview', [$visit->pasien_id, $item]), 'native' => true] : null,
+                        auth()->user()->can('download', $item) ? ['label' => 'Unduh dokumen', 'url' => route('pelayanan.pasien.documents.download', [$visit->pasien_id, $item]), 'native' => true] : null,
+                        $specific('Lihat penunjang dan lampiran'),
+                    ])), $item->document_date?->format('d/m/Y')))->values()->all(),
+            ],
+            'surat' => $visit->suratMedis->map(fn ($item): array => $row($item->nomor_surat ?: 'Surat medis',
+                ucfirst(str_replace('_', ' ', $item->jenis)), $item->konten ? Str::limit($item->konten, 140) : null, $item->dokter?->nama ?? $doctor,
+                [['label' => 'Lihat / cetak surat', 'url' => route('persuratan.surat.cetak', [$item, 'asal' => 'profil'])]], $item->tanggal?->format('d/m/Y')))->all(),
+            'rujukan' => [
+                ...($role === 'dokter' ? $visit->suratMedis->map(fn ($item): array => $row(
+                    $item->nomor_surat ?: 'Surat rujukan', 'Rujukan eksternal', null, $doctor,
+                    [['label' => 'Lihat / cetak rujukan', 'url' => route('persuratan.surat.cetak', [$item, 'asal' => 'profil-rujukan'])]]))->all() : []),
+                ...$visit->rujukanInternal->values()->map(fn ($item, $index): array => $row(
+                    $item->kePoli?->nama ?? 'Poliklinik tujuan', 'Rujukan internal',
+                    ($item->nomor_surat ?: 'Nomor belum tersedia').' · '.ucfirst($item->statusLayanan()), $doctor,
+                    [$actions[($role === 'dokter' ? $visit->suratMedis->count() : 0) + $index]]))->all(),
+            ],
+            'persetujuan' => [
+                $row('Persetujuan umum', 'Persetujuan umum', match ($generalConsent['status']) {
+                    'accepted' => 'Disetujui', 'refused' => 'Ditolak', 'withdrawn' => 'Dicabut', 'invalid' => 'Perlu verifikasi integritas', default => 'Belum terdokumentasi',
+                }, null, [$actions[0]], $generalConsent['recordedAt']),
+                ...($visit->relationLoaded('tindakanKunjungan') ? $visit->tindakanKunjungan->values()->map(function ($procedure, $index) use ($row, $actions): array {
+                    $consent = $procedure->informedConsents->sortByDesc('id')->first();
+
+                    return $row($actions[$index + 1]['label'], 'Persetujuan tindakan', match ($consent?->decision) {
+                        'accepted' => 'Disetujui', 'refused' => 'Ditolak', 'withdrawn' => 'Dicabut', default => 'Belum terdokumentasi',
+                    }, $consent?->recordedBy?->name, [$actions[$index + 1]], $consent?->recorded_at?->format('d/m/Y H:i'));
+                })->all() : []),
+            ],
+            'pelepasan' => $visit->informationReleaseEvents->sortByDesc('version')->unique('request_id')->values()->map(fn ($item): array => $row('Permintaan '.Str::limit($item->request_id, 8, ''),
+                match ($item->state) {
+                    'requested' => 'Diminta', 'authorized' => 'Diotorisasi', 'denied' => 'Ditolak', 'revoked' => 'Dicabut', 'delivered' => 'Diserahkan', default => 'Tercatat'
+                },
+                $item->data['purpose'] ?? null, $item->actor?->name, $actions, $item->recorded_at?->format('d/m/Y H:i')))->all()
+                ?: [$row('Register pelepasan informasi', 'Belum ada permintaan', null, null, $actions)],
+            default => [],
+        };
+    }
+
     private function filterVisits(HasMany $visits, string $section, string $role): void
     {
         match ($section) {
             'kontrol' => $visits->where(fn (Builder $query) => $query->whereNotNull('kontrol_asal_id')->orWhere('kontrol_pending', true)),
             'catatan-medis' => $visits->whereHas('pemeriksaan'),
             'pengkajian' => $visits->whereHas('screening'),
-            'odontogram' => $visits->whereHas('odontogramFindings'),
+            'odontogram' => $visits->where(fn (Builder $query) => $query->whereHas('odontogramFindings', fn ($items) => $items->withoutGlobalScope('active_clinical_entries'))
+                ->orWhereHas('pemeriksaan', fn ($exam) => $exam->whereNotNull('ringkasan_odontogram')->where('ringkasan_odontogram', '!=', ''))),
             'penunjang' => $visits->where(fn (Builder $query) => $query->whereJsonLength('lampiran', '>', 0)
+                ->orWhereHas('patientDocuments', fn ($documents) => $documents->whereNull('archived_at')->whereIn('category', PatientDocument::SUPPORTING_CATEGORIES))
                 ->orWhereHas('pemeriksaan', fn (Builder $exam) => $exam->where(fn (Builder $results) => $results
-                    ->whereNotNull('supporting_exams->laboratory')->orWhereNotNull('supporting_exams->rapid')
-                    ->orWhereNotNull('supporting_exams->radiology')->orWhereNotNull('supporting_exams->results')))),
-            'tindakan' => $visits->whereHas('tindakanKunjungan'),
-            'obat' => $role === 'farmasi' ? null : $visits->whereHas('resep.resepObat'),
+                    ->where('supporting_exams->laboratory', '!=', '')->orWhere('supporting_exams->rapid', '!=', '')
+                    ->orWhere('supporting_exams->radiology', '!=', '')->orWhere('supporting_exams->results', '!=', '')))),
+            'tindakan' => $visits->whereHas('tindakanKunjungan', fn ($items) => $items->withoutGlobalScope('active_clinical_entries')),
+            'obat' => $visits->whereHas('resep.resepObat', fn ($items) => $items->withoutGlobalScope('active_clinical_entries')),
             'persetujuan' => in_array($role, ['dokter', 'perawat'], true)
                 ? $visits->with(['tindakanKunjungan' => fn (HasMany $items) => $items
                     ->where(fn (Builder $item) => $item->where('consent_review_required', true)->orWhereHas('informedConsents'))
-                    ->with('tindakan:id,nama')])
+                    ->with(['tindakan:id,nama', 'informedConsents.recordedBy'])])
                 : null,
-            'surat' => $visits->where(fn (Builder $query) => $query->whereHas('suratMedis')->orWhereHas('pemeriksaan', fn (Builder $exam) => $exam->whereNotNull('signed_at')))
-                ->with(['suratMedis:id,kunjungan_id,jenis,nomor_surat', 'pemeriksaan']),
+            'surat' => $visits->whereHas('suratMedis', fn (Builder $letters) => $letters->where('jenis', '!=', 'rujukan'))
+                ->with(['suratMedis' => fn (HasMany $letters) => $letters->where('jenis', '!=', 'rujukan')->with('dokter:id,nama')]),
             'rujukan' => $visits->where(fn (Builder $query) => $query->whereHas('rujukanInternal')
                 ->when($role === 'dokter', fn (Builder $doctor) => $doctor->orWhereHas('suratMedis', fn (Builder $letters) => $letters->where('jenis', 'rujukan'))))
                 ->with(['rujukanInternal.kePoli', 'rujukanInternal.kunjunganTujuanTerakhir',
@@ -262,9 +417,12 @@ final class PatientProfileSections
                 'pendaftaran' => $action('Detail kunjungan', 'pendaftaran.kunjungan.show', $visit),
                 default => $action('Detail kunjungan', 'pelayanan.kunjungan.show', $visit),
             }],
-            'catatan-medis', 'odontogram', 'penunjang', 'tindakan' => [$record('Lihat catatan kunjungan')],
-            'pengkajian' => [$role === 'perawat' && in_array($visit->poliklinik?->jenis, ['umum', 'gigi'], true)
-                ? $action('Lihat pengkajian', 'pelayanan.screening.print', $visit)
+            'catatan-medis', 'odontogram', 'penunjang', 'tindakan' => [
+                ['label' => 'Lihat '.self::SECTIONS[$section][0], 'url' => route('pelayanan.pasien.catatan.show', [$visit->pasien_id, $section, $visit->id])],
+                $record('Rekam medis lengkap'),
+            ],
+            'pengkajian' => [in_array($visit->poliklinik?->jenis, ['umum', 'gigi'], true)
+                ? $action('Dokumen pengkajian awal', 'pelayanan.screening.print', [$visit, 'asal' => 'profil'])
                 : $record('Lihat pengkajian')],
             'obat' => [$role === 'farmasi' ? $pharmacy() : $record('Lihat riwayat resep')],
             'persetujuan' => [
@@ -274,12 +432,7 @@ final class PatientProfileSections
                     'procedure-consent.show', [$visit, $procedure, 'asal' => 'profil'],
                 ))->all() : []),
             ],
-            'surat' => [
-                ...($role === 'dokter' && $visit->dokter?->user_id === auth()->id() && in_array($visit->status, Kunjungan::POST_EXAMINATION_STATUSES, true)
-                    && $visit->pemeriksaan?->signed_at && app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan)
-                    ? [$action('Terbitkan surat medis', 'persuratan.surat.create', [$visit, 'asal' => 'profil'])] : []),
-                ...$visit->suratMedis->map($letter)->all(),
-            ],
+            'surat' => $visit->suratMedis->map($letter)->all(),
             'rujukan' => [
                 ...($role === 'dokter' ? $visit->suratMedis->map($letter)->all() : []),
                 ...$visit->rujukanInternal->map(function ($referral) use ($action, $visit, $role): array {

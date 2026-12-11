@@ -7,8 +7,6 @@ import {
     ArrowRight,
     ChevronLeft,
     ChevronRight,
-    Eye,
-    EyeOff,
     LockKeyhole,
     Mail,
     ShieldCheck,
@@ -106,7 +104,6 @@ const fallbackContact: SupportContact = { name: 'Klinik Pratama', phone: null, e
 
 export default function LoginPage({ email = '', supportContact = fallbackContact }: { email?: string; supportContact?: SupportContact }) {
     const form = useForm<LoginForm>({ email, password: '' });
-    const [showPassword, setShowPassword] = useState(false);
     const [support, setSupport] = useState<{ open: boolean; topic: SupportTopic }>({ open: false, topic: 'lainnya' });
 
     function submit(event: FormEvent<HTMLFormElement>): void {
@@ -179,24 +176,14 @@ export default function LoginPage({ email = '', supportContact = fallbackContact
                                             <Input
                                                 autoComplete="current-password"
                                                 className="h-11 pl-10 pr-12"
-                                                data-password-toggle
                                                 id="password"
                                                 name="password"
                                                 onChange={(event) => form.setData('password', event.target.value)}
                                                 placeholder="Masukkan kata sandi akun Anda"
                                                 required
-                                                type={showPassword ? 'text' : 'password'}
+                                                type="password"
                                                 value={form.data.password}
                                             />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowPassword((visible) => !visible)}
-                                                className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-500"
-                                                title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                                                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                                            >
-                                                {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
-                                            </button>
                                         </div>
                                     </Field>
 

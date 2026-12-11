@@ -32,6 +32,8 @@ class PatientDocument extends Model
 
     public const SENSITIVITY_ADMINISTRATIVE = 'administrative';
 
+    public const SUPPORTING_CATEGORIES = [self::CATEGORY_HASIL_LAB, self::CATEGORY_RADIOLOGI_UMUM, self::CATEGORY_RADIOLOGI_GIGI, self::CATEGORY_HASIL_MCU, self::CATEGORY_LAINNYA];
+
     /** @var array<string, array{label: string, sensitivity: string, loinc: ?string}> */
     public const CATEGORY_META = [
         self::CATEGORY_RME_LAMA => ['label' => 'Rekam Medis Sebelumnya', 'sensitivity' => self::SENSITIVITY_CLINICAL, 'loinc' => '34133-9'],

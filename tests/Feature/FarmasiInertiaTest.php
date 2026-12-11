@@ -50,7 +50,7 @@ class FarmasiInertiaTest extends TestCase
             'decision' => 'approve', 'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
         ]);
         $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.handover', $directRecord), $this->syntheticDirectPharmacyReview())
-            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $directRecord));
+            ->assertRedirect(route('farmasi.pemberian-obat.index'));
         $this->assertSame(6, (int) $medicine->fresh()->stok);
         $this->assertDatabaseCount('pharmacy_direct_reviews', 1);
         $this->get(route('farmasi.pemberian-obat.cetak', $directRecord))->assertInertia(fn (Assert $page) => $page

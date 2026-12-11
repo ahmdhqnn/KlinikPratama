@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export function Input({ className, type = 'text', ...props }: InputHTMLAttributes<HTMLInputElement>) {
     const accessibility = useFieldControl(props);
     const [visible, setVisible] = useState(false);
-    const passwordControl = type === 'password' && !('data-password-toggle' in props);
+    const passwordControl = type === 'password';
     useEffect(() => { if (!props.value || props.disabled) setVisible(false); }, [props.value, props.disabled]);
     const input = (
         <input

@@ -30,12 +30,12 @@ class MedicalDocumentVerificationTest extends TestCase
         [$doctor, $visit] = $this->context();
         $letter = $this->letter($visit);
         app(MedicalDocumentVerificationService::class)->issue($letter, $doctor);
-        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
+        $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $visit->poliklinik_id]);
         $url = route('information-release.store', $visit);
         $request = ['request_id' => (string) Str::uuid(), 'base_version' => 0, 'action' => 'requested',
             'requester' => 'Pemohon sintetis', 'relationship' => 'representative', 'identity_verification' => 'Identitas wakil telah diperiksa.',
             'authority' => 'Kuasa tertulis pasien telah diperiksa.', 'recipient' => 'Penerima sintetis', 'purpose' => 'Salinan untuk kebutuhan pasien.', 'scope' => 'ringkasan'];
-        $this->actingAs($registration)->post($url, $request)->assertSessionHasNoErrors();
+        $this->actingAs($registration)->post($url, $request)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertStringNotContainsString('Pemohon sintetis', DB::table('medical_information_release_events')->value('data'));
         $approve = ['request_id' => $request['request_id'], 'base_version' => 1, 'action' => 'authorized', 'document_id' => $letter->id,
             'reason' => 'Dasar kuasa dan cakupan telah diperiksa.', 'signature_password' => 'password'];
@@ -52,6 +52,13 @@ class MedicalDocumentVerificationTest extends TestCase
             ->where('documents', [])->missing('clinical')->where('canAuthorize', false)
             ->where('events.data.0.state', 'delivered')->where('events.data.0.isCurrent', true)
             ->where('events.data.1.isCurrent', false)->where('events.data.2.isCurrent', false));
+        $this->get(route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'pelepasan']))
+            ->assertInertia(fn (Assert $page) => $page->has('patient.visits.0.records', 1)
+                ->where('patient.visits.0.records.0.category', 'Diserahkan')
+                ->where('patient.visits.0.records.0.summary', 'Salinan untuk kebutuhan pasien.'));
+        $this->actingAs($doctor)->get(route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'surat']))
+            ->assertInertia(fn (Assert $page) => $page->where('patient.visits.0.records.0.title', $letter->nomor_surat)
+                ->where('patient.visits.0.records.0.actions.0.url', route('persuratan.surat.cetak', [$letter, 'asal' => 'profil'])));
         foreach (['admin', 'perawat', 'farmasi', 'kasir'] as $role) {
             $this->actingAs(User::factory()->create(['role' => $role, 'is_active' => true]))->get(route('information-release.show', $visit))->assertForbidden();
         }

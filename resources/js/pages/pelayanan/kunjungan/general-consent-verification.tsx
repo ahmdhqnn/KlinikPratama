@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { QrCodePreview } from '@/components/qr-code-preview';
 import { Button } from '@/components/ui/button';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
@@ -126,9 +127,7 @@ export default function GeneralConsentVerification({ valid, current, clinic, bac
                                 </div>
                             )}
 
-                            <footer className="mt-6 border-t border-neutral-200 pt-3 text-center text-xs text-neutral-600">
-                                Kunjungan pencatatan {visit.number} · Dokumen rekam medis, bersifat rahasia.
-                            </footer>
+                            <ClinicalDocumentFooter reference={`Kunjungan pencatatan ${visit.number}`} description="Bukti ini memuat keputusan persetujuan umum yang tercatat pada kunjungan ini." />
                         </div>
                     ) : (
                         <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-900" role="alert">

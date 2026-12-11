@@ -48,7 +48,7 @@ class FarmasiDirectMedicineFlowTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('farmasi/pemberian-obat/serahkan')
                 ->where('record.doctor', $doctor->name)->where('record.doctorClinicalChecked', true));
         $this->post(route('farmasi.pemberian-obat.handover', $record), $this->handoverData())
-            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $record));
+            ->assertRedirect(route('farmasi.pemberian-obat.index'));
         $this->assertSame(6, (int) $medicine->fresh()->stok);
         $this->assertDatabaseCount('pharmacy_direct_reviews', 1);
         $this->post(route('farmasi.pemberian-obat.handover', $record), $this->handoverData())->assertSessionHasErrors('status');

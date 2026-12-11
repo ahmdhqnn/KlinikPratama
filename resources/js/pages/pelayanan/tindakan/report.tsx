@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { ActionButton } from '@/components/ui/action-button';
@@ -203,6 +204,7 @@ export default function NursingProcedureReport({
                         <div className="overflow-hidden rounded-xl border border-neutral-200 print:overflow-visible print:rounded-none print:border-neutral-300">
                             {procedureTable}
                         </div>
+                        <ClinicalDocumentFooter reference={clinicName} confidential={false} description="Laporan tindakan perawat sesuai filter yang dipilih." />
                     </article>
                 </div>
                 <style>{'@media print { @page { size: A4 landscape; margin: 12mm; } body { background: #fff !important; } }'}</style>

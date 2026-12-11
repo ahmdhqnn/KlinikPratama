@@ -62,6 +62,7 @@ class RedirectRegistrationRole
     {
         return $request->routeIs(
             'perawat.dashboard',
+            'pelayanan.pasien.catatan.show',
             'perawat.laporan-pengkajian',
             'perawat.laporan-pengkajian.export',
             'perawat.laporan-tindakan*',
@@ -95,6 +96,8 @@ class RedirectRegistrationRole
             'pendaftaran.jadwal-praktik',
             'persuratan.*',
             'pelayanan.pemeriksaan.*',
+            'pelayanan.pasien.catatan.show',
+            'pelayanan.screening.print',
             'procedure-consent.*',
             'procedure-signature.show',
             'procedure-signature.cancel',

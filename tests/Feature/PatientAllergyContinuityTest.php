@@ -27,7 +27,7 @@ class PatientAllergyContinuityTest extends TestCase
             ->where('visit.screening.riwayat_alergi', 'Penisilin')
             ->where('visit.screening.alergi_jenis', 'Obat')->where('visit.screening.alergi_reaksi', 'Gatal'));
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$this->triage(), 'riwayat_alergi' => ''])
-            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.screening.index'));
         $this->assertDatabaseHas('screening', ['kunjungan_id' => $visit->id, 'riwayat_alergi' => 'Penisilin', 'alergi_reaksi' => 'Gatal']);
         $this->assertSame('Penisilin', $patient->fresh()->riwayat_alergi);
         $this->assertSame('pemeriksaan', $visit->fresh()->status);

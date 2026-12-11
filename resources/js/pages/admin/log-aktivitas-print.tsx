@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { Button } from '@/components/ui/button';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { printWithFonts } from '@/lib/print-typography';
@@ -103,6 +104,7 @@ export default function ActivityLogPrint({ clinic, printedAt, backUrl, events }:
                             </tbody>
                         </table>
                     </div>
+                    <ClinicalDocumentFooter reference="Log aktivitas klinik" printedAt={printedAt} confidential={false} description="Salinan kegiatan sesuai filter yang dipilih; permintaan cetak dicatat dalam log." />
                 </article>
             </div>
         </>

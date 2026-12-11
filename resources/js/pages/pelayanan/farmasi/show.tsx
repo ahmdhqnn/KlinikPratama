@@ -910,7 +910,7 @@ export default function PharmacyDispensing({
             </div>
 
             <Dialog onOpenChange={(open) => { if (!open) setEtiketItem(null); }} open={Boolean(etiketItem)}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[90dvh] max-w-[210mm] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Pratinjau etiket obat (Permenkes 73/2016)</DialogTitle>
                         <DialogDescription>Pilih jenis etiket Putih (obat dalam) atau Biru (obat luar) sebelum mencetak.</DialogDescription>
@@ -925,8 +925,9 @@ export default function PharmacyDispensing({
                                     Etiket Biru · Obat Luar
                                 </Button>
                             </div>
+                            <div className="print-preview-paper grid min-h-[110mm] place-items-center p-6 sm:p-10">
                             <div
-                                className="rounded-xl border-2 p-4 text-center"
+                                className="w-full max-w-[80mm] rounded-xl border-2 p-4 text-center"
                                 style={{
                                     backgroundColor: etiketItem.color === 'biru' ? '#eff6ff' : '#ffffff',
                                     borderColor: etiketItem.color === 'biru' ? '#1d4ed8' : '#404040',
@@ -958,6 +959,7 @@ export default function PharmacyDispensing({
                                     <span>{etiketItem.expiryDate ? `ED: ${etiketItem.expiryDate}` : 'Simpan sejuk & kering'}</span>
                                     <span className="italic">Semoga lekas sembuh</span>
                                 </div>
+                            </div>
                             </div>
                             <div className="flex justify-end gap-2">
                                 <Button onClick={() => setEtiketItem(null)} type="button" variant="secondary">Tutup</Button>

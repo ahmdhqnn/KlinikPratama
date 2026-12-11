@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
+use App\ClinicScopeResolver;
 use App\DoctorAccessService;
 use App\MedicalDocumentVerificationService;
 use App\Models\Kunjungan;
@@ -24,6 +25,8 @@ class MedicalInformationReleaseController extends Controller
         abort_unless($request->user()->is_active && in_array($request->user()->role, ['dokter', 'pendaftaran'], true), 403);
         if ($request->user()->role === 'dokter') {
             abort_unless((int) $visit->dokter_id === app(DoctorAccessService::class)->doctorId($request->user()), 404);
+        } else {
+            abort_unless((int) $visit->poliklinik_id === app(ClinicScopeResolver::class)->requireClinicId($request->user()), 404);
         }
     }
 

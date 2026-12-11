@@ -1,9 +1,11 @@
 import { ScreeningVersionHistory, type ScreeningVersionSummary } from '@/components/kunjungan/screening-version-history';
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { printWithFonts } from '@/lib/print-typography';
 import { Head } from '@inertiajs/react';
-import { Printer } from 'lucide-react';
+import { History, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type Rows = Record<string, string | null>;
@@ -59,12 +61,19 @@ export default function ScreeningPrint({ document }: Props) {
         <div className="space-y-6 pb-8 print:space-y-0 print:pb-0">
             <div className="print:hidden">
                 <PageHeaderWithActions
-                    actions={
+                    actions={<>
+                        {!!document.versions?.length && <Dialog>
+                            <DialogTrigger asChild><Button size="sm" type="button" variant="secondary"><History className="size-4" />Riwayat versi pengkajian ({document.versions.length})</Button></DialogTrigger>
+                            <DialogContent className="max-w-3xl">
+                                <DialogHeader><DialogTitle>Riwayat versi pengkajian perawat</DialogTitle><DialogDescription>Catatan perubahan pengkajian pada kunjungan ini. Riwayat ini tidak termasuk dalam dokumen yang dicetak.</DialogDescription></DialogHeader>
+                                <ScreeningVersionHistory embedded versions={document.versions} />
+                            </DialogContent>
+                        </Dialog>}
                         <Button onClick={() => void printWithFonts()} size="sm" type="button">
                             <Printer className="size-4" />
                             Cetak dokumen
                         </Button>
-                    }
+                    </>}
                     backHref={document.backUrl}
                     backLabel="Kembali ke pengkajian awal"
                     eyebrow={`Pelayanan keperawatan · ${document.clinicName}`}
@@ -78,7 +87,6 @@ export default function ScreeningPrint({ document }: Props) {
             </div>
 
             <div className="mx-auto w-full max-w-[210mm] space-y-4 print:max-w-none print:space-y-0">
-                <ScreeningVersionHistory versions={document.versions} />
                 <article className="clinical-sheet screening-print-document print-preview-paper min-h-[10in] p-6 sm:p-10 print:min-h-0 print:p-0">
                 <ClinicalDocumentHeader clinic={clinic} />
 
@@ -117,10 +125,7 @@ export default function ScreeningPrint({ document }: Props) {
                     <SignatureBlock date={document.printDate} heading="Dokter tujuan," name={document.doctorName?.trim() || 'Dokter tujuan belum tercatat'} note="Dokter tujuan; bukan bukti verifikasi atau tanda tangan" subheading="Serah terima dokter pemeriksa," />
                 </div>
 
-                <footer className="mt-10 border-t border-neutral-200 pt-4 text-center text-xs text-neutral-500 print:border-neutral-300 print:text-neutral-600">
-                    {document.visitNumber} · Dicetak {document.printedAt} · Dokumen rekam medis, bersifat rahasia.<br />
-                    Dokumen ini memuat data pengkajian yang tercatat pada kunjungan ini.
-                </footer>
+                <ClinicalDocumentFooter reference={document.visitNumber} printedAt={document.printedAt} description="Dokumen ini memuat data pengkajian yang tercatat pada kunjungan ini." />
                 </article>
             </div>
         </div>
@@ -134,7 +139,7 @@ function PrintSection({ title, rows, emphasized = false, note = null }: { title:
     return <section className="clinical-section mt-5">
         <table className="screening-print-table w-full table-fixed border-collapse text-xs">
             <colgroup><col className="screening-print-label w-[32%]" /><col /></colgroup>
-            <thead><tr><th className="border border-neutral-500 bg-neutral-100 px-3 py-2 text-left font-bold uppercase tracking-wide text-neutral-900 print:bg-neutral-100 print:text-black" colSpan={2} scope="colgroup">{title}</th></tr></thead>
+            <thead><tr><th className="border border-neutral-400 bg-neutral-100 px-3 py-2 text-left font-bold uppercase tracking-wide text-neutral-900 print:bg-neutral-100 print:text-black" colSpan={2} scope="colgroup">{title}</th></tr></thead>
             {entries.length > 0 && <tbody>{entries.map(([label, value]) => <tr className={value && (value.length > 1600 || value.split('\n').length > 20) ? 'screening-print-long-row' : undefined} key={label}>
                 <th className="border border-neutral-400 bg-neutral-50 px-3 py-2 text-left align-top font-semibold text-neutral-700 print:bg-white print:text-black" scope="row">{label}</th>
                 <td className={`whitespace-pre-wrap break-words border border-neutral-400 px-3 py-2 text-left align-top text-neutral-900 print:text-black ${emphasized ? 'font-semibold tabular-nums' : ''}`}>{value}</td>

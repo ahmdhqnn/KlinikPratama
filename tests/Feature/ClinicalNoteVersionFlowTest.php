@@ -76,8 +76,8 @@ class ClinicalNoteVersionFlowTest extends TestCase
         $this->assertSame(64, strlen($final->content_hash));
         $this->assertTrue((new ClinicalNoteRecorder)->verify($examination));
         $this->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat']))->assertInertia(fn (Assert $page) => $page
-            ->where('patient.visits.0.actions.0.label', 'Terbitkan surat medis')
-            ->where('patient.visits.0.actions.0.url', route('persuratan.surat.create', [$visit, 'asal' => 'profil'])));
+            ->where('pagination.total', 0)
+            ->has('patient.visits', 0));
         $this->get(route('persuratan.surat.create', [$visit, 'asal' => 'profil']))->assertInertia(fn (Assert $page) => $page
             ->where('fromProfile', true)
             ->where('backUrl', route('pelayanan.pasien.show', [$patient, 'bagian' => 'surat'])));

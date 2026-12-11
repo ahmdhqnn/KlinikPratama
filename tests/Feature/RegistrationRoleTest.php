@@ -302,7 +302,7 @@ class RegistrationRoleTest extends TestCase
             'pola_pernapasan' => 'normal',
             'kesadaran' => 'sadar',
             'risiko_jatuh_visual' => 'rendah',
-        ])->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+        ])->assertRedirect(route('pelayanan.screening.index'));
         $this->assertDatabaseHas('screening', [
             'kunjungan_id' => $visit->id,
             'kesimpulan_triase' => 'hijau',

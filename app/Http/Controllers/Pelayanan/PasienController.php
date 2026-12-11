@@ -29,6 +29,7 @@ use App\Models\PatientDocument;
 use App\Models\Poliklinik;
 use App\Models\RujukanInternal;
 use App\Models\User;
+use App\PatientClinicalDetail;
 use App\PatientProfileSections;
 use App\PatientRegistrationService;
 use App\PerawatClinicResolver;
@@ -732,6 +733,12 @@ class PasienController extends Controller
     public function rekamMedis(Request $request, Pasien $pasien, ClinicalAuditRecorder $auditRecorder, ClinicalNoteRecorder $noteRecorder, PerawatClinicResolver $perawatClinicResolver, CorrespondenceService $correspondence): \Symfony\Component\HttpFoundation\Response
     {
         $authorizedVisits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver);
+        $detailSection = $request->route('section');
+        if ($detailSection !== null) {
+            abort_unless(in_array($detailSection, ['catatan-medis', 'odontogram', 'penunjang', 'tindakan', 'obat'], true), 404);
+            $request->merge(['kunjungan_id' => (int) $request->route('visit')]);
+            abort_unless((clone $authorizedVisits)->whereKey($request->integer('kunjungan_id'))->exists(), 404);
+        }
         $pasien->load('kepesertaan');
         $filters = $request->validate([
             'kunjungan_id' => ['nullable', 'integer', 'min:1'],
@@ -779,6 +786,8 @@ class PasienController extends Controller
             'pemeriksaan.clinicalNoteVersions.actor',
             'odontogramFindings',
             'resep.resepObat',
+            'farmasi.items.obat', 'farmasi.items.resepObat', 'farmasi.dispensingPharmacist',
+            'resep.resepObat.farmasiResepLuar.petugas',
             'tindakanKunjungan.tindakan:id,nama',
             'tindakanKunjungan.performedBy:id,name',
             'screening.submittedBy', 'suratMedis', 'rujukanInternal', 'patientDocuments', 'stockMovements.obat',
@@ -810,6 +819,7 @@ class PasienController extends Controller
         $user = $request->user();
         $externalDocuments = PatientDocument::query()
             ->where('pasien_id', $pasien->id)
+            ->when($detailSection !== null, fn ($query) => $query->where('kunjungan_id', $request->integer('kunjungan_id'))->whereIn('category', PatientDocument::SUPPORTING_CATEGORIES))
             ->whereNull('archived_at')
             ->with(['uploadedBy:id,name', 'kunjungan:id,no_kunjungan'])
             ->latest('document_date')
@@ -821,7 +831,7 @@ class PasienController extends Controller
             ->all();
         $documentPermissions = $this->documentPermissionsPayload($request, $user, $pasien, $perawatClinicResolver);
 
-        return Inertia::render('pelayanan/pasien/rekam-medis', [
+        $data = [
             'clinicProfile' => app(ClinicDocumentProfile::class)->data(),
             'odontogramFindingLabels' => OdontogramFinding::findingLabels(),
             'externalDocuments' => $externalDocuments,
@@ -1036,6 +1046,28 @@ class PasienController extends Controller
                         'result' => $item->execution_result, 'performedBy' => $item->performedBy?->name,
                         'performedAt' => $item->performed_at?->format('d/m/Y H:i'),
                     ])->values()->all(),
+                    'pharmacy' => $visit->farmasi ? [
+                        'status' => $visit->farmasi->status,
+                        'preparedAt' => $visit->farmasi->prepared_at?->format('d/m/Y H:i'),
+                        'dispensedAt' => $visit->farmasi->dispensed_at?->format('d/m/Y H:i'),
+                        'pharmacist' => $visit->farmasi->dispensingPharmacist?->name,
+                        'recipient' => $visit->farmasi->recipient_name,
+                        'relationship' => $visit->farmasi->recipient_relationship,
+                        'recipientVerified' => $visit->farmasi->recipient_verified,
+                        'counselingCompleted' => $visit->farmasi->counseling_completed,
+                        'counselingNotes' => $visit->farmasi->counseling_notes,
+                        'notes' => $visit->farmasi->catatan,
+                        'items' => $visit->farmasi->items->map(fn ($item): array => [
+                            'id' => $item->id, 'name' => $item->obat?->nama ?? $item->resepObat?->nama_obat,
+                            'quantity' => $item->jumlah_diberikan, 'unit' => $item->obat?->satuan_kecil ?? $item->resepObat?->satuan,
+                            'instructions' => $item->aturan_pakai, 'daysSupply' => $item->days_supply, 'notes' => $item->catatan,
+                        ])->values()->all(),
+                    ] : null,
+                    'externalPrescriptions' => ($visit->resep?->resepObat ?? collect())->filter(fn ($item) => $item->is_resep_luar || $item->farmasiResepLuar)
+                        ->map(fn ($item): array => ['id' => $item->id, 'name' => $item->nama_obat,
+                            'reason' => $item->farmasiResepLuar ? 'Dialihkan karena stok klinik tidak tersedia' : 'Diresepkan untuk ditebus di luar klinik',
+                            'recordedBy' => $item->farmasiResepLuar?->petugas?->name,
+                        ])->values()->all(),
                     'treatments' => collect(is_array($effectiveNote) ? ($effectiveNote['treatments'] ?? []) : ($integrityValid === false ? [] : $visit->tindakanKunjungan))->values()->map(fn ($item, int $index): array => [
                         'id' => is_array($item) ? $index + 1 : $item->id,
                         'name' => is_array($item) ? $item['name'] : ($item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama ?? 'Tindakan dihapus'),
@@ -1057,7 +1089,37 @@ class PasienController extends Controller
                     ])->values()->all(),
                 ];
             })->all(),
-        ])->toResponse($request)->header('Cache-Control', 'private, no-store');
+        ];
+        if ($detailSection !== null) {
+            abort_unless(count($data['visits']) === 1, 404);
+            $data['section'] = $detailSection;
+            $data = array_replace($data, app(PatientClinicalDetail::class)->data($visits->first(), $data['visits'][0], $detailSection));
+            $data['backUrl'] = route('pelayanan.pasien.show', [$pasien, 'bagian' => $detailSection]);
+            $data['recordUrl'] = route('pelayanan.pasien.rekam-medis', [$pasien, 'kunjungan_id' => $data['visit']['id']]);
+            $data['documentsUrl'] = route('pelayanan.pasien.show', [$pasien, 'bagian' => 'dokumen']);
+            $data['breadcrumbs'] = [
+                ['label' => 'Profil '.$pasien->nama, 'href' => route('pelayanan.pasien.show', $pasien)],
+                ['label' => match ($detailSection) {
+                    'catatan-medis' => 'Catatan medis', 'odontogram' => 'Odontogram', 'penunjang' => 'Penunjang dan lampiran',
+                    'tindakan' => 'Tindakan', 'obat' => 'Resep dan penyerahan obat',
+                }, 'href' => $data['backUrl']],
+                ['label' => $data['visit']['number']],
+            ];
+            if ($detailSection !== 'penunjang') {
+                $data['externalDocuments'] = [];
+                $data['documentPermissions'] = null;
+            } else {
+                $data['documentPermissions']['allowedCategories'] = collect($data['documentPermissions']['allowedCategories'])
+                    ->whereIn('value', PatientDocument::SUPPORTING_CATEGORIES)->values()->all();
+                if (! collect($data['documentPermissions']['visitOptions'])->contains('id', $data['visit']['id'])) {
+                    $data['documentPermissions']['visitOptions'][] = ['id' => $data['visit']['id'], 'label' => $data['visit']['number'].' · '.$data['visit']['clinic']];
+                }
+            }
+            unset($data['visits'], $data['filters'], $data['clinics'], $data['pagination']);
+        }
+
+        return Inertia::render($detailSection === null ? 'pelayanan/pasien/rekam-medis' : 'pelayanan/pasien/catatan-detail', $data)
+            ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
     private function recordedGeneralClinicalSummary(array $note): array

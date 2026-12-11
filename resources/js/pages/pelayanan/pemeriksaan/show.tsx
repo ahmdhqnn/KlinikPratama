@@ -59,7 +59,7 @@ import { signingCredentialFieldConfig } from '@/lib/signing-credential';
 import type { SharedProps } from '@/types';
 import ProcedureConsent, { type ProcedureConsentProps } from './procedure-consent';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ClipboardCheck, ClipboardPlus, FileText, HeartPulse, Pill, Play, Plus, Search, Stethoscope, UserRound } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ClipboardCheck, ClipboardPlus, FileText, HeartPulse, Pill, Play, Plus, Save, Search, Stethoscope, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
@@ -1320,7 +1320,7 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                 <Card><CardContent className="space-y-4 p-5 pt-5 sm:p-6 sm:pt-6">
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                         <div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-lg font-bold text-neutral-800">{visit.patient.name.slice(0, 1).toLocaleUpperCase()}</span><div className="min-w-0 text-left"><p className="text-xs font-medium text-neutral-500">{visit.number} · {visit.clinic}</p><h2 className="mt-0.5 text-lg font-semibold text-neutral-950">{visit.patient.name}</h2><p className="mt-1 text-sm text-neutral-600">{visit.patient.medicalRecordNumber} · {visit.patient.gender === 'L' ? 'Laki-laki' : visit.patient.gender === 'P' ? 'Perempuan' : 'Belum diketahui'} · {visit.patient.age === null ? 'umur belum diketahui' : `${visit.patient.age} th`} · Gol. {visit.patient.bloodType ?? 'Belum diketahui'}</p><div className="mt-2"><StatusBadge examinationStarted={Boolean(visit.examination)} reservation={visit.isReservation} status={visit.status} /></div>{visit.examination?.startedAt && <p className="mt-1 text-xs text-neutral-500">Pemeriksaan dimulai {visit.examination.startedAt}</p>}</div></div>
-                        <div className="flex shrink-0 flex-wrap justify-start gap-2 sm:justify-end">{visit.canClaim ? <Button size="sm" variant="secondary" disabled title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien"><UserRound className="size-4" />Profil pasien</Button> : <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}{medicalRecordUrl ? <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button> : <Button size="sm" variant="secondary" disabled title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis">Riwayat RME</Button>}{canStart && <Button disabled={startForm.processing || saving} onClick={() => confirmAction('Mulai pemeriksaan pasien ini?', () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }), 'Mulai pemeriksaan', 'Mulai pemeriksaan')} size="sm"><Play className="size-4" />{startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}</Button>}<Button disabled={!canEdit || saving || isAdminAssistance} onClick={requestExaminationFinish} size="sm"><Check className="size-4" />Selesai periksa</Button></div>
+                        <div className="flex shrink-0 flex-wrap justify-start gap-2 sm:justify-end">{visit.canClaim ? <Button size="sm" variant="secondary" disabled title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien"><UserRound className="size-4" />Profil pasien</Button> : <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}{medicalRecordUrl ? <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button> : <Button size="sm" variant="secondary" disabled title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis">Riwayat RME</Button>}{canStart && <Button disabled={startForm.processing || saving} onClick={() => confirmAction('Mulai pemeriksaan pasien ini?', () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }), 'Mulai pemeriksaan', 'Mulai pemeriksaan')} size="sm"><Play className="size-4" />{startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}</Button>}</div>
                     </div>
                     {allergyWarning && <Alert className="text-left" dismissible={false} variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>Peringatan alergi</AlertTitle><AlertDescription>{allergyWarning}</AlertDescription></Alert>}
                 </CardContent></Card>
@@ -1451,7 +1451,6 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                     </AlertDialogContent>
                 </AlertDialog>
 
-                {canEdit && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface p-4"><div className="text-xs text-neutral-600" role="status">Simpan perubahan pemeriksaan sebagai draf sebelum meninggalkan halaman.{bodyFindingPending && <p className="mt-1 text-amber-700">Tambahkan atau kosongkan temuan lokasi yang masih tertunda sebelum menyimpan pemeriksaan fisik.</p>}</div><Button type="button" size="sm" variant="secondary" disabled={saving || draftSaveBusy.current || !draftTasks.some(task => task.eligible)} onClick={() => saveClinicalDraft()}>Simpan draf pemeriksaan</Button></div>}
                 {draftSaveStatus && draftSaveStatus !== 'Menyimpan draf…' && <Alert key={draftSaveStatus} autoDismissMs={9000} variant={draftSaveStatus === 'Draf pemeriksaan tersimpan' ? 'success' : 'warning'}><AlertDescription>{draftSaveStatus}</AlertDescription></Alert>}
                 {nurseNotes.length > 0 && (
                     <Alert aria-label="Catatan penting dari perawat" autoDismissMs={15000} dismissLabel="Tutup catatan penting dari perawat" key={`nurse-notes-${visit.id}-${nurseNotes.length}`} variant="warning">
@@ -1690,10 +1689,6 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                                 </div>
                             </section>
                         </fieldset>
-                        {canEdit && <div className="flex flex-wrap justify-end gap-2">
-                            <Button disabled={saving || !draftTasks.some((task) => task.eligible)} type="button" variant="secondary" onClick={() => saveClinicalDraft()}>Simpan draf SOAP</Button>
-                            <Button disabled={saving || isAdminAssistance} type="button" onClick={requestExaminationFinish}><Check className="size-4" />Selesai periksa</Button>
-                        </div>}
                     </TabsContent>}
 
                     <TabsContent className="space-y-5 p-5 sm:p-6" value={physicalTab}>
@@ -2587,6 +2582,18 @@ export default function ExaminationDetail({ assistanceReview, assistance, visit,
                     </Tabs>
                 </Card>
             </div>
+            {canEdit && <footer className="rounded-xl bg-surface p-4 sm:sticky sm:bottom-3 sm:z-10 sm:p-5">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs leading-5 text-neutral-600" role="status">
+                        <p>{draftSaveStatus || 'Simpan perubahan pemeriksaan sebagai draf sebelum meninggalkan halaman.'}</p>
+                        {bodyFindingPending && <p className="font-medium text-amber-700">Tambahkan atau kosongkan temuan lokasi yang masih tertunda sebelum menyimpan pemeriksaan fisik.</p>}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                        <Button type="button" variant="secondary" disabled={saving || draftSaveBusy.current || !draftTasks.some(task => task.eligible)} onClick={() => saveClinicalDraft()}><Save className="size-4" />Simpan draf</Button>
+                        <Button type="button" disabled={saving || draftSaveBusy.current || isAdminAssistance} onClick={requestExaminationFinish}><Check className="size-4" />Selesai pemeriksaan</Button>
+                    </div>
+                </div>
+            </footer>}
             <Dialog onOpenChange={setSignatureDialogOpen} open={signatureDialogOpen}>
                 <DialogContent className="max-h-[90dvh] overflow-y-auto">
                     <DialogHeader><DialogTitle>Selesaikan pemeriksaan</DialogTitle><DialogDescription>{signingCredential.usesPin ? 'Tinjau kembali hasil pemeriksaan, lalu masukkan PIN pengesahan klinis pribadi Anda untuk menandatangani (bukan kata sandi login akun). Perubahan setelah ditandatangani dicatat melalui addendum.' : 'Tinjau kembali hasil pemeriksaan, lalu masukkan kata sandi akun Anda untuk menandatangani. Perubahan setelah ditandatangani dicatat melalui addendum.'}</DialogDescription></DialogHeader>

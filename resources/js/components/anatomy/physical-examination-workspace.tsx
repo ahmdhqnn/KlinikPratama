@@ -123,6 +123,7 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
     function applyFinding(): void {
         if (disabled) return;
         if (editingId && !bodyMap.findings.some((finding) => finding.id === editingId)) { setError('Temuan ini sudah tidak tersedia. Salin isian sebelum membuka atau menambahkan temuan lain.'); return; }
+        if (preview.error) { setError(preview.error); return; }
         if (!canApplyFinding || !onBodyMapChange || !preview.finding) return;
         const previous = bodyMap.findings.find((item) => item.id === editingId);
         const finding = {
@@ -183,12 +184,12 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
             </>}
             {(compact || tab === 'manual' || draft.annotationNote || existingFinding?.annotationNote) && <Field htmlFor={inputId('body-annotation-note')} label="Keterangan anotasi"><Textarea id={inputId('body-annotation-note')} rows={3} maxLength={2000} disabled={disabled} value={annotationNote} onChange={(event) => update('annotationNote', event.target.value)} placeholder="Jelaskan tanda pada gambar atau catatan tambahan untuk temuan ini" /></Field>}
             <ClinicalFindingSigns label="Opsi temuan pemeriksaan" value={draft.finding} onChange={value => update('finding', value)} suggestions={draft.category === 'Abdomen' ? ['Nyeri tekan', 'Defensif muskular', 'Organomegali', 'Massa abnormal'] : draft.category === 'Thorax' ? ['Wheezing', 'Ronki', 'Retraksi', 'Nyeri tekan'] : ['Nyeri tekan', 'Pembengkakan', 'Kemerahan', 'Keterbatasan gerak']} disabled={disabled} />
-            <Field htmlFor={inputId('body-objective-finding')} label="Temuan pemeriksaan" error={error || (pending ? preview.error : undefined)}><Textarea id={inputId('body-objective-finding')} disabled={disabled} maxLength={3000} rows={compact ? 5 : 4} value={draft.finding} onChange={(event) => update('finding', event.target.value)} placeholder="Tuliskan hasil pemeriksaan yang dinilai" /></Field>
+            <Field htmlFor={inputId('body-objective-finding')} label="Temuan pemeriksaan" error={error || undefined}><Textarea id={inputId('body-objective-finding')} disabled={disabled} maxLength={3000} rows={compact ? 5 : 4} value={draft.finding} onChange={(event) => update('finding', event.target.value)} placeholder="Tuliskan hasil pemeriksaan yang dinilai" /></Field>
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-neutral-200 pt-4">
                 {!editingId && bodyMap.findings.length >= 60 && <p role="alert" className="text-sm text-red-600">Maksimal 60 temuan lokasi per pemeriksaan.</p>}
                 <Button disabled={disabled || (!pending && !draft.locationId)} type="button" variant="secondary" onClick={() => pending ? confirmAction('Kosongkan isian temuan yang belum ditambahkan?', resetDraft, 'Kosongkan isian') : resetDraft()}><RotateCcw className="size-4" />Kosongkan</Button>
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-neutral-800" htmlFor={inputId('body-compact')}><Checkbox id={inputId('body-compact')} checked={compact} disabled={disabled} onCheckedChange={(checked) => changeCompact(checked === true)} />Isian ringkas</label>
-                <Button disabled={!canApplyFinding} type="button" onClick={applyFinding}><Plus className="size-4" />{editingId || legacySystem ? 'Perbarui temuan' : 'Tambahkan temuan'}</Button>
+                <Button disabled={disabled || (!pending && !canApplyFinding) || (!editingId && bodyMap.findings.length >= 60)} type="button" onClick={applyFinding}><Plus className="size-4" />{editingId || legacySystem ? 'Perbarui temuan' : 'Tambahkan temuan'}</Button>
             </div>
         </section>;
     }

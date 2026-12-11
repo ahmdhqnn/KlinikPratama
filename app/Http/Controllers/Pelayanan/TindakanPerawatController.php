@@ -454,7 +454,10 @@ class TindakanPerawatController extends Controller
             $audit->record($request, 'nursing_procedure.complete', $visit->pasien_id, $visit->id, ['procedure_id' => $procedure->id, 'next_status' => $visit->status, ...($request->user()->isAdmin() ? ['assistance_reason' => $data['assistance_reason'], 'clinic_id' => $visit->poliklinik_id] : [])]);
         });
 
-        return redirect()->route('pelayanan.tindakan.show', $kunjungan)->with('success', 'Pelaksanaan tindakan tersimpan. Status kunjungan telah diperbarui.');
+        $nextRoute = $kunjungan->fresh()->status === 'tindakan' ? 'pelayanan.tindakan.show' : 'pelayanan.tindakan.index';
+
+        return redirect()->route($nextRoute, $nextRoute === 'pelayanan.tindakan.show' ? $kunjungan : [])
+            ->with('success', 'Pelaksanaan tindakan tersimpan. Status kunjungan telah diperbarui.');
     }
 
     /** @return array{assistance_reason?: string} */

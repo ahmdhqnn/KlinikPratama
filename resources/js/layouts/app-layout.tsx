@@ -286,6 +286,7 @@ function getPageTitle(component: string): string {
         'pelayanan/pasien/form': 'Data pasien',
         'pelayanan/pasien/show': 'Profil pasien',
         'pelayanan/pasien/rekam-medis': 'Rekam medis pasien',
+        'pelayanan/pasien/catatan-detail': 'Detail catatan pasien',
         'pelayanan/kunjungan/index': 'Daftar kunjungan',
         'pelayanan/kunjungan/form': 'Data kunjungan',
         'pelayanan/kunjungan/show': 'Detail kunjungan',
@@ -667,7 +668,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }, [flash.error, flash.info, flash.nonce, flash.success, flash.warning]);
 
     return (
-        <div className="clinic-app min-h-screen bg-canvas text-neutral-900">
+        <div className="clinic-app min-h-screen bg-canvas text-neutral-900 print:min-h-0">
             <Sidebar className={`fixed inset-y-4 left-4 z-40 hidden h-[calc(100vh-2rem)] overflow-hidden rounded-2xl bg-surface print:hidden transition-[width] duration-200 lg:flex ${sidebarCollapsed ? 'w-[4.5rem]' : 'w-[17rem]'}`}>
                 <SidebarContents groups={groups} isCollapsed={sidebarCollapsed} onNavigate={() => setMobileNavigationOpen(false)} pathname={pathname} user={user} />
             </Sidebar>

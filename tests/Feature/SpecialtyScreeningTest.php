@@ -114,7 +114,7 @@ class SpecialtyScreeningTest extends TestCase
             ...$this->validScreeningPayload(),
             'nyeri_dada' => 'tidak', 'kondisi_psikiatri' => 'normal', 'nadi_teraba' => 'teraba',
             'kejang' => 'tidak', 'pola_pernapasan' => 'normal', 'kesadaran' => 'sadar', 'risiko_jatuh_visual' => 'rendah',
-        ])->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+        ])->assertRedirect(route('pelayanan.screening.index'));
 
         $this->get(route('pelayanan.kunjungan.show', $visit))
             ->assertInertia(fn (Assert $page) => $page

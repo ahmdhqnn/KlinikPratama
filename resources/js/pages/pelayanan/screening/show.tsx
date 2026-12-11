@@ -115,7 +115,7 @@ interface Props {
     currentStaff: string | null;
     workflowSettings?: Partial<ClinicalWorkflowConfig>;
 }
-const sections = ['complaint', 'history', 'dental_history', 'vitals', 'anthropometry', 'nutrition', 'dental_pain', 'mucosa', 'systems', 'triage', 'assessment_note', 'diagnosis', 'ringkas', 'attachments', 'dhe'] as const;
+const sections = ['complaint', 'history', 'dental_history', 'vitals', 'anthropometry', 'nutrition', 'dental_pain', 'mucosa', 'systems', 'triage', 'assessment_note', 'diagnosis', 'ringkas', 'handover', 'attachments', 'dhe'] as const;
 type Section = typeof sections[number];
 const triageFields: { name: ScalarField; label: string; options: Option[] }[] = [
     { name: 'nyeri_dada', label: 'Nyeri dada', options: [['tidak', 'Tidak'], ['ya', 'Ya']] },
@@ -273,7 +273,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         setHistoryCopied(true);
         setFamilyHistoryInherited(previous.riwayat_penyakit_keluarga === noFamilyHistory);
     };
-    const [expanded, setExpanded] = useState<Record<Section, boolean>>({ complaint: true, history: true, dental_history: true, vitals: true, anthropometry: false, nutrition: false, dental_pain: false, mucosa: false, systems: false, triage: visit.clinicType !== 'gigi', assessment_note: true, ringkas: true, attachments: false, dhe: false, diagnosis: false });
+    const [expanded, setExpanded] = useState<Record<Section, boolean>>({ complaint: true, history: true, dental_history: true, vitals: true, anthropometry: false, nutrition: false, dental_pain: false, mucosa: false, systems: false, triage: visit.clinicType !== 'gigi', assessment_note: true, ringkas: true, handover: false, attachments: false, dhe: false, diagnosis: false });
     const [handoverSaving, setHandoverSaving] = useState(false);
     const [attachmentPending, setAttachmentPending] = useState(false);
     const [starting, setStarting] = useState(false);
@@ -923,7 +923,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     weight={form.data.berat_badan}
                 />
             )}
-            {assessmentStarted && visit.serviceCode && <p className="rounded-lg border border-neutral-200 bg-surface p-3 text-sm text-neutral-600">{visitServiceContext(visit.serviceCode).nurse}</p>}
+            {assessmentStarted && visit.serviceCode && <Alert autoDismissMs={10000} dismissLabel="Tutup panduan layanan" key={`${visit.id}-${visit.serviceCode}`}><AlertDescription>{visitServiceContext(visit.serviceCode).nurse}</AlertDescription></Alert>}
             {assessmentStarted && <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle>Riwayat tersimpan</CardTitle><CardDescription>Tinjau dan perbarui riwayat bila berubah. Keluhan, tanda vital, kondisi awal, triase, catatan, dan berkas dicatat baru setiap kunjungan.</CardDescription></div><Button className="shrink-0 self-start" disabled={!canFill || !visit.historyPrefill || !Object.keys(visit.historyPrefill.values).length || form.processing} onClick={copyLastHistory} size="sm" type="button" variant="secondary"><Copy className="size-4" />Salin dari Kunjungan Terakhir</Button></CardHeader>
                 <CardContent className="space-y-4">
@@ -951,7 +951,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     {visit.historyPrefill && historyConfirmation}
                 </CardContent>
             </Card>}
-            <Tabs value={mode} onValueChange={value => { setMode(value); setExpanded({ complaint: true, history: true, dental_history: value === 'lengkap', vitals: true, anthropometry: value === 'lengkap', nutrition: false, dental_pain: value === 'lengkap', mucosa: value === 'lengkap', systems: value === 'lengkap', triage: !isDental, assessment_note: true, ringkas: true, attachments: false, dhe: false, diagnosis: false }); }} className="space-y-4">
+            <Tabs value={mode} onValueChange={value => { setMode(value); setExpanded({ complaint: true, history: true, dental_history: value === 'lengkap', vitals: true, anthropometry: value === 'lengkap', nutrition: false, dental_pain: value === 'lengkap', mucosa: value === 'lengkap', systems: value === 'lengkap', triage: !isDental, assessment_note: true, ringkas: true, handover: false, attachments: false, dhe: false, diagnosis: false }); }} className="space-y-4">
                 <div className="rounded-xl bg-surface">
                     <div className="flex flex-col gap-3 px-4 pt-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                         <div>
@@ -1003,7 +1003,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 </CardContent>
             </Card>}
             {visit.generalConsent && visit.generalConsent.required && !(['accepted', 'refused'].includes(visit.generalConsent.status) && visit.generalConsent.versionCurrent) && <Card><CardHeader><CardTitle>Dokumentasi persetujuan umum</CardTitle><CardDescription>Persetujuan umum belum lengkap atau sudah dicabut. Petugas pendaftaran mencatat keputusan pasien sebelum pengkajian dikirim.</CardDescription></CardHeader><CardContent className="space-y-4">{(form.errors as Record<string, string>).general_consent && <p role="alert" className="text-sm text-red-600">{(form.errors as Record<string, string>).general_consent}</p>}<div className="flex justify-end"><Button asChild variant="secondary"><Link href={visit.generalConsent.url}>Tinjau persetujuan umum</Link></Button></div><Field label="Alasan penundaan administrasi pada kondisi darurat" htmlFor="general-consent-emergency" error={form.errors.general_consent_emergency_reason}><Textarea id="general-consent-emergency" value={form.data.general_consent_emergency_reason} minLength={20} maxLength={2000} onChange={(event) => form.setData('general_consent_emergency_reason', event.target.value)} placeholder="Hanya berlaku bila penilaian klinis menunjukkan kondisi darurat. Catat alasan dan tindak lanjut administrasi." /></Field><p className="text-xs text-neutral-500">Draf tetap dapat disimpan. Penundaan tidak membuat persetujuan fiktif dan dicatat dalam audit.</p></CardContent></Card>}
-            <Card><CardHeader><CardTitle>Ringkasan dan serah terima</CardTitle><CardDescription>Catat informasi tambahan jika perlu disampaikan kepada dokter.</CardDescription></CardHeader><CardContent className="space-y-4"><fieldset disabled={!canFill || form.processing || starting || handoverSaving} className="space-y-4">{handover}</fieldset><div className="flex justify-end"><Button type="button" size="sm" variant="secondary" disabled={!canFill || form.processing || starting || handoverSaving} onClick={saveHandover}><Save className="size-4" />{handoverSaving ? 'Menyimpan…' : 'Simpan serah terima'}</Button></div></CardContent></Card>
+            {section('handover', 'Ringkasan dan serah terima', 'Catat informasi tambahan jika perlu disampaikan kepada dokter.', <div className="space-y-4"><fieldset disabled={!canFill || form.processing || starting || handoverSaving} className="space-y-4">{handover}</fieldset><div className="flex justify-end"><Button type="button" size="sm" variant="secondary" disabled={!canFill || form.processing || starting || handoverSaving} onClick={saveHandover}><Save className="size-4" />{handoverSaving ? 'Menyimpan…' : 'Simpan serah terima'}</Button></div></div>)}
             {showDentalDhe && <fieldset disabled={!canFill || form.processing || starting}>{section('dhe', 'Pelaksanaan DHE', 'Catat edukasi kesehatan gigi dan mulut yang diberikan pada kunjungan ini.', <div className="space-y-4">{single('dhe_status', 'Dental Health Education dilaksanakan', [['ya', 'Ya'], ['tidak', 'Tidak']], false)}{form.data.dhe_status === 'ya' && text('dhe_catatan', 'Materi dan respons pasien', false, true, true)}</div>)}</fieldset>}
             {section('attachments', 'Berkas pendukung', 'Tambahkan hasil pemeriksaan atau dokumen lain yang membantu dokter.', <VisitAttachments archive={visit.attachmentArchive} attachments={visit.attachments} uploadUrl={canFill ? visit.attachmentUploadUrl : undefined} disabled={!canFill || form.processing || starting} onPendingChange={setAttachmentPending} />)}
             {visit.submitted && <div className="rounded-xl bg-surface p-4">{text('revision_reason', 'Alasan revisi pengkajian terkirim', true, true)}</div>}

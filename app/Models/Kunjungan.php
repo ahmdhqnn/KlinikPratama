@@ -194,6 +194,11 @@ class Kunjungan extends Model
         return $this->hasMany(InformedConsent::class);
     }
 
+    public function informationReleaseEvents(): HasMany
+    {
+        return $this->hasMany(MedicalInformationReleaseEvent::class);
+    }
+
     public function odontogramFindings(): HasMany
     {
         return $this->hasMany(OdontogramFinding::class);

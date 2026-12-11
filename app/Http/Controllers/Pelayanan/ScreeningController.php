@@ -8,6 +8,7 @@ use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
 use App\ClinicScopeResolver;
 use App\CorrespondenceService;
+use App\DoctorAccessService;
 use App\Exports\ScreeningExport;
 use App\GeneralAssessment;
 use App\GeneralConsentService;
@@ -17,6 +18,7 @@ use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Poliklinik;
 use App\Models\ProcedureSignatureSession;
+use App\Models\RujukanInternal;
 use App\Models\Screening;
 use App\PatientAllergyHistory;
 use App\PatientClinicalHistory;
@@ -277,6 +279,15 @@ class ScreeningController extends Controller
     public function print(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, CorrespondenceService $correspondence): HttpResponse
     {
         $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas.user', 'screening.recordedBy']);
+        if ($request->user()->role === 'dokter') {
+            $doctorId = app(DoctorAccessService::class)->doctorId($request->user());
+            abort_unless(Kunjungan::query()->whereKey($kunjungan->id)->where(function ($query) use ($doctorId): void {
+                $query->where('dokter_id', $doctorId)
+                    ->orWhereHas('rujukanInternal.kunjunganTujuan', fn ($destination) => $destination->where('dokter_id', $doctorId))
+                    ->orWhereIn('rujukan_internal_id', RujukanInternal::query()
+                        ->whereHas('kunjungan', fn ($source) => $source->where('dokter_id', $doctorId))->select('id'));
+            })->exists(), 404);
+        }
         if ($request->user()->role === 'perawat') {
             abort_unless((int) $kunjungan->poliklinik_id === $this->perawatClinicResolver->clinicId($request->user()), 404);
         }
@@ -340,7 +351,9 @@ class ScreeningController extends Controller
                 'signatureDataUrl' => $isDraft || ($screening->recorded_by_user_id !== null && $screening->recorded_by_user_id !== $screening->petugas?->user_id)
                     ? null
                     : $correspondence->signatureDataUrl($screening->petugas?->user, $screening->signature_path_snapshot),
-                'backUrl' => route('pelayanan.screening.index'),
+                'backUrl' => $request->query('asal') === 'profil' || $request->user()->role === 'dokter'
+                    ? route('pelayanan.pasien.show', [$kunjungan->pasien_id, 'bagian' => 'pengkajian'])
+                    : route('pelayanan.screening.index'),
                 'sections' => [
                     'history' => $presentRows([
                         'Sumber informasi' => filled($screening->sumber_informasi) ? $choice($screening->sumber_informasi) : null,
@@ -851,7 +864,7 @@ class ScreeningController extends Controller
             $auditRecorder->record($request, $isDraft ? 'screening.draft_saved' : 'screening.create_or_update', $lockedVisit->pasien_id, $lockedVisit->id);
         });
 
-        return redirect()->route($wasSubmitted || $isDraft ? 'pelayanan.screening.show' : 'pelayanan.kunjungan.show', $kunjungan)
+        return redirect()->route($wasSubmitted || $isDraft ? 'pelayanan.screening.show' : 'pelayanan.screening.index', $wasSubmitted || $isDraft ? $kunjungan : [])
             ->with('success', $wasSubmitted ? 'Perubahan pengkajian tersimpan. Catatan tetap tersedia untuk dokter.' : ($isDraft ? 'Draf pengkajian tersimpan. Pasien masih dalam proses pengkajian awal.' : 'Pengkajian awal tersimpan dan pasien diteruskan ke dokter.'));
     }
 

@@ -308,7 +308,7 @@ body {
     background-color: var(--clinic-canvas);
 }
 
-input[data-password-toggle]::-ms-reveal {
+input[type="password"]::-ms-reveal {
     display: none;
 }
 
@@ -515,10 +515,10 @@ input[data-password-toggle]::-ms-reveal {
 @media print {
     @page clinical-record { size:A4 portrait; margin:14mm 13mm; @bottom-right { content:"Halaman " counter(page) " / " counter(pages); font-family:var(--font-sans); font-size:8pt; } }
     .clinical-sheet { page:clinical-record; }
+    html:has(.patient-clinical-document), body:has(.patient-clinical-document) { page:clinical-record; min-height:0; }
     @page rme-record {
         size: A4 portrait;
         margin: 14mm 13mm;
-        @bottom-left { content: "Rekam medis rawat jalan - rahasia"; font-family: var(--font-sans); font-size: 8pt; }
         @bottom-right { content: "Halaman " counter(page) " / " counter(pages); font-family: var(--font-sans); font-size: 8pt; }
     }
     body:has(.rme-print-document) { page: rme-record; background: #fff !important; }
@@ -533,11 +533,11 @@ input[data-password-toggle]::-ms-reveal {
     .rme-print-table tr { break-inside: avoid; }
     .rme-print-table .rme-print-long-row { break-inside: auto; }
     .rme-print-table th, .rme-print-table td { border: 1px solid #444; padding: 1.4mm 2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-    .rme-print-table thead th { border-bottom: 1.5pt solid #111; font-weight: 700; }
+    .rme-print-table thead th { font-weight: 700; }
     .rme-print-table tbody th { font-weight: 600; }
     .rme-print-table td { white-space: pre-wrap; orphans: 2; widows: 2; }
-    .rme-print-alert, .rme-print-figure, .rme-print-signature { break-inside: avoid; border: 1px solid #444; padding: 2mm; margin-bottom: 3mm; }
-    .rme-print-alert, .rme-print-figure h2, .rme-print-figure figcaption, .rme-print-signature h2 { font-weight: 700; }
+    .rme-print-alert, .rme-print-figure { break-inside: avoid; border: 1px solid #444; padding: 2mm; margin-bottom: 3mm; }
+    .rme-print-alert, .rme-print-figure h2, .rme-print-figure figcaption { font-weight: 700; }
     .rme-print-annotation > div { max-width: 80mm; margin-inline: auto; }
     .rme-print-identity { margin-bottom: 3mm; break-inside: avoid; }
     .rme-print-identity-heading { display: flex; justify-content: space-between; align-items: end; gap: 4mm; border-bottom: 1px solid #444; padding-bottom: 2mm; overflow-wrap: anywhere; }
@@ -564,8 +564,6 @@ input[data-password-toggle]::-ms-reveal {
     .rme-print-map-legend .tooth-status-dot { width: 2mm; height: 2mm; }
     .rme-print-odontogram .odontogram-fdi-map { width: 78mm; max-width: 100%; max-height: 116mm; }
     .rme-print-odontogram .odontogram-fdi > div > div { border: 0; padding: 0; }
-    .rme-print-signature { width: 68mm; margin-inline-start: auto; text-align: center; }
-    .rme-print-signature img { display: block; margin: 1mm auto; max-width: 52mm; max-height: 20mm; object-fit: contain; }
     .clinical-sheet { font-size:10pt; line-height:1.4; }
     .clinical-sheet h2 { font-size:12pt; }
     .clinical-sheet .clinical-section { margin-top:4mm; }
@@ -591,7 +589,7 @@ input[data-password-toggle]::-ms-reveal {
     .screening-print-table tr { break-inside:avoid; }
     .screening-print-table .screening-print-long-row { break-inside:auto; }
     .screening-print-table th, .screening-print-table td { border:1px solid #444; background:#fff; padding:1.4mm 2mm; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
-    .screening-print-table thead th { border-bottom:1.5pt solid #111; font-weight:700; }
+    .screening-print-table thead th { font-weight:700; }
     .screening-print-table tbody th { font-weight:600; }
     .screening-print-table td { white-space:pre-wrap; orphans:2; widows:2; }
     .screening-print-signatures { break-inside:avoid; }
@@ -602,6 +600,13 @@ input[data-password-toggle]::-ms-reveal {
 /* Keep letter-body paragraph spacing out of every shared letterhead. */
 .clinical-document-head .clinical-head-copy { display:flex; min-width:0; flex-direction:column; align-items:center; gap:0.6mm; }
 .clinical-document-head .clinical-head-copy > :is(strong, p) { margin:0; padding:0; width:100%; }
+.clinical-document-footer { margin-top:10mm; border-top:1px solid #737373; padding-top:3mm; text-align:center; font-size:8pt; line-height:1.5; color:#525252; break-inside:avoid; }
+.document-signatures { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8mm; margin-top:12mm; border-top:1px solid #737373; padding-top:4mm; text-align:center; font-size:10pt; break-inside:avoid; }
+.document-signatures > :only-child { grid-column:2; }
+.document-signatures img { display:block; height:20mm; max-width:55mm; object-fit:contain; margin:2mm auto; }
+.document-signatures .signature-image-space { height:20mm; margin:2mm auto; }
+.document-signatures strong { display:block; text-decoration:underline; text-underline-offset:2px; }
+.document-signatures small { display:block; font-size:8pt; color:#525252; }
 
 
 @utility balanced-stats {
@@ -614,4 +619,41 @@ input[data-password-toggle]::-ms-reveal {
         min-width: 0;
         flex: 1 1 16rem;
     }
+}
+
+/* Patient documents share the clinical letterhead and A4 paper used by nursing documents. */
+.patient-clinical-document { color:#171717; font-size:10pt; line-height:1.5; }
+.patient-document-title { margin:6mm 0; text-align:center; }
+.patient-document-title h1 { font-size:14pt; font-weight:700; text-transform:uppercase; letter-spacing:0.02em; }
+.patient-document-title p { margin-top:1mm; font-size:9pt; }
+.patient-document-table { width:100%; table-layout:fixed; border-collapse:collapse; margin:5mm 0; font-size:9.5pt; }
+.patient-document-table :is(th,td) { border:1px solid #444; padding:2mm 2.5mm; text-align:left; vertical-align:top; white-space:pre-wrap; overflow-wrap:anywhere; }
+.patient-document-table thead th { background:#f5f5f5; font-weight:700; }
+.patient-document-rows tbody th { font-weight:600; }
+.patient-document-table thead { display:table-header-group; }
+.patient-document-section { margin-top:5mm; }
+.patient-document-section > h2 { margin-bottom:2mm; font-size:10pt; font-weight:700; text-transform:uppercase; break-after:avoid; }
+.patient-document-section > .patient-document-table { margin-top:2mm; }
+.patient-document-prescriptions { border-block:1px solid #737373; }
+.patient-document-prescriptions > li { padding:4mm 2mm; border-bottom:1px solid #d4d4d4; break-inside:avoid; }
+.patient-document-prescriptions > li:last-child { border-bottom:0; }
+.patient-document-rx { display:inline-block; min-width:6mm; font-size:14pt; }
+.patient-document-notice { margin-block:4mm; padding:2.5mm; border:1px solid #737373; font-size:9pt; }
+.patient-document-authentication { width:70mm; max-width:100%; margin:8mm 0 5mm auto; border-top:1px solid #737373; padding-top:4mm; text-align:center; break-inside:avoid; }
+.patient-document-authentication strong { display:block; margin-top:2mm; }
+.patient-document-authentication img { display:block; height:20mm; max-width:55mm; object-fit:contain; margin:2mm auto; }
+.patient-document-chart { break-inside:avoid; }
+.patient-document-chart .odontogram-fdi { max-width:145mm; margin-inline:auto; }
+.patient-document-chart .odontogram-fdi > div > div { border:0; background:white; padding:0; }
+.patient-document-body-maps { display:grid; grid-template-columns:repeat(auto-fit,minmax(60mm,1fr)); gap:4mm; }
+.patient-document-body-maps figure { min-width:0; border:1px solid #737373; padding:3mm; break-inside:avoid; }
+.patient-document-body-maps svg { max-width:100%; height:90mm; margin-inline:auto; }
+.patient-document-annotation { max-width:85mm; margin:5mm auto; break-inside:avoid; }
+.patient-clinical-document figcaption { margin-top:2mm; font-size:8pt; text-align:center; }
+@media print {
+    .patient-clinical-document { print-color-adjust:exact; }
+    .patient-clinical-document .patient-document-title h1 { font-size:14pt; }
+    .patient-clinical-document .patient-document-section > h2 { font-size:10pt; }
+    .patient-clinical-document .patient-document-long-row { break-inside:auto; }
+    .patient-document-chart .odontogram-fdi-map { width:130mm; max-width:100%; height:auto; }
 }

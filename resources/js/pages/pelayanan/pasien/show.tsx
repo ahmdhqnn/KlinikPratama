@@ -48,7 +48,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type ComponentType, type FormEvent } from 'react';
 
-interface Action { label: string; url: string | null }
+interface Action { label: string; url: string | null; native?: boolean }
+interface SpecificRecord { title: string; category: string | null; summary: string | null; author: string | null; date: string | null; actions: Action[] }
 interface Visit {
     id: number;
     number: string;
@@ -63,6 +64,8 @@ interface Visit {
     status: string;
     examinationStarted: boolean;
     isReservation: boolean;
+    recordSummary?: string | null;
+    records?: SpecificRecord[];
     actions: Action[];
 }
 interface Patient {
@@ -174,7 +177,7 @@ const descriptions: Record<string, string> = {
     tindakan: 'Rencana tindakan (ICD-9-CM) dan dokumentasi pelaksanaannya sesuai kewenangan tenaga kesehatan.',
     obat: 'Riwayat resep klinik dan penyerahan obat per kunjungan sesuai batas kewenangan peran.',
     persetujuan: 'Catatan persetujuan umum layanan klinik serta persetujuan atau penolakan tindakan medis.',
-    surat: 'Terbitkan surat dari kunjungan yang telah difinalisasi oleh dokter penanggung jawab, atau tinjau arsip surat medis.',
+    surat: 'Arsip surat medis yang telah diterbitkan. Buka dokumen untuk melihat atau mencetak isinya.',
     rujukan: 'Rujukan internal antarpoliklinik serta surat rujukan eksternal beserta status tindak lanjutnya.',
     pelepasan: 'Register permintaan, otorisasi, dan bukti penyerahan salinan informasi medis sesuai PMK No. 24 Tahun 2022.',
     dokumen: 'Arsip berkas pasien terverifikasi yang tersimpan terpisah sesuai tingkat sensitivitas dan kewenangan peran.',
@@ -215,6 +218,7 @@ const sectionIcons: Record<string, ComponentType<{ className?: string }>> = {
     kunjungan: CalendarCheck2,
     kontrol: CalendarPlus,
     'catatan-medis': ClipboardList,
+    'rekam-medis': FileText,
     pengkajian: Activity,
     odontogram: Stethoscope,
     penunjang: Paperclip,
@@ -684,7 +688,7 @@ export default function PatientDetail({
                                         </div>
                                     </CardHeader>
                                     <CardContent className="flex-1 p-0">
-                                        <VisitHistory canSeeClinical={canSeeClinical} visits={patient.visits} />
+                                        <VisitHistory canSeeClinical={canSeeClinical} section={section} visits={patient.visits} />
                                         {pagination && <Pagination onlyWhenNeeded={false} pagination={pagination} />}
                                     </CardContent>
                                 </Card>
@@ -1175,18 +1179,20 @@ function DocumentsSectionCard({
     );
 }
 
-function VisitHistory({ visits, canSeeClinical }: { visits: Visit[]; canSeeClinical: boolean }) {
+function VisitHistory({ visits, canSeeClinical, section }: { visits: Visit[]; canSeeClinical: boolean; section: string }) {
+    const visitHistory = ['informasi', 'kunjungan', 'kontrol'].includes(section);
+    if (!visitHistory) return <SpecificHistory section={section} visits={visits} />;
     return (
         <TableScroll className="overflow-x-auto">
             <Table className="min-w-[820px]">
                 <TableHeader>
                     <TableRow>
-                        <TableHead>No. kunjungan</TableHead>
+                        <TableHead>{visitHistory ? 'No. kunjungan' : 'Kunjungan terkait'}</TableHead>
                         <TableHead>Tanggal</TableHead>
-                        <TableHead>{canSeeClinical ? 'Poliklinik / keluhan' : 'Poliklinik'}</TableHead>
-                        <TableHead>Jenis</TableHead>
+                        <TableHead>{visitHistory && canSeeClinical ? 'Poliklinik / keluhan' : 'Layanan'}</TableHead>
+                        <TableHead>{visitHistory ? 'Jenis' : 'Ringkasan'}</TableHead>
                         <TableHead>Dokter</TableHead>
-                        <TableHead>Status</TableHead>
+                        {visitHistory && <TableHead>Status</TableHead>}
                         <TableHead className="text-center">Aksi</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -1206,20 +1212,18 @@ function VisitHistory({ visits, canSeeClinical }: { visits: Visit[]; canSeeClini
                                     {canSeeClinical && visit.complaint ? visit.complaint : (visit.room ?? 'Ruang poli')}
                                 </p>
                             </TableCell>
-                            <TableCell className="whitespace-nowrap text-neutral-600">
-                                {visit.visitType ?? 'Reguler'}
-                            </TableCell>
+                            <TableCell className="text-neutral-600">{visitHistory ? (visit.visitType ?? 'Reguler') : (visit.recordSummary ?? 'Catatan tersimpan')}</TableCell>
                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
-                            <TableCell>
+                            {visitHistory && <TableCell>
                                 <StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} status={visit.status} />
-                            </TableCell>
+                            </TableCell>}
                             <TableCell>
                                 <VisitActions actions={visit.actions} />
                             </TableCell>
                         </TableRow>
                     )) : (
                         <TableRow className="hover:bg-transparent">
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={visitHistory ? 7 : 6}>
                                 <Empty size="compact" title="Belum ada catatan untuk bagian ini." />
                             </TableCell>
                         </TableRow>
@@ -1230,10 +1234,43 @@ function VisitHistory({ visits, canSeeClinical }: { visits: Visit[]; canSeeClini
     );
 }
 
+function SpecificHistory({ visits, section }: { visits: Visit[]; section: string }) {
+    const headings: Record<string, [string, string, string, string]> = {
+        'catatan-medis': ['Catatan medis', 'Status catatan', 'Keluhan / anamnesis', 'Tanggal & dokter'],
+        pengkajian: ['Dokumen pengkajian awal', 'Status pengkajian', 'Keluhan utama', 'Tanggal & perawat'],
+        odontogram: ['Gigi', 'Permukaan', 'Temuan & catatan', 'Tanggal & pencatat'],
+        penunjang: ['Hasil / berkas penunjang', 'Kategori', 'Hasil / keterangan', 'Tanggal & pencatat'],
+        tindakan: ['Tindakan', 'Status pelaksanaan', 'Kode & hasil tindakan', 'Tanggal & pelaksana'],
+        obat: ['Obat', 'Jenis resep', 'Jumlah & aturan pakai', 'Tanggal & dokter'],
+        persetujuan: ['Persetujuan / tindakan', 'Jenis persetujuan', 'Keputusan / bukti', 'Tanggal & petugas'],
+        surat: ['Nomor / surat medis', 'Jenis surat', 'Keterangan', 'Tanggal & dokter'],
+        rujukan: ['Rujukan / tujuan', 'Jenis rujukan', 'Keterangan', 'Tanggal & dokter'],
+        pelepasan: ['Permintaan / register', 'Status pelepasan', 'Tujuan pelepasan', 'Tanggal & petugas'],
+    };
+    const columns = headings[section] ?? ['Catatan', 'Jenis', 'Keterangan', 'Tanggal & petugas'];
+    const rows = visits.flatMap((visit) => (visit.records ?? []).map((record, index) => ({ visit, record, key: `${visit.id}-${index}` })));
+    return <>
+        <TableScroll className="overflow-x-auto"><Table className="min-w-[820px]">
+            <TableHeader><TableRow>{columns.map((label) => <TableHead key={label}>{label}</TableHead>)}<TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader>
+            <TableBody>{rows.length ? rows.map(({ visit, record, key }) => <TableRow key={key}>
+                <TableCell><p className="font-medium text-neutral-950">{record.title}</p><p className="mt-1 text-xs text-neutral-500">{visit.number} · {visit.clinic}</p></TableCell>
+                <TableCell><Badge variant="outline">{record.category ?? 'Belum dicatat'}</Badge></TableCell>
+                <TableCell className="max-w-sm whitespace-pre-wrap break-words text-neutral-600">{record.summary || '—'}</TableCell>
+                <TableCell><p className="whitespace-nowrap text-xs tabular-nums">{record.date ?? 'Belum dicatat'}</p><p className="mt-1 text-xs text-neutral-500">{record.author ?? '—'}</p></TableCell>
+                <TableCell><VisitActions actions={record.actions} /></TableCell>
+            </TableRow>) : <TableRow><TableCell colSpan={5}><Empty size="compact" title={`Belum ada data ${columns[0].toLowerCase()}.`} /></TableCell></TableRow>}</TableBody>
+        </Table></TableScroll>
+        {visits.length > 0 && <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">Catatan dikelompokkan berdasarkan kunjungan. Navigasi halaman menghitung kunjungan terkait.</p>}
+    </>;
+}
+
 function resolveVisitActionIcon(action: Action): 'consent' | 'detail' | 'examination' | 'letter' | 'pharmacy' | 'print' | 'referral' | 'release' | 'rme' | 'schedule' | 'screening' {
     const url = action.url ?? '';
     const label = action.label.toLowerCase();
 
+    if (url.includes('/catatan/')) {
+        return 'letter';
+    }
     if (url.includes('persetujuan-umum') || url.includes('/persetujuan') || label.includes('persetujuan')) {
         return 'consent';
     }
@@ -1279,7 +1316,7 @@ function VisitActions({ actions }: { actions: Action[] }) {
                         key={`${action.url}-${index}`}
                         label={action.label}
                     >
-                        <Link href={action.url} />
+                        {action.native ? <a href={action.url} /> : <Link href={action.url} />}
                     </ActionButton>
                 ) : (
                     <Badge className="whitespace-nowrap" key={index} variant="secondary">{action.label}</Badge>

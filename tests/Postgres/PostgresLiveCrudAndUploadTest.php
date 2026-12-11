@@ -383,7 +383,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         $this->assertSame(FarmasiMandiri::STATUS_READY_TO_DISPENSE, $recommendation->status);
         $this->assertSame(95.0, (float) $createdObat->fresh()->stok);
         $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.handover', $recommendation), $handover)
-            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $recommendation));
+            ->assertRedirect(route('farmasi.pemberian-obat.index'));
         $this->assertSame(93.0, (float) $createdObat->fresh()->stok);
 
         $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.store'), [
@@ -399,7 +399,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         ])->assertRedirect(route('dokter.obat-langsung.index'));
         $this->assertSame(FarmasiMandiri::STATUS_READY_TO_DISPENSE, $request->fresh()->status);
         $this->actingAs($apoteker)->post(route('farmasi.pemberian-obat.handover', $request), $handover)
-            ->assertRedirect(route('farmasi.pemberian-obat.cetak', $request));
+            ->assertRedirect(route('farmasi.pemberian-obat.index'));
         $this->assertSame(FarmasiMandiri::STATUS_DISPENSED, $request->fresh()->status);
         $this->assertSame(91.0, (float) $createdObat->fresh()->stok);
     }

@@ -309,6 +309,10 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         });
         Route::middleware(EnsureRole::class.':super_admin,admin,perawat,dokter')->group(function (): void {
             Route::get('pasien/{pasien}/rekam-medis', [PasienController::class, 'rekamMedis'])->name('pasien.rekam-medis');
+            Route::get('pasien/{pasien}/catatan/{section}/{visit}', [PasienController::class, 'rekamMedis'])
+                ->whereIn('section', ['catatan-medis', 'odontogram', 'penunjang', 'tindakan', 'obat'])
+                ->whereNumber('visit')->name('pasien.catatan.show');
+            Route::get('screening/{kunjungan}/cetak', [ScreeningController::class, 'print'])->name('screening.print');
         });
         Route::middleware(EnsureRole::class.':super_admin,admin,pendaftaran,perawat,dokter')
             ->withoutMiddleware(RedirectRegistrationRole::class)
@@ -346,7 +350,6 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::get('screening', [ScreeningController::class, 'index'])->name('screening.index');
             Route::get('screening/riwayat', [ScreeningController::class, 'history'])->name('screening.history');
             Route::post('screening/{kunjungan}/mulai', [ScreeningController::class, 'start'])->name('screening.start');
-            Route::get('screening/{kunjungan}/cetak', [ScreeningController::class, 'print'])->name('screening.print');
             Route::get('screening/{kunjungan}', [ScreeningController::class, 'show'])->name('screening.show');
             Route::post('screening/{kunjungan}/serah-terima', [ScreeningController::class, 'saveHandover'])->name('screening.handover');
             Route::post('screening/{kunjungan}', [ScreeningController::class, 'store'])->name('screening.store');

@@ -71,6 +71,7 @@ export function DocumentFileIcon({ mimeType, className = 'size-4' }: { mimeType:
 }
 
 interface UploadModalProps {
+    defaultVisitId?: number;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     permissions: DocumentPermissions;
@@ -133,7 +134,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
     };
 }
 
-export function DocumentUploadModal({ open, onOpenChange, permissions, defaultCategory: preferredCategory }: UploadModalProps) {
+export function DocumentUploadModal({ open, onOpenChange, permissions, defaultCategory: preferredCategory, defaultVisitId }: UploadModalProps) {
     const idPrefix = useId();
     const copy = uploadCopyFor(permissions);
     const defaultCategory = (preferredCategory && permissions.allowedCategories.some((cat) => cat.value === preferredCategory)
@@ -153,7 +154,7 @@ export function DocumentUploadModal({ open, onOpenChange, permissions, defaultCa
         category: defaultCategory,
         document_date: new Date().toISOString().slice(0, 10),
         issuer_facility: '',
-        kunjungan_id: '',
+        kunjungan_id: defaultVisitId ? String(defaultVisitId) : '',
         tooth_fdi: '',
         notes: '',
         file: null,

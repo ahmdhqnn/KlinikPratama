@@ -27,7 +27,6 @@ export function ClinicalDocumentHeader({ clinic = {} }: { clinic?: ClinicProfile
             <strong className="clinical-unit">{headline}</strong>
             {clinic.address && <p>{clinic.address}</p>}
             {contact && <p>{contact}</p>}
-            {clinic.website && <p>{clinic.website}</p>}
             {registration && <p className="clinical-license">{registration}</p>}
         </div>
         <img className="clinical-logo" src="/logo_wonderful.png" alt="Wonderful Indonesia" />

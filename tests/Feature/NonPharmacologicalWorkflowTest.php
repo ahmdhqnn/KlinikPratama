@@ -72,7 +72,8 @@ class NonPharmacologicalWorkflowTest extends TestCase
             $this->post(route('pelayanan.tindakan.complete', [$visit, $treatment]), ['execution_result' => 'Terlalu dini'])->assertUnprocessable();
             $this->post(route('pelayanan.tindakan.start', $visit))->assertSessionHasNoErrors();
             $this->assertNotNull($visit->fresh()->tindakan_started_at);
-            $this->post(route('pelayanan.tindakan.complete', [$visit, $treatment]), ['execution_result' => 'Tindakan selesai, pasien toleransi baik'])->assertSessionHasNoErrors();
+            $this->post(route('pelayanan.tindakan.complete', [$visit, $treatment]), ['execution_result' => 'Tindakan selesai, pasien toleransi baik'])
+                ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.tindakan.index'));
             $this->assertDatabaseHas('tindakan_kunjungan', ['id' => $treatment->id, 'execution_status' => 'completed', 'performed_by' => $nurse->id]);
             $this->assertSame($medication ? 'farmasi' : 'selesai', $visit->fresh()->status);
             $this->get(route('pelayanan.tindakan.index', ['status' => 'completed', 'search' => $visit->no_kunjungan]))
@@ -112,13 +113,15 @@ class NonPharmacologicalWorkflowTest extends TestCase
         $this->assertSame(10, (int) $supply->fresh()->stok);
         [$first, $second] = $visit->tindakanKunjungan()->orderBy('id')->get()->all();
         $this->actingAs($nurse)->post(route('pelayanan.tindakan.start', $visit))->assertSessionHasNoErrors();
-        $this->post(route('pelayanan.tindakan.complete', [$visit, $first]), ['execution_result' => 'Luka dibersihkan dan ditutup'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.tindakan.complete', [$visit, $first]), ['execution_result' => 'Luka dibersihkan dan ditutup'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.tindakan.show', $visit));
         $this->assertSame('tindakan', $visit->fresh()->status);
         $this->assertSame(6, (int) $supply->fresh()->stok);
         $this->post(route('pelayanan.tindakan.complete', [$visit, $first]), ['execution_result' => 'Tidak boleh menimpa'])->assertSessionHasNoErrors();
         $this->assertSame('Luka dibersihkan dan ditutup', $first->fresh()->execution_result);
         $this->assertSame(6, (int) $supply->fresh()->stok);
-        $this->post(route('pelayanan.tindakan.complete', [$visit, $second]), ['execution_result' => 'Evaluasi selesai'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.tindakan.complete', [$visit, $second]), ['execution_result' => 'Evaluasi selesai'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.tindakan.index'));
         $this->assertSame('selesai', $visit->fresh()->status);
         $this->assertDatabaseCount('clinical_note_versions', 1);
         $this->assertSame(1, DB::table('clinical_audit_events')->where('action', 'nursing_procedure.started')->count());

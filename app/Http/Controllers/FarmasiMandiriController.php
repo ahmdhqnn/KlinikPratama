@@ -156,7 +156,7 @@ class FarmasiMandiriController extends Controller
     {
         $record = $workflow->handoverByPharmacist($request, $farmasiMandiri, $request->user(), $request->all());
 
-        return redirect()->route('farmasi.pemberian-obat.cetak', $record)->with('success', 'Obat telah diserahkan dan stok diperbarui.');
+        return redirect()->route('farmasi.pemberian-obat.index')->with('success', 'Obat telah diserahkan dan stok diperbarui. Bukti pemberian dapat dicetak dari daftar.');
     }
 
     public function cancel(Request $request, FarmasiMandiri $farmasiMandiri, DirectMedicineWorkflowService $workflow): RedirectResponse

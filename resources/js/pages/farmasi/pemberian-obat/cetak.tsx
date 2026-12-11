@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { Button } from '@/components/ui/button';
 import { PageHeaderWithActions } from '@/components/ui/page-header';
 import { printWithFonts } from '@/lib/print-typography';
@@ -97,11 +98,12 @@ export default function DirectDispensingPrint({
                         </section>
                     )}
 
-                    <footer className="mt-8 border-t border-neutral-200 pt-4 text-center text-xs leading-relaxed text-neutral-600">
+                    <p className="mt-8 border-t border-neutral-300 pt-4 text-center text-xs leading-relaxed text-neutral-600">
                         {record.doctorClinicalChecked && record.doctorCounselingGiven
                             ? 'Pengeluaran obat langsung telah diverifikasi secara medis oleh dokter sebelum penyerahan oleh apoteker.'
                             : 'Bukti ini berasal dari catatan lama; data verifikasi dokter tidak tersedia pada catatan tersebut.'}
-                    </footer>
+                    </p>
+                    <ClinicalDocumentFooter reference={record.number} description="Bukti ini memuat penyerahan obat langsung yang tercatat pada pelayanan farmasi." />
                 </article>
             </div>
             <style>{'@media print { body { background: white !important; } @page { margin: 16mm; } }'}</style>

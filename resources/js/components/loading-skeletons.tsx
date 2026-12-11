@@ -49,6 +49,9 @@ export function resolvePageSkeletonVariant(pathname: string): PageSkeletonVarian
     if (/^\/pelayanan\/pasien\/\d+$/.test(cleanPath)) {
         return 'patient-profile';
     }
+    if (/^\/pelayanan\/pasien\/\d+\/catatan\/[^/]+\/\d+$/.test(cleanPath)) {
+        return 'detail';
+    }
 
     if (
         /^\/pelayanan\/(?:pemeriksaan|screening|tindakan-perawat|farmasi)\/\d+(?:\/review)?$/.test(cleanPath) ||

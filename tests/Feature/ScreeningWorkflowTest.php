@@ -90,7 +90,7 @@ class ScreeningWorkflowTest extends TestCase
         $payload['triase_perawat'] = 'merah';
 
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)
-            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+            ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.screening.index'));
 
         $this->assertDatabaseHas('screening', ['kunjungan_id' => $visit->id, 'berat_badan' => null, 'tinggi_badan' => null, 'kesimpulan_triase' => 'merah', 'prioritas_layanan' => 'darurat']);
         $this->assertNotNull($visit->fresh()->screening->submitted_at);
@@ -201,7 +201,7 @@ class ScreeningWorkflowTest extends TestCase
 
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new',
             ...$this->payload(), 'risiko_medis_gigi' => ['tidak_ada'], 'status_alergi' => 'tidak_ada',
-        ])->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+        ])->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.screening.index'));
 
         $this->get(route('pelayanan.kunjungan.show', $visit))->assertInertia(fn (Assert $page) => $page
             ->where('visit.progress.1.done', true)
@@ -218,7 +218,7 @@ class ScreeningWorkflowTest extends TestCase
 
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('pelayanan.kunjungan.show', $visit));
+            ->assertRedirect(route('pelayanan.screening.index'));
 
         $this->get(route('pelayanan.screening.show', $visit))->assertInertia(fn (Assert $page) => $page
             ->where('visit.editable', true)

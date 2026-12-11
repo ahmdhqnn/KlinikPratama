@@ -48,7 +48,8 @@ export default function QueueTicket({
                     />
                 </div>
 
-                <article className="queue-ticket print-preview-paper mx-auto w-full max-w-md p-6 sm:p-8 print:p-0">
+                <article className="clinical-sheet print-preview-paper mx-auto w-full max-w-[210mm] min-h-[250mm] p-6 sm:p-10 print:min-h-0 print:p-0">
+                    <div className="queue-ticket mx-auto w-full max-w-[80mm]">
                     <ClinicalDocumentHeader clinic={clinic} />
                     <section className="py-5 text-center">
                         <h1 className="text-sm font-semibold uppercase tracking-wide text-neutral-950">{heading}</h1>
@@ -74,6 +75,7 @@ export default function QueueTicket({
                         </p>
                         <p>Bawa kartu identitas dan dokumen pemeriksaan sebelumnya. Urutan pelayanan mengikuti penilaian kondisi pasien oleh petugas.</p>
                     </footer>
+                    </div>
                 </article>
             </div>
         </>
