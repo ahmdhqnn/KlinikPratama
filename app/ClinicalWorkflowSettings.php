@@ -27,10 +27,14 @@ class ClinicalWorkflowSettings
             'practice_schedule_manage' => 'admin',
             'nurse_general_consent' => 'nonaktif',
             'umum_complaint_details' => 'nonaktif',
+            'umum_associated_symptoms' => 'perawat',
+            'umum_arrival_condition' => 'perawat',
             'umum_system_review' => 'dokter',
             'umum_nutrition_needs' => 'perawat',
             'umum_anthropometry_mode' => 'ringkas',
             'gigi_pain_details' => 'nonaktif',
+            'gigi_associated_symptoms' => 'perawat',
+            'gigi_arrival_condition' => 'nonaktif',
             'gigi_mucosa_observation' => 'perawat',
             'gigi_dental_history' => 'perawat',
             'gigi_additional_assessment' => 'perawat',
@@ -58,10 +62,14 @@ class ClinicalWorkflowSettings
             'practice_schedule_manage' => ['admin', 'pendaftaran', 'perawat', 'keduanya'],
             'nurse_general_consent' => ['nonaktif', 'aktif'],
             'umum_complaint_details' => ['nonaktif', 'perawat'],
+            'umum_associated_symptoms' => ['nonaktif', 'perawat'],
+            'umum_arrival_condition' => ['nonaktif', 'perawat'],
             'umum_system_review' => ['dokter', 'perawat', 'keduanya', 'nonaktif'],
             'umum_nutrition_needs' => ['perawat', 'nonaktif'],
             'umum_anthropometry_mode' => ['ringkas', 'lengkap'],
             'gigi_pain_details' => ['nonaktif', 'perawat'],
+            'gigi_associated_symptoms' => ['nonaktif', 'perawat'],
+            'gigi_arrival_condition' => ['nonaktif', 'perawat'],
             'gigi_mucosa_observation' => ['perawat', 'dokter', 'keduanya', 'nonaktif'],
             'gigi_dental_history' => ['perawat', 'nonaktif'],
             'gigi_additional_assessment' => ['perawat', 'nonaktif'],
@@ -152,7 +160,7 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
-        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent'];
+        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent', 'umum_associated_symptoms', 'gigi_associated_symptoms', 'umum_arrival_condition', 'gigi_arrival_condition'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],

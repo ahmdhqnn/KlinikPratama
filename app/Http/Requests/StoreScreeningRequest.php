@@ -70,6 +70,7 @@ class StoreScreeningRequest extends FormRequest
             'triaged_at' => ['exclude'],
             'assistance_reason' => [Rule::excludeIf($this->user()->role !== 'admin'), 'required', 'string', 'min:10', 'max:1000'],
             'tindakan' => ['sometimes', Rule::in($wasSubmitted ? ['kirim'] : ['draf', 'kirim'])],
+            'handover_enabled' => ['sometimes', 'boolean'],
             'petugas_id' => [Rule::excludeIf($this->user()->role === 'perawat'), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('poliklinik_id', $this->route('kunjungan')->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
             'keluhan' => [$required, 'string', 'max:5000'],
             'keluhan_tambahan' => ['nullable', 'string', 'max:5000'],

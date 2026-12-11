@@ -16,6 +16,25 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_closed_handover_does_not_write_new_notes_or_erase_saved_notes(): void
+    {
+        [$nurse, $visit] = $this->createVisitContext('umum');
+        $visit->screening->update(['general_assessment' => ['needs_status' => 'ada', 'needs' => 'Perlu bantuan mobilisasi'], 'pemeriksaan_fisik' => 'Catatan observasi lama']);
+
+        $this->actingAs($nurse)->post(route('pelayanan.screening.store', $visit), [
+            'tindakan' => 'draf', 'screening_revision' => $visit->screening->revisionToken(), 'handover_enabled' => false,
+            'keluhan' => 'Kontrol', 'lama_keluhan' => '1 hari', 'sumber_informasi' => 'pasien',
+            'general_assessment' => ['arrival' => 'mandiri', 'needs_status' => 'tidak_ada', 'needs' => 'Tidak boleh tersimpan'],
+            'pemeriksaan_fisik' => 'Catatan baru tidak diaktifkan',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $saved = $visit->screening->fresh();
+        $this->assertSame('mandiri', $saved->general_assessment['arrival']);
+        $this->assertSame('ada', $saved->general_assessment['needs_status']);
+        $this->assertSame('Perlu bantuan mobilisasi', $saved->general_assessment['needs']);
+        $this->assertSame('Catatan observasi lama', $saved->pemeriksaan_fisik);
+    }
+
     public function test_previous_history_prefills_both_clinics_without_copying_visit_measurements_or_notes(): void
     {
         foreach (['umum', 'gigi'] as $type) {
@@ -34,13 +53,15 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
                 'tinggi_badan' => 170, 'riwayat_perawatan_gigi' => 'Tambal gigi 26',
                 'general_assessment' => ['special_needs_status' => 'ada', 'special_needs' => 'Kursi roda', 'chronic' => 'Hipertensi', 'hospitalization_status' => 'ada', 'surgery_status' => 'tidak_ada'],
                 'keluhan' => 'Keluhan kemarin', 'td_sistole' => 160, 'nadi' => 90,
-                'berat_badan' => 70, 'triase_perawat' => 'kuning', 'catatan_triase' => 'Catatan lama',
+                'berat_badan' => 70, 'lingkar_perut' => 82, 'triase_perawat' => 'kuning', 'catatan_triase' => 'Catatan lama',
             ]);
 
             $this->actingAs($nurse)->get(route('pelayanan.screening.show', $visit))
                 ->assertInertia(fn (Assert $page) => $page
                     ->where('visit.historyPrefill.visitDate', today()->subDay()->format('d/m/Y'))
                     ->where('visit.historyPrefill.applied', true)
+                    ->where('visit.historyPrefill.measurements.weight', 70)
+                    ->where('visit.historyPrefill.measurements.waist', '82.0')
                     ->where('visit.screening.riwayat_alergi', 'Penisilin')
                     ->where('visit.screening.riwayat_penyakit', 'Hipertensi')
                     ->where('visit.screening.riwayat_kondisi_khusus', 'Riwayat rawat inap karena demam berdarah')
@@ -50,6 +71,7 @@ class NurseScreeningDraftAndNotificationTest extends TestCase
                     ->where('visit.screening.keluhan', null)
                     ->where('visit.screening.td_sistole', null)
                     ->where('visit.screening.berat_badan', null)
+                    ->where('visit.screening.lingkar_perut', null)
                     ->where('visit.screening.catatan_triase', null));
             if ($type === 'umum') {
                 $this->actingAs($nurse)->get(route('pelayanan.screening.show', $visit))

@@ -561,9 +561,10 @@ class ScreeningController extends Controller
                 'doctor' => $kunjungan->dokter?->nama ?? 'Belum ditentukan',
                 'maternalApplicable' => ClinicalSafetyService::isReproductiveAgeFemale($kunjungan->pasien),
                 'screening' => [...$screeningValues, 'hpht' => $kunjungan->screening?->hpht?->format('Y-m-d'), 'vitals_measured_at' => $kunjungan->screening?->vitals_measured_at?->format('Y-m-d\\TH:i'), 'triaged_at' => $kunjungan->screening?->triaged_at?->format('Y-m-d\\TH:i')],
-                'historyPrefill' => $previousVisit && $previousValues !== [] ? [
+                'historyPrefill' => $previousVisit && ($previousValues !== [] || $sourceScreening?->berat_badan !== null || $sourceScreening?->lingkar_perut !== null) ? [
                     'visitDate' => $previousVisit->tanggal?->format('d/m/Y'),
                     'values' => $previousValues,
+                    'measurements' => ['weight' => $sourceScreening?->berat_badan, 'waist' => $sourceScreening?->lingkar_perut],
                     'applied' => $autoApplyHistory,
                 ] : null,
                 'versions' => $kunjungan->screening?->versionSummaries() ?? [],
@@ -626,6 +627,8 @@ class ScreeningController extends Controller
         unset($data['screening_revision'], $data['revision_reason']);
         unset($data['general_consent_emergency_reason']);
         unset($data['tindakan'], $data['assistance_reason']);
+        $handoverEnabled = $data['handover_enabled'] ?? true;
+        unset($data['handover_enabled']);
         $data['konfirmasi_riwayat'] = $isDraft ? (bool) ($data['konfirmasi_riwayat'] ?? false) : true;
         foreach (Screening::SAFETY_FIELDS as $field) {
             $data[$field] = filled($data[$field] ?? null) ? trim($data[$field]) : null;
@@ -696,7 +699,7 @@ class ScreeningController extends Controller
         };
 
         $wasSubmitted = false;
-        DB::transaction(function () use ($data, $kunjungan, $request, $auditRecorder, $isDental, $isDraft, $nurse, $revision, $revisionReason, $requestId, $requestHash, &$wasSubmitted): void {
+        DB::transaction(function () use ($data, $kunjungan, $request, $auditRecorder, $isDental, $isDraft, $nurse, $revision, $revisionReason, $requestId, $requestHash, $handoverEnabled, &$wasSubmitted): void {
             $lockedVisit = Kunjungan::with(['screening', 'pemeriksaan'])->whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             abort_if($nurse && (int) $lockedVisit->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
             abort_unless($lockedVisit->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
@@ -814,6 +817,20 @@ class ScreeningController extends Controller
                 $data['alergi_verifikasi'] = $data['alergi_verifikasi'] ?: 'Perlu verifikasi: riwayat alergi berbeda atau belum dikonfirmasi. Riwayat tercatat: '.mb_substr($recordedAllergy, 0, 1000);
             }
             $previous = $lockedVisit->screening;
+            if (! $handoverEnabled) {
+                $handoverFields = GeneralAssessment::HANDOVER_FIELDS;
+                $general = $data['general_assessment'] ?? [];
+                foreach ($handoverFields as $field) {
+                    unset($general[$field]);
+                    if (array_key_exists($field, $previous?->general_assessment ?? [])) {
+                        $general[$field] = $previous->general_assessment[$field];
+                    }
+                }
+                $data['general_assessment'] = $general;
+                if (! $isDental) {
+                    $data['pemeriksaan_fisik'] = $previous?->pemeriksaan_fisik;
+                }
+            }
             if ($previous?->submitted_at && ! $previous->versions()->exists()) {
                 // Preserve legacy content without inventing its author or recording time.
                 $previous->versions()->create(['kind' => 'legacy_snapshot', 'petugas_id' => $previous->petugas_id, 'version' => 1, 'actor_id' => null, 'reason' => 'Salinan catatan lama sebelum revisi; metadata historis tidak tersedia.', 'payload' => $previous->attributesToArray(), 'recorded_at' => now()]);

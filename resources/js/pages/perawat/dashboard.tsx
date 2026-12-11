@@ -112,7 +112,7 @@ export default function NurseDashboard({ stats, visits, followUp, schedules, cli
                     <CardHeader className="border-b border-neutral-100">
                         <div className="flex items-start gap-3">
                             <span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardCheck className="size-5" /></span>
-                            <div><CardTitle>Kunjungan poli hari ini</CardTitle><CardDescription className="mt-1">Seluruh kunjungan hari ini di poliklinik Anda, termasuk yang sudah dilayani. Kunjungan terbaru tampil lebih dulu.</CardDescription></div>
+                            <div><CardTitle>Kunjungan poli hari ini</CardTitle><CardDescription className="mt-1">Menunggu pengkajian tampil lebih dulu menurut urutan pendaftaran. Kunjungan yang sudah dilayani tetap tersedia.</CardDescription></div>
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">

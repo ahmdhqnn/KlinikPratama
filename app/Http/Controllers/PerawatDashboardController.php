@@ -46,10 +46,14 @@ class PerawatDashboardController extends Controller
                 ->count(),
         ];
 
+        $pendingAssessment = "kunjungan.status IN ('menunggu', 'screening') AND kunjungan.kontrol_pending = false AND NOT EXISTS (SELECT 1 FROM screening WHERE screening.kunjungan_id = kunjungan.id AND screening.submitted_at IS NOT NULL)";
         $kunjungan = (clone $todayVisits)
             ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'screening', 'pemeriksaan:id,kunjungan_id,started_at,signed_at'])
             ->withExists(['tindakanKunjungan as has_pending_nurse_treatment' => fn ($query) => $query
                 ->where('execution_role', 'perawat')->where('execution_status', 'pending')])
+            ->orderByRaw("CASE WHEN {$pendingAssessment} THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN {$pendingAssessment} THEN kunjungan.created_at END ASC")
+            ->orderByRaw("CASE WHEN {$pendingAssessment} THEN kunjungan.id END ASC")
             ->latest('created_at')->latest('id')
             ->paginate(3)
             ->withQueryString();

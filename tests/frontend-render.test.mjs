@@ -487,11 +487,13 @@ test('general nursing form locks before start and presents each clinical input o
     const reused = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, status: 'screening', startedAt: '06/11/2026 09:00', screening: { status_alergi: 'ada', riwayat_alergi: 'Penisilin', tinggi_badan: 170 }, historyPrefill: { visitDate: '05/11/2026', values: { status_alergi: 'ada', riwayat_alergi: 'Penisilin', tinggi_badan: 170 }, applied: true } } });
     assert.match(reused, /Terisi dari kunjungan 05\/11\/2026 — Konfirmasi bila berubah/);
     assert.equal((reused.match(/id="konfirmasi_riwayat"/g) ?? []).length, 1);
-    assert.match(reused, /Tinggi badan terakhir: (?:<!-- -->)?170 cm/);
+    assert.match(reused, /Antropometri terakhir: BB/);
+    assert.match(reused, /TB (?:<!-- -->)?170 cm/);
     assert.ok(active.indexOf('id="skala_nyeri"') < active.indexOf('id="general-complaint_notes"'));
     const narrated = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, status: 'screening', startedAt: '06/11/2026 09:00', screening: { status_alergi: 'ada', riwayat_alergi: 'Amoxicillin', general_assessment: { systems: { neurological: { status: 'negative', notes: 'Kesemutan dilaporkan pasien' } } } } } });
-    assert.match(narrated, /Ringkasan sistem tubuh: Sistem Neurologis negatif setelah dikaji; catatan: Kesemutan dilaporkan pasien/);
-    for (const id of ['no-special-history', 'no-family-history', 'general-complaint_notes', 'general-systems_notes', 'pemeriksaan_fisik']) assert.match(active, new RegExp(`id="${id}"`));
+    assert.match(narrated, /Kesemutan dilaporkan pasien/);
+    for (const id of ['no-family-history', 'general-complaint_notes', 'general-systems_notes']) assert.match(active, new RegExp(`id="${id}"`));
+    assert.doesNotMatch(active, /id="no-special-history"|id="pemeriksaan_fisik"/);
     for (const id of ['keluhan', 'lama_keluhan', 'sumber_informasi', 'keluhan_tambahan', 'riwayat_obat', 'catatan_triase', 'alasan_pengukuran_tidak_lengkap']) {
         const count = (active.match(new RegExp(`id="${id}"`, 'g')) ?? []).length;
         assert.ok(count <= 1, `${id} must not be rendered twice`);
@@ -507,6 +509,33 @@ test('general nursing form locks before start and presents each clinical input o
     assert.equal(new Set(accompaniedIds).size, accompaniedIds.length, 'populated optional fields must also have unique IDs');
     assert.match(active, /id="general-arrival-mandiri"/);
     assert.match(active, /id="general-surgery_status-tidak_ada"/);
+});
+
+test('nurse optional sections follow each clinic setting and preserve saved observations', async () => {
+    const base = {
+        id: 34, number: 'KNJ-34', status: 'screening', editable: true, submitted: false,
+        clinic: 'Poli Umum', clinicType: 'umum', doctor: 'dr. Uji',
+        patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-34', gender: 'L', age: 30, bloodType: null, allergyHistory: null },
+        screening: {}, startedAt: '11/12/2026 08:00', triage: null, priority: null, printUrl: null,
+    };
+    const render = (clinicType, screening, workflowSettings) => renderPage('pelayanan/screening/show', {
+        visit: { ...base, clinicType, clinic: clinicType === 'gigi' ? 'Poli Gigi' : 'Poli Umum', screening },
+        staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji', workflowSettings,
+    });
+    const generalOff = await render('umum', {}, { umum_associated_symptoms: 'nonaktif', umum_arrival_condition: 'nonaktif' });
+    assert.doesNotMatch(generalOff, /id="keluhan_tambahan"|id="general-arrival-mandiri"/);
+    const generalOn = await render('umum', {}, { umum_associated_symptoms: 'perawat', umum_arrival_condition: 'perawat' });
+    assert.match(generalOn, /Gejala penyerta/);
+    assert.match(generalOn, /id="general-arrival-mandiri"/);
+    const dentalOff = await render('gigi', {}, { gigi_associated_symptoms: 'nonaktif', gigi_arrival_condition: 'nonaktif' });
+    assert.doesNotMatch(dentalOff, /id="keluhan_tambahan"|id="general-arrival-mandiri"/);
+    const dentalOn = await render('gigi', {}, { gigi_associated_symptoms: 'perawat', gigi_arrival_condition: 'perawat' });
+    assert.match(dentalOn, /Gejala penyerta/);
+    assert.match(dentalOn, /id="general-arrival-mandiri"/);
+    const existing = await render('umum', { keluhan_tambahan: 'Mual', general_assessment: { arrival: 'dibantu', hospitalization_status: 'ada' } }, { umum_associated_symptoms: 'nonaktif', umum_arrival_condition: 'nonaktif' });
+    assert.match(existing, /Mual/);
+    assert.match(existing, /id="general-arrival-dibantu"/);
+    assert.match(existing, /id="riwayat_kondisi_khusus"/);
 });
 function htmlElementById(html, id) {
     const idIndex = html.indexOf(`id="${id}"`);
@@ -542,15 +571,12 @@ test('general screening keeps inherited family history clear and separates optio
     assert.ok(markup.indexOf('id="penyakit_nama"') < markup.indexOf('id="riwayat_penyakit"'));
     assert.ok(markup.indexOf('id="riwayat_penyakit"') < markup.indexOf('id="penyakit_keterangan"'));
     assert.match(markup, /grid min-w-0 gap-4 md:grid-cols-2[^>]*><div class="min-w-0 md:col-span-2">[\s\S]*?id="penyakit_nama"/);
-    assert.ok(markup.indexOf('id="general-hospitalization_status-tidak_ada"') < markup.indexOf('id="riwayat_kondisi_khusus"'));
-    assert.ok(markup.indexOf('id="general-surgery_status-tidak_ada"') < markup.indexOf('id="riwayat_kondisi_khusus"'));
-    assert.ok(markup.indexOf('id="riwayat_kondisi_khusus"') < markup.indexOf('Status kehamilan dan menyusui'));
+    assert.match(markup, /id="general-hospitalization_status-tidak_ada"/);
+    assert.match(markup, /id="general-surgery_status-tidak_ada"/);
     const family = htmlElementById(markup, 'no-family-history');
     assert.match(family, /aria-checked="true"/);
     assert.match(family, /disabled=""/);
-    const special = htmlElementById(markup, 'no-special-history');
-    assert.match(special, /aria-checked="true"/);
-    assert.doesNotMatch(special, /disabled=""/);
+    assert.doesNotMatch(markup, /id="no-special-history"|id="riwayat_kondisi_khusus"/);
     assert.match(markup, /Riwayat tersimpan/);
     assert.match(markup, /Rawat inap: /);
     assert.match(markup, /Pernah menjalani operasi: /);
@@ -559,9 +585,7 @@ test('general screening keeps inherited family history clear and separates optio
     assert.match(html, /id="status_riwayat_obat-ada"/);
     assert.match(html, /id="status_riwayat_obat-tidak_ada"/);
     assert.match(html, /id="status_riwayat_obat-belum_diketahui"/);
-    assert.match(html, /id="section-handover"/);
-    assert.match(html, /<details[^>]*id="section-handover"/);
-    assert.doesNotMatch(html, /<details[^>]*open=""[^>]*id="section-handover"/);
+    assert.doesNotMatch(html, /id="general-handover_follow_up"/);
     assert.match(html, /rounded-xl border border-neutral-200 bg-neutral-50\/60 p-4 sm:p-5/);
 });
 
@@ -627,7 +651,7 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /id="lama_keluhan"/);
         assert.match(html, /id="konfirmasi_riwayat"/);
         assert.match(html, /Ringkasan dan serah terima/);
-        assert.match(html, /id="general-handover_follow_up"/);
+        assert.doesNotMatch(html, /id="general-handover_follow_up"/);
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length, 'nursing form IDs must be unique');
         assert.match(html, /role="checkbox"/);
@@ -5144,7 +5168,7 @@ test('clinical workflow settings streamline nurse screening and remove redundant
     assert.doesNotMatch(nurseHtml, /Ringkasan sistem tubuh/);
     assert.doesNotMatch(nurseHtml, /Nutrisi dan kebutuhan pasien/);
     assert.match(nurseHtml, /dicatat langsung pada tahap pemeriksaan dokter/);
-    assert.match(nurseHtml, /Pengkajian awal dikirim ke dokter/);
+    assert.doesNotMatch(nurseHtml, /Pengkajian awal dikirim ke dokter/);
     assert.match(nurseHtml, />Tutup<\/span>/);
 
     // When nutrition is enabled on nurse side, it appears right below Anthropometry and before Triage,

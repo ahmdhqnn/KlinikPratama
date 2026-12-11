@@ -82,10 +82,14 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $defaults = ClinicalWorkflowSettings::current();
 
         $this->assertSame('nonaktif', $defaults['umum_complaint_details']);
+        $this->assertSame('perawat', $defaults['umum_associated_symptoms']);
+        $this->assertSame('perawat', $defaults['umum_arrival_condition']);
         $this->assertSame('dokter', $defaults['umum_system_review']);
         $this->assertSame('perawat', $defaults['umum_nutrition_needs']);
         $this->assertSame('ringkas', $defaults['umum_anthropometry_mode']);
         $this->assertSame('nonaktif', $defaults['gigi_pain_details']);
+        $this->assertSame('perawat', $defaults['gigi_associated_symptoms']);
+        $this->assertSame('nonaktif', $defaults['gigi_arrival_condition']);
         $this->assertSame('perawat', $defaults['gigi_mucosa_observation']);
         $this->assertSame('perawat', $defaults['gigi_dental_history']);
         $this->assertSame('perawat', $defaults['gigi_nursing_diagnosis']);
@@ -124,10 +128,14 @@ class ClinicalWorkflowSettingsTest extends TestCase
             'pelaksana_ttv' => 'perawat',
             'clinical_workflow' => [
                 'umum_complaint_details' => 'perawat',
+                'umum_associated_symptoms' => 'nonaktif',
+                'umum_arrival_condition' => 'nonaktif',
                 'umum_system_review' => 'dokter',
                 'umum_nutrition_needs' => 'nonaktif',
                 'umum_anthropometry_mode' => 'lengkap',
                 'gigi_pain_details' => 'perawat',
+                'gigi_associated_symptoms' => 'nonaktif',
+                'gigi_arrival_condition' => 'perawat',
                 'gigi_mucosa_observation' => 'dokter',
                 'gigi_additional_assessment' => 'nonaktif',
                 'gigi_nursing_diagnosis' => 'nonaktif',
@@ -146,9 +154,13 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
         $saved = KlinikSetting::clinicalWorkflow();
         $this->assertSame('perawat', $saved['umum_complaint_details']);
+        $this->assertSame('nonaktif', $saved['umum_associated_symptoms']);
+        $this->assertSame('nonaktif', $saved['umum_arrival_condition']);
         $this->assertSame('nonaktif', $saved['umum_nutrition_needs']);
         $this->assertSame('lengkap', $saved['umum_anthropometry_mode']);
         $this->assertSame('perawat', $saved['gigi_pain_details']);
+        $this->assertSame('nonaktif', $saved['gigi_associated_symptoms']);
+        $this->assertSame('perawat', $saved['gigi_arrival_condition']);
         $this->assertSame('dokter', $saved['gigi_mucosa_observation']);
         $this->assertSame('nonaktif', $saved['gigi_nursing_diagnosis']);
         $this->assertSame('nonaktif', $saved['gigi_dhe']);

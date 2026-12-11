@@ -65,11 +65,11 @@ class NurseQueueBadgeTest extends TestCase
             ->where('stats.menunggu_ttv', 3)->where('stats.menunggu_tindakan', 1)
             ->where('stats.triase_darurat', 1)
             ->where('visits.total', 4)->has('visits.data', 3)->where('visits.lastPage', 2)
-            ->where('visits.data.1.actionType', 'detail')
-            ->where('visits.data.2.actionLabel', 'Lanjutkan pengkajian')
-            ->where('visits.data.0.actionType', 'procedure')
-            ->where('visits.data.0.actionLabel', 'Mulai tindakan')
-            ->where('visits.data.0.actionUrl', route('pelayanan.tindakan.show', $treatmentVisit).'#pelaksanaan-tindakan')
+            ->where('visits.data.0.number', $waiting->no_kunjungan)
+            ->where('visits.data.0.actionType', 'screening')
+            ->where('visits.data.1.actionLabel', 'Lanjutkan pengkajian')
+            ->where('visits.data.2.actionType', 'procedure')
+            ->where('visits.data.2.actionUrl', route('pelayanan.tindakan.show', $treatmentVisit).'#pelaksanaan-tindakan')
             ->where('clinicName', $clinic->nama)->has('schedules', 1)->where('schedules.0.clinic', $clinic->nama)->where('schedules.0.doctor', 'Dokter Poli'));
         $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page
             ->where('nurseQueues.assessment', 3)->where('nurseQueues.treatments', 1)
@@ -89,9 +89,10 @@ class NurseQueueBadgeTest extends TestCase
             ->where('stats.menunggu_ttv', 2)->where('stats.menunggu_tindakan', 0)
             ->where('stats.triase_darurat', 0)
             ->where('visits.total', 4)
-            ->where('visits.data.0.status', 'selesai')
-            ->where('visits.data.0.actionType', 'detail')
-            ->where('visits.data.0.actionUrl', route('pelayanan.kunjungan.show', $treatmentVisit)));
+            ->where('visits.data.0.number', 'OWN-PROGRESS')
+            ->where('visits.data.0.actionType', 'screening')
+            ->where('visits.data.1.actionType', 'detail')
+            ->where('visits.data.1.actionUrl', route('pelayanan.kunjungan.show', $treatmentVisit)));
         $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page
             ->where('nurseQueues.assessment', 2)->where('todayVisits.total', 1)->where('visits.total', 5));
         $this->get(route('pelayanan.tindakan.index'))->assertInertia(fn (Assert $page) => $page

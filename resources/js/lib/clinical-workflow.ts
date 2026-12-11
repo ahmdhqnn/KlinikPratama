@@ -10,10 +10,14 @@ export interface ClinicalWorkflowConfig {
     nurse_general_consent?: 'nonaktif' | 'aktif';
 
     umum_complaint_details: NurseOptionalAssignment;
+    umum_associated_symptoms: NurseOptionalAssignment;
+    umum_arrival_condition: NurseOptionalAssignment;
     umum_system_review: RoleAssignment;
     umum_nutrition_needs: NurseOptionalAssignment;
     umum_anthropometry_mode: AnthropometryMode;
     gigi_pain_details: NurseOptionalAssignment;
+    gigi_associated_symptoms: NurseOptionalAssignment;
+    gigi_arrival_condition: NurseOptionalAssignment;
     gigi_mucosa_observation: RoleAssignment;
     gigi_dental_history: NurseOptionalAssignment;
     gigi_additional_assessment: NurseOptionalAssignment;
@@ -34,10 +38,14 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     practice_schedule_manage: 'admin',
     nurse_general_consent: 'nonaktif',
     umum_complaint_details: 'nonaktif',
+    umum_associated_symptoms: 'perawat',
+    umum_arrival_condition: 'perawat',
     umum_system_review: 'dokter',
     umum_nutrition_needs: 'perawat',
     umum_anthropometry_mode: 'ringkas',
     gigi_pain_details: 'nonaktif',
+    gigi_associated_symptoms: 'perawat',
+    gigi_arrival_condition: 'nonaktif',
     gigi_mucosa_observation: 'perawat',
     gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
@@ -53,10 +61,14 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
 /** Legacy fallback when a component is rendered in isolation without workflowSettings prop. */
 export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     umum_complaint_details: 'perawat',
+    umum_associated_symptoms: 'perawat',
+    umum_arrival_condition: 'perawat',
     umum_system_review: 'perawat',
     umum_nutrition_needs: 'perawat',
     umum_anthropometry_mode: 'ringkas',
     gigi_pain_details: 'perawat',
+    gigi_associated_symptoms: 'perawat',
+    gigi_arrival_condition: 'perawat',
     gigi_mucosa_observation: 'perawat',
     gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
@@ -90,10 +102,14 @@ export function resolveClinicalWorkflow(
         practice_schedule_manage: config.practice_schedule_manage as ClinicalWorkflowConfig['practice_schedule_manage'] ?? defaultClinicalWorkflow.practice_schedule_manage,
         nurse_general_consent: config.nurse_general_consent as ClinicalWorkflowConfig['nurse_general_consent'] ?? defaultClinicalWorkflow.nurse_general_consent,
         umum_complaint_details: normalizeNurseHelper(config.umum_complaint_details, fallback.umum_complaint_details),
+        umum_associated_symptoms: normalizeNurseHelper(config.umum_associated_symptoms, fallback.umum_associated_symptoms),
+        umum_arrival_condition: normalizeNurseHelper(config.umum_arrival_condition, fallback.umum_arrival_condition),
         umum_system_review: (config.umum_system_review as RoleAssignment | undefined) ?? fallback.umum_system_review,
         umum_nutrition_needs: (config.umum_nutrition_needs as NurseOptionalAssignment | undefined) ?? fallback.umum_nutrition_needs,
         umum_anthropometry_mode: (config.umum_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.umum_anthropometry_mode,
         gigi_pain_details: normalizeNurseHelper(config.gigi_pain_details, fallback.gigi_pain_details),
+        gigi_associated_symptoms: normalizeNurseHelper(config.gigi_associated_symptoms, fallback.gigi_associated_symptoms),
+        gigi_arrival_condition: normalizeNurseHelper(config.gigi_arrival_condition, fallback.gigi_arrival_condition),
         gigi_mucosa_observation: (config.gigi_mucosa_observation as RoleAssignment | undefined) ?? fallback.gigi_mucosa_observation,
         gigi_dental_history: (config.gigi_dental_history as NurseOptionalAssignment | undefined) ?? fallback.gigi_dental_history,
         gigi_additional_assessment: (config.gigi_additional_assessment as NurseOptionalAssignment | undefined) ?? fallback.gigi_additional_assessment,

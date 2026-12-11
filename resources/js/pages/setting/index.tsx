@@ -393,6 +393,13 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         </Select>
                                     </WorkflowSettingRow>
 
+                                    <WorkflowSettingRow badge="Default: Perawat" description="Pilihan gejala yang menyertai keluhan utama. Catatan lama tetap terbaca jika bagian dinonaktifkan." error={wfErrors['clinical_workflow.umum_associated_symptoms']} htmlFor="wf-umum-associated" title="Gejala penyerta">
+                                        <Select id="wf-umum-associated" value={workflowForm.data.clinical_workflow.umum_associated_symptoms} onChange={event => updateWorkflowKey('umum_associated_symptoms', event.target.value as NurseOptionalAssignment)}>{nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow badge="Default: Perawat" description="Cara pasien tiba dan informasi pendamping pada kunjungan ini." error={wfErrors['clinical_workflow.umum_arrival_condition']} htmlFor="wf-umum-arrival" title="Kondisi kedatangan">
+                                        <Select id="wf-umum-arrival" value={workflowForm.data.clinical_workflow.umum_arrival_condition} onChange={event => updateWorkflowKey('umum_arrival_condition', event.target.value as NurseOptionalAssignment)}>{nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+                                    </WorkflowSettingRow>
+
                                     <WorkflowSettingRow
                                         badge="Default: Dokter"
                                         description="Pengkajian sistem tubuh (ROS) dapat diisi perawat, dokter, keduanya, atau dinonaktifkan."
@@ -468,6 +475,13 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         >
                                             {nurseHelperOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                         </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow badge="Default: Perawat" description="Pilihan gejala yang menyertai keluhan gigi. Catatan lama tetap terbaca jika bagian dinonaktifkan." error={wfErrors['clinical_workflow.gigi_associated_symptoms']} htmlFor="wf-gigi-associated" title="Gejala penyerta">
+                                        <Select id="wf-gigi-associated" value={workflowForm.data.clinical_workflow.gigi_associated_symptoms} onChange={event => updateWorkflowKey('gigi_associated_symptoms', event.target.value as NurseOptionalAssignment)}>{nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+                                    </WorkflowSettingRow>
+                                    <WorkflowSettingRow badge="Default: Nonaktif" description="Cara pasien tiba dan informasi pendamping bila perlu dicatat di Poli Gigi." error={wfErrors['clinical_workflow.gigi_arrival_condition']} htmlFor="wf-gigi-arrival" title="Kondisi kedatangan">
+                                        <Select id="wf-gigi-arrival" value={workflowForm.data.clinical_workflow.gigi_arrival_condition} onChange={event => updateWorkflowKey('gigi_arrival_condition', event.target.value as NurseOptionalAssignment)}>{nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
