@@ -95,7 +95,7 @@ class AuditClinicProvenanceTest extends TestCase
         $actor = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $local->id]);
         app(KepesertaanRegistry::class)->save([
             'nama' => 'Synthetic Member', 'nip' => '198501152010121027', 'kategori' => 'asn', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Unit Sintetis', 'tempat_lahir' => 'Jakarta', 'tanggal_lahir' => '1985-01-15', 'jenis_kelamin' => 'L',
+            'unit_kerja' => 'SETMEN', 'tempat_lahir' => 'Jakarta', 'tanggal_lahir' => '1985-01-15', 'jenis_kelamin' => 'L',
             'agama' => 'Islam', 'alamat' => 'Alamat sintetis', 'hak_layanan' => true, 'referensi_bukti' => 'Bukti sintetis',
         ], $actor);
         $actor->update(['poliklinik_id' => $other->id]);

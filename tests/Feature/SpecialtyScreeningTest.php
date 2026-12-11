@@ -55,6 +55,53 @@ class SpecialtyScreeningTest extends TestCase
         );
     }
 
+    public function test_dental_nursing_diagnosis_and_education_reach_handover_and_print(): void
+    {
+        $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'GIGI-ASUH', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $this->assignNurse($nurse, $clinic);
+        $patient = Pasien::create(['no_rm' => 'RM-GIGI-ASUH', 'nama' => 'Pasien Gigi']);
+        $visit = $this->makeVisit('KNJ-GIGI-ASUH', $patient, $clinic);
+
+        $payload = [
+            ...$this->validScreeningPayload(),
+            'status_riwayat_penyakit' => 'ada',
+            'risiko_medis_gigi' => ['kanker', 'gastritis'],
+            'keluhan_tambahan' => 'Sulit menelan',
+            'triase_perawat' => 'merah',
+            'diagnosa_asuhan_gigi' => ['integritas_mukosa', 'pengetahuan'],
+            'dhe_status' => 'ya',
+            'dhe_catatan' => 'Edukasi menyikat gigi dua kali sehari; pasien dapat mengulang langkahnya.',
+        ];
+        $this->actingAs($nurse)->beginNursingAssessment($visit)
+            ->post(route('pelayanan.kunjungan.screening.store', $visit), $payload)
+            ->assertSessionHasNoErrors();
+
+        $screening = $visit->fresh()->screening;
+        $this->assertSame('merah', $screening->kesimpulan_triase);
+        $this->assertSame(['integritas_mukosa', 'pengetahuan'], $screening->diagnosa_asuhan_gigi);
+        $this->assertSame('Ya', $screening->handoverSummary()['Pelaksanaan DHE']);
+        $this->assertStringContainsString('Gastritis', $screening->reportedMedicalHistory());
+        $this->get(route('pelayanan.screening.print', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('document.sections.dental.Pelaksanaan DHE', 'Ya')
+            ->where('document.sections.dental.Catatan DHE', $payload['dhe_catatan'])
+            ->where('document.sections.dental.Diagnosis asuhan kesehatan gigi dan mulut', $screening->handoverSummary()['Diagnosis asuhan kesehatan gigi dan mulut']));
+
+        $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), [
+            ...$payload,
+            'revision_reason' => 'Koreksi daftar diagnosis asuhan',
+            'screening_revision' => $screening->revisionToken(),
+            'diagnosa_asuhan_gigi' => ['diagnosis_tidak_ada'],
+        ])->assertSessionHasErrors('diagnosa_asuhan_gigi.0');
+
+        $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), [
+            ...$payload,
+            'revision_reason' => 'Koreksi status edukasi pasien',
+            'screening_revision' => $screening->revisionToken(),
+            'dhe_status' => 'tidak',
+        ])->assertSessionHasErrors('dhe_catatan');
+    }
+
     public function test_nurse_returns_to_accessible_dashboard_from_screened_visit_detail(): void
     {
         $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
@@ -334,7 +381,7 @@ class SpecialtyScreeningTest extends TestCase
         $this->assignNurse($nurse, $clinic);
         $patient = Pasien::create(['no_rm' => 'RM-GIGI-VIS', 'nama' => 'Pasien Visual Gigi']);
         $visit = $this->makeVisit('KNJ-GIGI-VIS', $patient, $clinic);
-        $payload = [...$this->validScreeningPayload(), 'extraoral_symmetry' => 'asymmetric', 'extraoral_swelling' => 'present', 'dental_red_flags' => ['swallowing'], 'extraoral_notes' => 'Ringkasan otomatis. Asimetri wajah (+). Edema ekstraoral (+). Tanda bahaya gigi / mulut: Sulit menelan.', 'dental_medication_categories' => ['antiplatelet', 'antihypertensive'], 'riwayat_obat' => 'Obat rutin menurut pasien', 'riwayat_perawatan_gigi' => 'Pernah cabut gigi', 'kebiasaan_gigi' => 'Mengunyah satu sisi'];
+        $payload = [...$this->validScreeningPayload(), 'triase_perawat' => 'merah', 'extraoral_symmetry' => 'asymmetric', 'extraoral_swelling' => 'present', 'dental_red_flags' => ['swallowing'], 'extraoral_notes' => 'Ringkasan otomatis. Asimetri wajah (+). Edema ekstraoral (+). Tanda bahaya gigi / mulut: Sulit menelan.', 'dental_medication_categories' => ['antiplatelet', 'antihypertensive'], 'riwayat_obat' => 'Obat rutin menurut pasien', 'riwayat_perawatan_gigi' => 'Pernah cabut gigi', 'kebiasaan_gigi' => 'Mengunyah satu sisi'];
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $screening = $visit->fresh()->screening;
         $this->assertSame('asymmetric', $screening->extraoral_symmetry);
@@ -356,7 +403,7 @@ class SpecialtyScreeningTest extends TestCase
         $revision = $screening->revisionToken();
         $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'dental_medication_categories' => ['none', 'antiplatelet']])
             ->assertSessionHasErrors('dental_medication_categories');
-        $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'dental_red_flags' => ['none'], 'screening_revision' => $revision])->assertSessionHasNoErrors();
+        $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'triase_perawat' => 'kuning', 'dental_red_flags' => ['none'], 'screening_revision' => $revision])->assertSessionHasNoErrors();
         $this->beginNursingAssessment($visit)->post(route('pelayanan.kunjungan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'screening_revision' => $revision])
             ->assertSessionHasErrors('screening_revision');
         $this->assertSame('kuning', $screening->fresh()->kesimpulan_triase);

@@ -1,3 +1,5 @@
+import { SearchSelect } from '@/components/ui/search-select';
+import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
 import { DirectMedicinePatientPicker, type DirectMedicinePatient } from '@/components/obat-langsung/direct-medicine-patient-picker';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,7 @@ import { AlertTriangle, ClipboardCheck, Pill } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 interface Medicine {
+    quantityChoices?: number[]; code?: string; ingredients?: string | null;
     id: number;
     name: string;
     unit: string;
@@ -117,30 +120,10 @@ export default function DirectDispensing({
                         <form className="space-y-6" onSubmit={submit}>
                             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                                 <Field className="md:col-span-2" error={form.errors.obat_id} htmlFor="direct-medicine" label="Obat dari stok klinik" required>
-                                    <Select
-                                        id="direct-medicine"
-                                        onChange={(event) => form.setData('obat_id', event.target.value)}
-                                        required
-                                        value={form.data.obat_id}
-                                    >
-                                        <option value="">Pilih obat</option>
-                                        {medicines.map((item) => (
-                                            <option disabled={item.stock < 1} key={item.id} value={item.id}>
-                                                {item.name} · {item.stock >= 1 ? `stok layak pakai ${item.stock} ${item.unit}` : 'stok layak pakai kurang dari 1 satuan'}
-                                            </option>
-                                        ))}
-                                    </Select>
+                                    <SearchSelect id="direct-medicine" value={form.data.obat_id} required placeholder="Cari nama, kode, atau kandungan obat" options={medicines.map((item) => ({ value: String(item.id), label: `${item.name} · stok ${item.stock} ${item.unit ?? ''}`, keywords: `${item.code ?? ''} ${item.ingredients ?? ''}`, disabled: item.stock < 1 || !item.unit }))} onChange={(id) => { if (id !== form.data.obat_id) form.setData((data) => ({ ...data, obat_id: id, jumlah: '', aturan_pakai: '' })); }} />
                                 </Field>
                                 <Field error={form.errors.jumlah} htmlFor="direct-quantity" label="Jumlah" required>
-                                    <Input
-                                        id="direct-quantity"
-                                        max={medicine ? Math.floor(medicine.stock) : undefined}
-                                        min="1"
-                                        onChange={(event) => form.setData('jumlah', event.target.value)}
-                                        required
-                                        type="number"
-                                        value={form.data.jumlah}
-                                    />
+                                    <MedicineQuantity id="direct-quantity" value={form.data.jumlah} onChange={(value) => form.setData('jumlah', value)} unit={medicine?.unit} quantities={medicine?.quantityChoices} maximum={medicine ? Math.floor(medicine.stock) : undefined} />
                                 </Field>
                                 <Field htmlFor="direct-unit" label="Satuan">
                                     <Input id="direct-unit" placeholder="Terisi dari obat" readOnly value={medicine?.unit ?? ''} />

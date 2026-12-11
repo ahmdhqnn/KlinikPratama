@@ -121,7 +121,7 @@ class ProcedureConsentController extends Controller
             'signer_relationship' => [Rule::requiredIf($patientDecision), 'nullable', Rule::in(['patient', 'parent', 'spouse', 'guardian', 'other'])],
             'representative_verification' => [Rule::requiredIf($patientDecision && $request->input('signer_relationship') !== 'patient'), 'nullable', 'string', 'min:10', 'max:1000'],
             'witness_name' => [Rule::requiredIf(! $startSignature && $request->input('decision') === 'accepted'), 'nullable', 'string', 'max:150'],
-            'reason' => [Rule::requiredIf(! $oralDecision), 'nullable', 'string', 'min:20', 'max:2000'],
+            'reason' => [Rule::requiredIf(! $oralDecision), 'nullable', 'string', 'max:2000'],
             'explanation' => [Rule::requiredIf(! $classificationOnly), 'array:indication,method,benefits,risks,alternatives,without_procedure,prognosis'],
             'explanation.*' => ['required', 'string', 'min:3', 'max:3000'],
             'evidence' => [$startSignature ? 'prohibited' : Rule::requiredIf($patientDecision && ! $oralDecision), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:5120'],

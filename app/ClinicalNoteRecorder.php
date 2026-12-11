@@ -29,6 +29,7 @@ class ClinicalNoteRecorder
             'riwayat_perawatan_gigi' => ClinicalAnswer::normalize($examination->riwayat_perawatan_gigi),
             'kebiasaan_gigi' => ClinicalAnswer::normalize($examination->kebiasaan_gigi),
             'anamnesis' => ClinicalAnswer::normalize($examination->anamnesis),
+            'keluhan_lokal' => ClinicalAnswer::normalize($examination->keluhan_lokal),
             'riwayat_penyakit_sekarang' => ClinicalAnswer::normalize($examination->riwayat_penyakit_sekarang),
             'riwayat_penyakit_dahulu' => ClinicalAnswer::normalize($examination->riwayat_penyakit_dahulu),
             'riwayat_penyakit_keluarga' => ClinicalAnswer::normalize($examination->riwayat_penyakit_keluarga),

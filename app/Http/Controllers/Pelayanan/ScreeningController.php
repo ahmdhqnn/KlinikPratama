@@ -96,7 +96,7 @@ class ScreeningController extends Controller
                 'date' => $visit->tanggal?->format('d/m/Y') ?? 'Belum diisi',
                 'patient' => $visit->pasien?->nama ?? 'Belum diisi',
                 'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
-                'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
+                'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $visit->layananPoli?->kode,
                 'status' => $visit->status,
                 'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                 'hasScreening' => $visit->screening !== null,
@@ -325,7 +325,7 @@ class ScreeningController extends Controller
                 ],
                 'visitNumber' => $kunjungan->no_kunjungan,
                 'clinicName' => $kunjungan->poliklinik?->nama ?? 'Poliklinik',
-                'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
+                'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $kunjungan->layananPoli?->kode,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'doctorName' => $kunjungan->dokter?->nama,
                 'nurseName' => $screening->petugas?->nama,
@@ -348,11 +348,11 @@ class ScreeningController extends Controller
                         'Lama keluhan' => $screening->lama_keluhan,
                         'Keluhan tambahan' => $screening->keluhan_tambahan,
                         'Status riwayat penyakit' => filled($screening->status_riwayat_penyakit) ? $choice($screening->status_riwayat_penyakit) : null,
-                        'Riwayat penyakit' => $screening->status_riwayat_penyakit === 'belum_diketahui' ? null : $joinValues(
+                        'Riwayat penyakit' => $screening->status_riwayat_penyakit === 'belum_diketahui' ? null : implode(' — ', array_unique(array_filter([
                             $screening->reportedMedicalHistory(),
                             $handover['Nama penyakit'],
                             $handover['Keterangan riwayat penyakit'],
-                        ),
+                        ], fn (?string $value): bool => filled($value)))),
                         'Status penggunaan obat' => match ($screening->status_riwayat_obat) {
                             'ada' => 'Ada obat yang digunakan',
                             'tidak_ada' => 'Tidak menggunakan obat',
@@ -369,7 +369,8 @@ class ScreeningController extends Controller
                         'Jenis / reaksi alergi' => $joinValues($screening->alergi_jenis, $screening->alergi_reaksi),
                         'Tingkat keparahan alergi' => $screening->alergi_keparahan,
                         'Catatan verifikasi alergi' => $screening->alergi_verifikasi,
-                        'Kondisi khusus, operasi, atau rawat inap yang relevan' => $screening->riwayat_kondisi_khusus,
+                        'Kondisi khusus, operasi, atau rawat inap yang relevan' => $kunjungan->poliklinik?->jenis === 'gigi' ? null : $screening->riwayat_kondisi_khusus,
+                        'Riwayat infeksi yang diketahui' => $kunjungan->poliklinik?->jenis === 'gigi' ? ($handover['Riwayat infeksi atau bengkak'] ?? null) : null,
                     ]),
                     'vitals' => $presentRows([
                         'Waktu pencatatan TTV' => $screening->vitals_measured_at?->format('d/m/Y H:i'),
@@ -402,17 +403,19 @@ class ScreeningController extends Controller
                         'Catatan penapisan' => $screening->catatan_triase,
                     ]),
                     'dental' => $kunjungan->poliklinik?->jenis === 'gigi' ? $presentRows([
-                        'Kondisi kesehatan yang perlu diketahui dokter gigi' => $screening->risiko_medis_gigi ? implode(', ', array_map(fn (string $value): string => $value === 'lainnya' && filled($screening->risiko_medis_gigi_lainnya) ? $screening->risiko_medis_gigi_lainnya : $choice($value), $screening->risiko_medis_gigi)) : null,
+                        'Kondisi kesehatan yang perlu diketahui dokter gigi' => $handover['Kondisi kesehatan yang perlu diketahui dokter gigi'] ?? null,
                         ...$screening->dentalObservationSummary(),
                         ...array_filter($handover, fn ($value, $key): bool => str_starts_with($key, 'Observasi mukosa') || in_array($key, ['Kelainan mukosa yang ditemukan', 'Kebiasaan gigi dan mulut yang dilaporkan'], true), ARRAY_FILTER_USE_BOTH),
                         ...array_intersect_key($handover, array_flip(['Keterangan tanda bahaya lainnya', 'Keterangan kondisi sistemik lainnya', 'Keterangan pemicu lainnya', 'Keterangan infeksi lainnya', 'Keterangan obat lainnya', 'Karakter dan penjalaran nyeri', 'Hal yang mengurangi nyeri', 'Dampak nyeri pada aktivitas atau tidur', 'Observasi awal mulut dan rahang', 'Perawatan mulut dan kebiasaan sehari-hari'])),
                         'Riwayat perawatan gigi' => $screening->riwayat_perawatan_gigi,
-                        'Kebiasaan terkait gigi dan mulut' => $screening->kebiasaan_gigi,
+                        'Kebiasaan terkait gigi dan mulut' => $handover['Kebiasaan terkait gigi dan mulut'] ?? null,
                         'Lokasi keluhan / nyeri' => $screening->lokasi_nyeri_gigi,
                         'Pemicu keluhan' => $screening->pemicu_nyeri_gigi ? implode(', ', array_map(fn (string $value): string => $value === 'lainnya' && filled($screening->pemicu_nyeri_gigi_lainnya) ? $screening->pemicu_nyeri_gigi_lainnya : $choice($value), $screening->pemicu_nyeri_gigi)) : null,
                         'Pola / lama keluhan' => $screening->durasi_keluhan_gigi,
-                        'Riwayat infeksi atau bengkak' => $screening->riwayat_infeksi_gigi ? implode(', ', array_map(fn (string $value): string => $value === 'infeksi_lain' && filled($screening->riwayat_infeksi_gigi_lainnya) ? $screening->riwayat_infeksi_gigi_lainnya : $choice($value), $screening->riwayat_infeksi_gigi)) : null,
                         'Catatan untuk dokter gigi' => $screening->catatan_medis_gigi,
+                        'Diagnosis asuhan kesehatan gigi dan mulut' => $handover['Diagnosis asuhan kesehatan gigi dan mulut'] ?? null,
+                        'Pelaksanaan DHE' => $handover['Pelaksanaan DHE'] ?? null,
+                        'Catatan DHE' => $handover['Catatan DHE'] ?? null,
                     ]) : [],
                     'general' => $generalPrintRows,
                     'additional' => $presentRows([
@@ -449,7 +452,7 @@ class ScreeningController extends Controller
             'pola_pernapasan', 'kesadaran', 'risiko_jatuh_visual',
             'riwayat_penyakit_keluarga', 'skala_nyeri', 'lokasi_nyeri_gigi', 'pemicu_nyeri_gigi',
             'durasi_keluhan_gigi', 'risiko_medis_gigi', 'riwayat_infeksi_gigi', 'catatan_medis_gigi',
-            'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'keluhan_tambahan', 'lama_keluhan', 'riwayat_obat', 'status_alergi',
+            'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'diagnosa_asuhan_gigi', 'dhe_status', 'dhe_catatan', 'keluhan_tambahan', 'lama_keluhan', 'riwayat_obat', 'status_alergi',
             'status_riwayat_penyakit', 'konfirmasi_riwayat', 'sumber_informasi', 'alasan_pengukuran_tidak_lengkap',
             'triase_perawat', 'catatan_triase', 'pemeriksaan_fisik',
         ];
@@ -473,7 +476,7 @@ class ScreeningController extends Controller
         ];
         if ($kunjungan->poliklinik?->jenis === 'gigi' && $previousVisit?->poliklinik?->jenis === 'gigi') {
             array_push($carryFields, 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'kebiasaan_gigi_opsi',
-                'risiko_medis_gigi', 'risiko_medis_gigi_lainnya', 'riwayat_infeksi_gigi', 'riwayat_infeksi_gigi_lainnya',
+                'risiko_medis_gigi', 'risiko_medis_gigi_lainnya', 'riwayat_infeksi_gigi', 'riwayat_infeksi_gigi_lainnya', 'kebiasaan_perawatan_mulut',
                 'dental_medication_categories', 'dental_medication_categories_other');
         }
         $sourceScreening = $previousVisit?->screening?->submitted_at ? $previousVisit->screening : null;
@@ -553,7 +556,7 @@ class ScreeningController extends Controller
                     'bloodType' => $kunjungan->pasien?->golongan_darah,
                     'allergyHistory' => $this->allergies->recordedBeforeVisit($kunjungan)['riwayat_alergi'] ?? $screeningValues['riwayat_alergi'],
                 ],
-                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
+                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $kunjungan->layananPoli?->kode,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'doctor' => $kunjungan->dokter?->nama ?? 'Belum ditentukan',
                 'maternalApplicable' => ClinicalSafetyService::isReproductiveAgeFemale($kunjungan->pasien),
@@ -673,8 +676,24 @@ class ScreeningController extends Controller
         }
 
         $data['kunjungan_id'] = $kunjungan->id;
-        $data['triase_perawat'] = null;
-        [$data['kesimpulan_triase'], $data['prioritas_layanan']] = $this->determineTriage($data, $isDental);
+        $emergencyIndicators = app(ClinicalSafetyService::class)->evaluateNumericTriage($data, $isDental)['emergency']
+            || ($isDental && (str_contains($data['keluhan_tambahan'] ?? '', 'Sulit menelan') || str_contains($data['keluhan_tambahan'] ?? '', 'Sulit bernapas')))
+            || ($isDental && (bool) array_intersect($data['dental_red_flags'] ?? [], ['breathing', 'swallowing', 'rapid_swelling', 'severe_allergy', 'heavy_bleeding', 'critical_vitals']))
+            || ($data['nyeri_dada'] ?? null) === 'ya'
+            || ($data['kejang'] ?? null) === 'ya'
+            || ($data['nadi_teraba'] ?? null) === 'tidak_teraba'
+            || ($data['kesadaran'] ?? null) === 'tidak_sadar'
+            || ($data['pola_pernapasan'] ?? null) === 'tidak_normal';
+        $selectedTriage = $data['triase_perawat'] ?? null;
+        $previousTriage = $kunjungan->screening?->kesimpulan_triase;
+        $previouslySubmitted = $kunjungan->screening?->submitted_at !== null;
+        if (! $isDraft && $emergencyIndicators && ($selectedTriage ?: ($previouslySubmitted ? $previousTriage : null)) !== 'merah') {
+            throw ValidationException::withMessages(['triase_perawat' => 'Ada tanda bahaya darurat. Tinjau kondisi pasien dan pilih triase merah sebelum meneruskan pengkajian.']);
+        }
+        $data['kesimpulan_triase'] = $selectedTriage ?: ($previouslySubmitted ? $previousTriage : null);
+        $data['prioritas_layanan'] = match ($data['kesimpulan_triase']) {
+            'merah' => 'darurat', 'kuning' => 'segera', 'hijau' => 'normal', default => null,
+        };
 
         $wasSubmitted = false;
         DB::transaction(function () use ($data, $kunjungan, $request, $auditRecorder, $isDental, $isDraft, $nurse, $revision, $revisionReason, $requestId, $requestHash, &$wasSubmitted): void {
@@ -733,7 +752,7 @@ class ScreeningController extends Controller
             }
             // These are server recording times, not inferred historical measurement times.
             // Revisions of unrelated history must not change an observation's timestamp.
-            foreach (['vitals_measured_at' => ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi', 'spo2'], 'triaged_at' => ['nyeri_dada', 'kejang', 'nadi_teraba', 'pola_pernapasan', 'kesadaran', 'kondisi_psikiatri', 'risiko_jatuh_visual', 'general_assessment.general_condition', 'general_assessment.airway', 'general_assessment.circulation', 'dental_red_flags', 'extraoral_swelling']] as $timestamp => $fields) {
+            foreach (['vitals_measured_at' => ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi', 'spo2'], 'triaged_at' => ['triase_perawat']] as $timestamp => $fields) {
                 $recorded = false;
                 $changed = false;
                 foreach ($fields as $field) {
@@ -820,53 +839,5 @@ class ScreeningController extends Controller
     public function update(StoreScreeningRequest $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
     {
         return $this->store($request, $kunjungan, $auditRecorder);
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array{0: ?string, 1: ?string}
-     */
-    private function determineTriage(array $data, bool $isDental): array
-    {
-        $numericTriage = app(ClinicalSafetyService::class)->evaluateNumericTriage($data, $isDental);
-
-        $emergency = $numericTriage['emergency']
-            || (bool) array_intersect($data['dental_red_flags'] ?? [], ['breathing', 'swallowing', 'rapid_swelling', 'severe_allergy', 'heavy_bleeding', 'critical_vitals'])
-            || ($data['nyeri_dada'] ?? null) === 'ya'
-            || ($data['kejang'] ?? null) === 'ya'
-            || ($data['nadi_teraba'] ?? null) === 'tidak_teraba'
-            || ($data['kesadaran'] ?? null) === 'tidak_sadar'
-            || ($data['pola_pernapasan'] ?? null) === 'tidak_normal';
-
-        if ($emergency) {
-            return ['merah', 'darurat'];
-        }
-
-        $generalNeedsReview = ! $isDental && (($data['general_assessment']['general_condition'] ?? null) === 'lemah' || in_array('perlu_penilaian', [$data['general_assessment']['airway'] ?? null, $data['general_assessment']['circulation'] ?? null], true));
-
-        $priority = $numericTriage['priority']
-            || $generalNeedsReview
-            || (! $isDental && ! empty($data['vitals_unmeasurable']))
-            || ($isDental && ! empty($data['dental_vitals_unmeasurable']))
-            || (bool) array_intersect($data['dental_red_flags'] ?? [], ['trismus', 'fever', 'trauma'])
-            || ($data['extraoral_swelling'] ?? null) === 'present'
-            || ($data['kondisi_psikiatri'] ?? null) === 'terganggu'
-            || ($data['kesadaran'] ?? null) === 'menurun'
-            || in_array($data['risiko_jatuh_visual'] ?? null, ['sedang', 'tinggi'], true);
-
-        if (! $priority && ! $isDental && in_array('belum_dinilai', [$data['general_assessment']['general_condition'] ?? null, $data['general_assessment']['airway'] ?? null, $data['general_assessment']['circulation'] ?? null], true)) {
-            return [null, null];
-        }
-
-        if (! $priority && ($isDental && ($data['dental_red_flags'] ?? []) !== ['none'])) {
-            return [null, null];
-        }
-
-        if (! $priority && ! collect(['nyeri_dada', 'kejang', 'nadi_teraba', 'pola_pernapasan', 'kesadaran', 'kondisi_psikiatri', 'risiko_jatuh_visual'])
-            ->every(fn (string $field): bool => filled($data[$field] ?? null))) {
-            return [null, null];
-        }
-
-        return $priority ? ['kuning', 'segera'] : ['hijau', 'normal'];
     }
 }

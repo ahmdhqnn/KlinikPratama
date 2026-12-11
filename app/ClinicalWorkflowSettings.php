@@ -34,6 +34,8 @@ class ClinicalWorkflowSettings
             'gigi_mucosa_observation' => 'perawat',
             'gigi_dental_history' => 'perawat',
             'gigi_additional_assessment' => 'perawat',
+            'gigi_nursing_diagnosis' => 'perawat',
+            'gigi_dhe' => 'perawat',
             'gigi_anthropometry_mode' => 'ringkas',
             'gigi_ohis' => false,
             'dokter_soap_tab' => false,
@@ -63,6 +65,8 @@ class ClinicalWorkflowSettings
             'gigi_mucosa_observation' => ['perawat', 'dokter', 'keduanya', 'nonaktif'],
             'gigi_dental_history' => ['perawat', 'nonaktif'],
             'gigi_additional_assessment' => ['perawat', 'nonaktif'],
+            'gigi_nursing_diagnosis' => ['perawat', 'nonaktif'],
+            'gigi_dhe' => ['perawat', 'nonaktif'],
             'gigi_anthropometry_mode' => ['ringkas', 'lengkap'],
         ];
     }
@@ -148,7 +152,7 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
-        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent'];
+        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],
@@ -175,6 +179,7 @@ class ClinicalWorkflowSettings
     {
         $mucosaSites = implode(',', array_keys(Screening::ORAL_AREAS));
         $allowedTopKeys = array_filter([
+            ($isGeneral || $isDental) ? 'encounter_scope' : null,
             $isGeneral ? 'complaint_details' : null,
             $isDental ? 'dental_pain' : null,
             $isDental ? 'mucosa_observation' : null,
@@ -187,6 +192,12 @@ class ClinicalWorkflowSettings
                 'array:'.implode(',', $allowedTopKeys),
             ],
         ];
+
+        $rules['clinical_assessment.encounter_scope'] = ['nullable', 'array:mode,reason,observation'];
+        $rules['clinical_assessment.encounter_scope.mode'] = ['nullable', Rule::in(['selective', 'counseling'])];
+        foreach (['reason', 'observation'] as $field) {
+            $rules['clinical_assessment.encounter_scope.'.$field] = ['nullable', 'string', 'max:3000'];
+        }
 
         if ($isGeneral) {
             $rules['clinical_assessment.complaint_details'] = ['nullable', 'array:location,character,pattern,triggers,relief,progression,progression_notes,pain_scale,notes'];
@@ -233,6 +244,9 @@ class ClinicalWorkflowSettings
         }
 
         $clean = [];
+        if (is_array($value['encounter_scope'] ?? null)) {
+            $clean['encounter_scope'] = array_intersect_key($value['encounter_scope'], array_flip(['mode', 'reason', 'observation']));
+        }
 
         if (isset($value['complaint_details']) && is_array($value['complaint_details'])) {
             $details = [];
@@ -317,6 +331,11 @@ class ClinicalWorkflowSettings
         }
 
         $rows = [];
+        if (($assessment['encounter_scope']['mode'] ?? null) === 'counseling') {
+            $rows['Cakupan pemeriksaan'] = 'Konseling/non-fisik; pemeriksaan organ tidak dilakukan';
+            $rows['Alasan tidak memeriksa fisik'] = $assessment['encounter_scope']['reason'] ?? '';
+            $rows['Observasi kondisi umum non-fisik'] = $assessment['encounter_scope']['observation'] ?? '';
+        }
         $progressionLabels = [
             'membaik' => 'Membaik',
             'menetap' => 'Menetap',

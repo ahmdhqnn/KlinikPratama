@@ -46,7 +46,7 @@ class InternalClinicFlowTest extends TestCase
         $this->assertSame('Jakarta', $employee->tempat_lahir);
         $this->assertSame('1990-01-01', $employee->tanggal_lahir?->toDateString());
         $this->assertNull($employee->rt);
-        $this->assertSame('Bagian Umum', $employee->unit_kerja);
+        $this->assertSame('SETMEN', $employee->unit_kerja);
         $this->assertNull($staff->pegawai_penanggung_id);
         $this->assertSame($actor->id, $employee->verified_by);
         $this->assertNull(app(HakLayananVerifier::class)->reason($staff));
@@ -56,7 +56,7 @@ class InternalClinicFlowTest extends TestCase
             ->component('kepesertaan/show')
             ->where('member.nik', '0000000000000001')
             ->where('member.tempatLahir', 'Jakarta')
-            ->where('member.unitKerja', 'Bagian Umum')
+            ->where('member.unitKerja', 'SETMEN')
         );
         $download = $this->get(route('kepesertaan.template'));
         $download->assertDownload('template-kepesertaan-internal.xlsx');
@@ -100,13 +100,13 @@ class InternalClinicFlowTest extends TestCase
         $this->put(route('kepesertaan.update', $member), [
             'nama' => $member->nama, 'nik' => $member->nik, 'nip' => $member->nip,
             'kategori' => 'asn', 'jenis_lainnya' => '', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Bagian Pelayanan', 'tempat_lahir' => 'Jakarta',
+            'unit_kerja' => 'D1', 'tempat_lahir' => 'Jakarta',
             'tanggal_lahir' => '1990-01-01', 'jenis_kelamin' => 'L', 'agama' => 'Islam',
             'alamat' => 'Jl. Contoh No. 1, Jakarta', 'hak_layanan' => true,
             'referensi_bukti' => 'Verifikasi ulang instansi',
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('Bagian Pelayanan', $member->fresh()->unit_kerja);
+        $this->assertSame('D1', $member->fresh()->unit_kerja);
         $this->assertSame('001', $member->fresh()->rt);
         $this->assertSame('Sukamaju', $member->fresh()->kelurahan);
         $this->get(route('kepesertaan.index'))->assertInertia(fn (Assert $page) => $page
@@ -179,14 +179,14 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_visit_captures_verified_entitlement_and_ignores_untrusted_fields(): void
     {
-        $this->travelTo('2026-10-16 09:00:00');
+        $this->travelTo('2026-10-15 09:00:00');
         $actor = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $member = Kepesertaan::factory()->create(['nik' => '0000000000000001']);
         $patient = Pasien::create(['no_rm' => 'RM-I-001', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
         $clinic = Poliklinik::create(['kode' => 'I-UMUM', 'nama' => 'Umum', 'jenis' => 'umum', 'is_active' => true]);
         LayananPoli::seedDefaults($clinic);
         $doctor = Nakes::create(['kode' => 'DR-INTERNAL', 'nama' => 'Dokter Internal', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
-        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
+        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'kamis', 'berlaku_mulai' => '2026-10-15', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $payload = ['pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->firstOrFail()->id, 'tanggal' => today()->toDateString(), 'jenis_pasien' => 'lama', 'verified_by' => 999];
         $this->actingAs($actor)->post(route('pelayanan.kunjungan.store'), $payload)->assertSessionHasNoErrors();
         $visit = Kunjungan::firstOrFail();
@@ -231,7 +231,7 @@ class InternalClinicFlowTest extends TestCase
         $payload = [
             'nama' => 'Pegawai Internal', 'nik' => '3273015205900001', 'nip' => '',
             'kategori' => 'lainnya', 'jenis_lainnya' => 'staf', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Unit Pelayanan', 'tempat_lahir' => 'Bandung', 'tanggal_lahir' => '1990-05-20',
+            'unit_kerja' => 'D1', 'tempat_lahir' => 'Bandung', 'tanggal_lahir' => '1990-05-20',
             'jenis_kelamin' => 'P', 'agama' => 'Islam', 'alamat' => 'Bandung',
             'hak_layanan' => true, 'referensi_bukti' => 'Daftar pegawai internal',
         ];
@@ -249,8 +249,8 @@ class InternalClinicFlowTest extends TestCase
         $this->actingAs($registration)->put(route('kepesertaan.update', $member), $payload)->assertForbidden();
         $this->delete(route('kepesertaan.destroy', $member))->assertForbidden();
 
-        $this->actingAs($admin)->put(route('kepesertaan.update', $member), [...$payload, 'unit_kerja' => 'Unit Baru'])->assertSessionHasNoErrors();
-        $this->assertSame('Unit Baru', $member->fresh()->unit_kerja);
+        $this->actingAs($admin)->put(route('kepesertaan.update', $member), [...$payload, 'unit_kerja' => 'D2'])->assertSessionHasNoErrors();
+        $this->assertSame('D2', $member->fresh()->unit_kerja);
         $patient = Pasien::create(['no_rm' => 'RM-INTERNAL-001', 'nama' => $member->nama, 'nik' => $member->nik, 'kepesertaan_id' => $member->id]);
         $this->delete(route('kepesertaan.destroy', $member))->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('kepesertaan', ['id' => $member->id]);
@@ -263,7 +263,7 @@ class InternalClinicFlowTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $payload = [
             'nama' => 'Peserta Uji', 'nik' => '3273015205900002', 'kategori' => 'lainnya',
-            'jenis_lainnya' => 'keluarga', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'Unit Uji',
+            'jenis_lainnya' => 'keluarga', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'SETMEN',
             'tempat_lahir' => 'Bandung', 'tanggal_lahir' => '1990-05-20', 'jenis_kelamin' => 'P',
             'agama' => 'Islam', 'alamat' => 'Bandung', 'hak_layanan' => true, 'referensi_bukti' => 'Uji',
         ];
@@ -279,7 +279,7 @@ class InternalClinicFlowTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $payload = [
             'nama' => 'Peserta Internal', 'nik' => '3273015205900003', 'kategori' => 'lainnya',
-            'jenis_lainnya' => 'Tenaga pendukung', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'Unit Pelayanan',
+            'jenis_lainnya' => 'Tenaga pendukung', 'status_kepegawaian' => 'aktif', 'unit_kerja' => 'D1',
             'tempat_lahir' => 'Bandung', 'tanggal_lahir' => '1990-05-20', 'jenis_kelamin' => 'P',
             'agama' => 'Islam', 'alamat' => 'Bandung', 'hak_layanan' => true, 'referensi_bukti' => 'Daftar pegawai internal',
         ];
@@ -311,7 +311,7 @@ class InternalClinicFlowTest extends TestCase
 
     public function test_existing_legacy_identity_cannot_be_duplicated_by_forging_registration_nik(): void
     {
-        $this->travelTo('2026-10-16 09:00:00');
+        $this->travelTo('2026-10-15 09:00:00');
         $actor = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true]);
         $member = Kepesertaan::factory()->create(['nik' => '0000000000000001']);
         Pasien::create(['no_rm' => 'RM-HISTORIS', 'nama' => 'Historis', 'nik' => $member->nik]);
@@ -319,7 +319,7 @@ class InternalClinicFlowTest extends TestCase
         LayananPoli::seedDefaults($clinic);
         $actor->update(['poliklinik_id' => $clinic->id]);
         $doctor = Nakes::create(['kode' => 'DR-DUP', 'nama' => 'Dokter Duplikat', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
-        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
+        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'kamis', 'berlaku_mulai' => '2026-10-15', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $this->actingAs($actor)->post(route('pendaftaran.store-pasien-baru'), [
             'kepesertaan_id' => $member->id, 'nama' => 'PALSU', 'nik' => '9999999999999999',
             'tanggal_lahir' => '1990-01-01', 'jenis_kelamin' => 'L', 'poliklinik_id' => $clinic->id,

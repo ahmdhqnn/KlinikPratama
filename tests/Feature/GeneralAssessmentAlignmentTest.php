@@ -65,7 +65,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $this->assertNull($visit->fresh()->screening->vitals_measured_at);
 
         $this->travel(5)->minutes();
-        $payload = [...$this->payload(), 'vitals_measured_at' => '2000-01-01T00:00', 'triaged_at' => '2099-01-01T00:00'];
+        $payload = [...$this->payload(), 'triase_perawat' => 'hijau', 'vitals_measured_at' => '2000-01-01T00:00', 'triaged_at' => '2099-01-01T00:00'];
         $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $first = $visit->fresh()->screening;
         $this->assertSame('2026-11-06 09:05', $first->vitals_measured_at->format('Y-m-d H:i'));
@@ -92,6 +92,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasErrors('general_assessment.needs');
         $payload['general_assessment']['needs'] = 'Memerlukan bantuan mobilisasi';
         $payload['general_assessment']['airway'] = 'perlu_penilaian';
+        $payload['triase_perawat'] = 'kuning';
         $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $summary = $visit->fresh()->screening->handoverSummary();
         $this->assertSame('segera', $visit->fresh()->screening->prioritas_layanan);
@@ -181,6 +182,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $payload = [...$this->payload(), 'vitals_unmeasurable' => true, 'td_sistole' => null, 'td_diastole' => null];
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasErrors('alasan_pengukuran_tidak_lengkap');
         $payload['alasan_pengukuran_tidak_lengkap'] = 'Pasien belum kooperatif, dokter dihubungi untuk pengukuran ulang.';
+        $payload['triase_perawat'] = 'kuning';
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $this->assertSame('segera', $visit->fresh()->screening->prioritas_layanan);
         $this->assertSame('Sebagian TTV tidak dapat diukur', $visit->screening->vitalMeasurementSummary());

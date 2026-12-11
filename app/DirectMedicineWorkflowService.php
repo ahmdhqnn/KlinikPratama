@@ -282,8 +282,8 @@ class DirectMedicineWorkflowService
     {
         $medicine = Obat::query()->whereKey($medicineId)->where('is_active', true)->where('jenis', 'obat')
             ->forClinicType($this->clinics->clinic($actor)?->jenis)->first();
-        if (! $medicine) {
-            throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif sesuai poli.']);
+        if (! $medicine || blank($medicine->satuan_kecil)) {
+            throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif sesuai poli dengan satuan master yang lengkap.']);
         }
         $usable = (float) $medicine->batches()->usable()->forDepo($depoId)->sum('stok');
         if ($usable < $quantity) {

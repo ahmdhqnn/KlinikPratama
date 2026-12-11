@@ -106,7 +106,7 @@ export function GeneralExaminationSummary({ id = 'general-examination-summary', 
             onReview={onReview}
             reviewLabel="Tinjau pemeriksaan fisik"
             title="Ringkasan pemeriksaan fisik"
-            unsavedMessage="Ada isian anamnesis atau pemeriksaan fisik yang belum disimpan. Simpan di tab Anamnesis atau Pemeriksaan fisik agar masuk ke ringkasan ini."
+            unsavedMessage="Ada isian anamnesis atau pemeriksaan yang belum disimpan. Simpan di tab Anamnesis atau Pemeriksaan agar masuk ke ringkasan ini."
         >
             {(normalizeClinicalAnswer(anamnesis) || normalizeClinicalAnswer(physicalExam)) && <dl className="grid gap-4 sm:grid-cols-2">
                 {normalizeClinicalAnswer(anamnesis) && <SummaryValue label="Keluhan utama" value={anamnesis} />}
@@ -125,7 +125,7 @@ export function GeneralExaminationSummary({ id = 'general-examination-summary', 
                     </Table>
                 </TableScroll>
             </div>}
-            {!normalizeClinicalAnswer(physicalExam) && !hasBodyMapContent(bodyMap) && recordedSystems.length === 0 && <Empty size="compact" title="Belum ada temuan fisik tersimpan" description="Catat temuan pada tab Pemeriksaan fisik." />}
+            {!normalizeClinicalAnswer(physicalExam) && !hasBodyMapContent(bodyMap) && recordedSystems.length === 0 && <Empty size="compact" title="Belum ada temuan fisik tersimpan" description="Catat temuan pada tab Pemeriksaan." />}
         </WorkflowSummary>
     );
 }

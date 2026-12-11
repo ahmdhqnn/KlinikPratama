@@ -233,6 +233,7 @@ class WaveThreeAndFourReleaseReadinessTest extends TestCase
 
     public function test_kemenpar_membership_supports_pppk_and_tenaga_penunjang_and_pre_release_seeder_is_idempotent(): void
     {
+        $this->travelTo('2026-12-10 09:00:00');
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
 
         $this->actingAs($admin)->post(route('kepesertaan.store'), [
@@ -242,7 +243,7 @@ class WaveThreeAndFourReleaseReadinessTest extends TestCase
             'kategori' => 'pppk',
             'jenis_lainnya' => '',
             'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Deputi Bidang Pemasaran',
+            'unit_kerja' => 'D1',
             'tempat_lahir' => 'Jakarta',
             'tanggal_lahir' => '1993-07-18',
             'jenis_kelamin' => 'P',
@@ -265,6 +266,9 @@ class WaveThreeAndFourReleaseReadinessTest extends TestCase
 
         $this->assertSame($visitCountFirst, Kunjungan::query()->count());
         $this->assertSame($batchCountFirst, ObatBatch::query()->count());
+        $this->assertDatabaseCount('jadwal_dokter', 8);
+        $this->assertSame(0, JadwalDokter::whereNotIn('hari', ['senin', 'selasa', 'rabu', 'kamis'])->count());
+        $this->assertSame(0, JadwalDokter::whereNotNull('jam_mulai')->count());
 
         $pharmacistUmum = User::query()->where('email', 'apoteker.umum@kemenpar.go.id')->sole();
         $pharmacistGigi = User::query()->where('email', 'apoteker.gigi@kemenpar.go.id')->sole();

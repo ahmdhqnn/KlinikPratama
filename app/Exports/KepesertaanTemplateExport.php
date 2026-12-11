@@ -12,10 +12,10 @@ class KepesertaanTemplateExport extends SafeSpreadsheetValueBinder implements Fr
     public function array(): array
     {
         return [
-            ['Peserta Contoh ASN', '0000000000000001', '000000000000000001', 'asn', '', 'aktif', 'Bagian Umum', 1, 'Jakarta', '1990-01-01', 'L', 'Islam', '', 'Jl. Contoh No. 1, Jakarta'],
-            ['Peserta Contoh Magang', '0000000000000002', '', 'lainnya', 'magang', 'aktif', 'Unit Magang', 1, 'Jakarta', '2000-01-01', 'P', 'Islam', '', 'Jl. Contoh No. 2, Jakarta'],
-            ['Peserta Contoh Staf', '0000000000000003', '', 'lainnya', 'staf', 'aktif', 'Bagian Umum', 1, 'Jakarta', '1995-01-01', 'P', 'Islam', '', 'Jl. Contoh No. 3, Jakarta'],
-            ['Peserta Contoh Lainnya', '0000000000000004', '', 'lainnya', 'Tenaga pendukung', 'aktif', 'Unit Pelayanan', 1, 'Jakarta', '1994-01-01', 'L', 'Islam', '', 'Jl. Contoh No. 4, Jakarta'],
+            ['Peserta Contoh ASN', '0000000000000001', '000000000000000001', 'asn', '', 'aktif', 'SETMEN', 1, 'Jakarta', '1990-01-01', 'L', 'Islam', '', 'Jl. Contoh No. 1, Jakarta'],
+            ['Peserta Contoh Magang', '0000000000000002', '', 'lainnya', 'magang', 'aktif', 'Magang', 1, 'Jakarta', '2000-01-01', 'P', 'Islam', '', 'Jl. Contoh No. 2, Jakarta'],
+            ['Peserta Contoh Staf', '0000000000000003', '', 'lainnya', 'staf', 'aktif', 'SETMEN', 1, 'Jakarta', '1995-01-01', 'P', 'Islam', '', 'Jl. Contoh No. 3, Jakarta'],
+            ['Peserta Contoh Lainnya', '0000000000000004', '', 'lainnya', 'Tenaga pendukung', 'aktif', 'PT', 1, 'Jakarta', '1994-01-01', 'L', 'Islam', '', 'Jl. Contoh No. 4, Jakarta'],
         ];
     }
 

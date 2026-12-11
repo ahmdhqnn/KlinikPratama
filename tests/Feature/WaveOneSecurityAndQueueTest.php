@@ -234,6 +234,7 @@ class WaveOneSecurityAndQueueTest extends TestCase
 
     public function test_queue_numbers_persist_across_cancellations_and_reservation_confirmations(): void
     {
+        $this->travelTo('2026-12-07 09:00:00');
         $clinic = Poliklinik::create(['kode' => 'POL-Q', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $staff = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
         LayananPoli::seedDefaults($clinic);

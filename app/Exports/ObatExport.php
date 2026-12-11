@@ -24,7 +24,7 @@ class ObatExport extends SafeSpreadsheetValueBinder implements FromQuery, WithHe
         return [
             'Kode', 'Kode KFA', 'Nama', 'Satuan Besar', 'Satuan Kecil',
             'Konversi', 'Stok Fisik', 'Stok Minimum',
-            'Jenis', 'Indikasi', 'Kandungan',
+            'Jenis', 'Indikasi', 'Kandungan', 'Pilihan Jumlah',
         ];
     }
 
@@ -42,6 +42,7 @@ class ObatExport extends SafeSpreadsheetValueBinder implements FromQuery, WithHe
             $obat->jenis,
             $obat->indikasi,
             $obat->kandungan,
+            implode(',', $obat->pilihan_jumlah ?? []),
         ]);
     }
 

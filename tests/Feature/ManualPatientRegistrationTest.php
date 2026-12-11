@@ -40,7 +40,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$this->identity(), 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'riwayat_alergi' => 'Penisilin',
+            ...$this->identity(), 'unit_kerja' => 'SETMEN', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'), 'riwayat_alergi' => 'Penisilin',
         ])->assertSessionHasNoErrors();
         $visit = Kunjungan::sole();
         $this->actingAs($pharmacist)->post(route('pelayanan.farmasi.store', $visit), ['items' => []])->assertUnprocessable();
@@ -69,7 +69,7 @@ class ManualPatientRegistrationTest extends TestCase
         $this->assertSame('farmasi', $visit->fresh()->status);
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn (Assert $page) => $page
             ->where('patient.birthPlace', 'Bandung')->where('patient.address', 'Jl. Merdeka')
-            ->where('patient.religion', 'Islam')->where('patient.birthDate', '20 Mei 1990')->where('patient.unit', 'Biro Umum'));
+            ->where('patient.religion', 'Islam')->where('patient.birthDate', '20 Mei 1990')->where('patient.unit', 'SETMEN'));
         $this->assertSame('Penisilin', $visit->fresh()->pemeriksaan->riwayat_alergi);
         $this->post(route('pelayanan.pemeriksaan.store', $visit), ['anamnesis' => 'Ubah setelah final'])->assertUnprocessable();
 
@@ -156,22 +156,22 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
             ...$this->consentConfirmation(),
-            ...$identity, 'unit_kerja' => 'Biro Umum', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
+            ...$identity, 'unit_kerja' => 'SETMEN', 'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id'),
         ])->assertSessionHasNoErrors();
 
         $patient = Pasien::sole();
         $this->assertSame('Jl. Merdeka', $patient->alamat);
-        $this->assertSame('Biro Umum', $patient->unit_kerja);
-        $this->assertSame('Biro Umum', Kunjungan::sole()->unit_kerja);
+        $this->assertSame('SETMEN', $patient->unit_kerja);
+        $this->assertSame('SETMEN', Kunjungan::sole()->unit_kerja);
         $export = new PasienExport;
         $this->assertNotContains('Pekerjaan', $export->headings());
-        $this->assertSame('Biro Umum', $export->map($patient)[array_search('Unit Kerja', $export->headings(), true)]);
+        $this->assertSame('SETMEN', $export->map($patient)[array_search('Unit Kerja', $export->headings(), true)]);
         $this->assertNull($patient->rt);
         $this->assertNull($patient->kelurahan);
         $this->getJson(route('pendaftaran.pasien.search', ['q' => $patient->no_rm]))
-            ->assertOk()->assertJsonPath('0.unit_kerja', 'Biro Umum')->assertJsonPath('0.alamat', 'Jl. Merdeka');
+            ->assertOk()->assertJsonPath('0.unit_kerja', 'SETMEN')->assertJsonPath('0.alamat', 'Jl. Merdeka');
         $this->get(route('pelayanan.pasien.show', $patient))->assertInertia(fn (Assert $page) => $page
-            ->where('patient.birthPlace', 'Bandung')->where('patient.unit', 'Biro Umum')->where('patient.address', 'Jl. Merdeka'));
+            ->where('patient.birthPlace', 'Bandung')->where('patient.unit', 'SETMEN')->where('patient.address', 'Jl. Merdeka'));
     }
 
     public function test_membership_verification_accepts_address_only_and_keeps_existing_area_data_on_edit(): void
@@ -183,26 +183,26 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$identity, 'kategori' => 'asn', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Biro Umum', 'referensi_bukti' => 'Daftar TEST-001', 'hak_layanan' => true,
+            'unit_kerja' => 'SETMEN', 'referensi_bukti' => 'Daftar TEST-001', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
 
         $member = $patient->fresh()->kepesertaan;
         $this->assertNull($member->rt);
-        $this->assertSame('Biro Umum', $patient->fresh()->unit_kerja);
+        $this->assertSame('SETMEN', $patient->fresh()->unit_kerja);
         $member->update(['rt' => '004', 'kelurahan' => 'Citarum']);
 
         $this->put(route('kepesertaan.update', $member), [
             ...$identity, 'kategori' => 'asn', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Biro Umum', 'referensi_bukti' => 'Daftar TEST-002', 'hak_layanan' => true,
+            'unit_kerja' => 'SETMEN', 'referensi_bukti' => 'Daftar TEST-002', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('004', $member->fresh()->rt);
         $this->assertSame('Citarum', $member->fresh()->kelurahan);
 
-        $this->put(route('pelayanan.pasien.update', $patient), [...$identity, 'registration_type' => 'manual', 'unit_kerja' => 'Biro Layanan'])
+        $this->put(route('pelayanan.pasien.update', $patient), [...$identity, 'registration_type' => 'manual', 'unit_kerja' => 'D1'])
             ->assertSessionHasNoErrors();
-        $this->assertSame('Biro Layanan', $patient->fresh()->unit_kerja);
-        $this->assertSame('Biro Layanan', $member->fresh()->unit_kerja);
+        $this->assertSame('D1', $patient->fresh()->unit_kerja);
+        $this->assertSame('D1', $member->fresh()->unit_kerja);
         $this->assertSame('004', $member->fresh()->rt);
         $this->assertSame('Citarum', $member->fresh()->kelurahan);
     }
@@ -323,7 +323,7 @@ class ManualPatientRegistrationTest extends TestCase
         $patient = Pasien::create(['no_rm' => 'RM-000001', ...$this->identity()]);
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$this->identity(), 'kategori' => $category, 'jenis_lainnya' => 'staf', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Biro Umum', 'referensi_bukti' => 'Daftar instansi TEST-001', 'hak_layanan' => true,
+            'unit_kerja' => 'SETMEN', 'referensi_bukti' => 'Daftar instansi TEST-001', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
 
         $membership = $patient->fresh()->kepesertaan;
@@ -342,7 +342,7 @@ class ManualPatientRegistrationTest extends TestCase
         $member = Kepesertaan::factory()->create($this->identity());
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$this->identity(), 'kategori' => 'asn', 'status_kepegawaian' => 'aktif',
-            'unit_kerja' => 'Biro Umum', 'referensi_bukti' => 'Daftar TEST-001', 'hak_layanan' => true,
+            'unit_kerja' => 'SETMEN', 'referensi_bukti' => 'Daftar TEST-001', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
         $this->assertSame($member->id, $patient->fresh()->kepesertaan_id);
         $this->assertDatabaseCount('kepesertaan', 1);
@@ -355,7 +355,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->actingAs($admin)->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$this->identity(), 'kategori' => 'lainnya', 'jenis_lainnya' => 'Tenaga pendukung',
-            'status_kepegawaian' => 'aktif', 'unit_kerja' => 'Unit Pelayanan',
+            'status_kepegawaian' => 'aktif', 'unit_kerja' => 'PT',
             'referensi_bukti' => 'Daftar pegawai internal', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
 
@@ -390,10 +390,10 @@ class ManualPatientRegistrationTest extends TestCase
     public function test_directory_exposes_pending_verification_and_normalizes_legacy_special_labels(): void
     {
         $admin = $this->admin();
-        Pasien::create(['no_rm' => 'RM-000001', ...$this->identity(), 'unit_kerja' => 'Biro Umum']);
+        Pasien::create(['no_rm' => 'RM-000001', ...$this->identity(), 'unit_kerja' => 'SETMEN']);
         $this->actingAs($admin)->get(route('pelayanan.pasien.index'))->assertInertia(fn (Assert $page) => $page
             ->where('patients.data.0.canVerify', true)->where('patients.data.0.verificationData.nip', $this->identity()['nip'])
-            ->where('patients.data.0.verificationData.unit', 'Biro Umum')
+            ->where('patients.data.0.verificationData.unit', 'SETMEN')
             ->missing('otherTypes.khusus'));
         $member = Kepesertaan::factory()->make(['kategori' => 'lainnya', 'jenis_lainnya' => 'khusus']);
         $this->assertSame('Lainnya', $member->membershipLabel());

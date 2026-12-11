@@ -835,7 +835,7 @@ class RegistrationController extends Controller
             ->when($assignedClinicId !== null, fn ($query) => $query->where('poliklinik_id', $assignedClinicId))
             ->when($scheduledDoctorIds, fn ($query, $ids) => $query->whereIn('id', $ids))
             ->orderBy('nama')->get();
-        $hariList = JadwalDokter::getHariList();
+        $hariList = ['senin', 'selasa', 'rabu', 'kamis'];
 
         $matchingSchedules = JadwalDokter::with(['dokter', 'poliklinik'])
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($names) => $names
@@ -846,7 +846,8 @@ class RegistrationController extends Controller
             ->when($assignedClinicId, fn ($query, int $id) => $query->where('poliklinik_id', $id))
             ->when(! $assignedClinicId && ($filters['poliklinik_id'] ?? null), fn ($query) => $query->where('poliklinik_id', $filters['poliklinik_id']))
             ->when($filters['hari'] ?? null, fn ($query, string $day) => $query->where('hari', $day))
-            ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('is_active', $status === 'aktif'));
+            ->when(($filters['status'] ?? null) === 'aktif', fn ($query) => $query->where('is_active', true)->whereIn('hari', $hariList))
+            ->when(($filters['status'] ?? null) === 'nonaktif', fn ($query) => $query->where(fn ($status) => $status->where('is_active', false)->orWhereNotIn('hari', $hariList)));
         $jadwal = (clone $matchingSchedules)->orderByDesc('berlaku_mulai')
             ->orderBy('hari')
             ->orderBy('jam_mulai')
@@ -940,9 +941,9 @@ class RegistrationController extends Controller
                     'doctor' => $schedule->dokter?->nama ?? 'Belum diisi',
                     'clinic' => $schedule->poliklinik?->nama ?? 'Belum diisi',
                     'day' => $schedule->hari,
-                    'start' => substr($schedule->jam_mulai, 0, 5),
-                    'end' => substr($schedule->jam_selesai, 0, 5),
-                    'active' => $schedule->is_active,
+                    'start' => '',
+                    'end' => '',
+                    'active' => $schedule->is_active && in_array($schedule->hari, ['senin', 'selasa', 'rabu', 'kamis'], true),
                     'validFrom' => $schedule->berlaku_mulai?->toDateString(),
                     'validUntil' => $schedule->berlaku_sampai?->toDateString(),
                     'updateUrl' => route('pendaftaran.update-jadwal-praktik', $schedule),
@@ -960,16 +961,18 @@ class RegistrationController extends Controller
         $validated = $request->validate([
             'dokter_id' => ['required', 'exists:nakes,id'],
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
-            'hari' => ['required', 'in:senin,selasa,rabu,kamis,jumat,sabtu,minggu'],
+            'hari' => ['required', 'in:senin,selasa,rabu,kamis'],
             'berlaku_mulai' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'berlaku_sampai' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:berlaku_mulai'],
-            'jam_mulai' => ['required', 'date_format:H:i'],
-            'jam_selesai' => ['required', 'date_format:H:i', 'after:jam_mulai'],
+            'jam_mulai' => ['nullable', 'date_format:H:i'],
+            'jam_selesai' => ['nullable', 'required_with:jam_mulai', 'date_format:H:i', 'after:jam_mulai'],
         ]);
         $this->scheduleAccess->authorizeClinic($request->user(), (int) $validated['poliklinik_id']);
 
         DB::transaction(function () use ($validated): void {
             $this->lockScheduleDoctor((int) $validated['dokter_id'], (int) $validated['poliklinik_id']);
+            $validated['jam_mulai'] = null;
+            $validated['jam_selesai'] = null;
             $this->ensureSchedulePeriodAvailable($validated);
             JadwalDokter::create($validated);
         }, attempts: 3);
@@ -984,11 +987,11 @@ class RegistrationController extends Controller
         $validated = $request->validate([
             'dokter_id' => ['required', 'exists:nakes,id'],
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
-            'hari' => ['required', 'in:senin,selasa,rabu,kamis,jumat,sabtu,minggu'],
+            'hari' => ['required', 'in:senin,selasa,rabu,kamis'],
             'berlaku_mulai' => ['required', 'date_format:Y-m-d'],
             'berlaku_sampai' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:berlaku_mulai'],
-            'jam_mulai' => ['required', 'date_format:H:i'],
-            'jam_selesai' => ['required', 'date_format:H:i', 'after:jam_mulai'],
+            'jam_mulai' => ['nullable', 'date_format:H:i'],
+            'jam_selesai' => ['nullable', 'required_with:jam_mulai', 'date_format:H:i', 'after:jam_mulai'],
         ]);
         $this->scheduleAccess->authorizeClinic($request->user(), (int) $validated['poliklinik_id']);
 
@@ -996,6 +999,8 @@ class RegistrationController extends Controller
             $this->lockScheduleDoctor((int) $validated['dokter_id'], (int) $validated['poliklinik_id']);
             $current = JadwalDokter::whereKey($jadwal->id)->lockForUpdate()->firstOrFail();
             $this->scheduleAccess->authorizeClinic($request->user(), (int) $current->poliklinik_id);
+            $validated['jam_mulai'] = null;
+            $validated['jam_selesai'] = null;
             $this->ensureSchedulePeriodAvailable($validated, $current->id);
             $current->update($validated);
         }, attempts: 3);
@@ -1025,7 +1030,7 @@ class RegistrationController extends Controller
             return $this->schedule->applyAsnTemplate((int) $data['dokter_id'], (int) $data['poliklinik_id'], today()->toDateString());
         }, attempts: 3);
 
-        return back()->with('success', "{$added} hari jadwal ASN ditambahkan; jadwal yang sudah diatur tetap dipertahankan.");
+        return back()->with('success', "{$added} hari layanan Senin–Kamis ditambahkan; jadwal yang sudah diatur tetap dipertahankan.");
     }
 
     private function lockScheduleDoctor(int $doctorId, ?int $poliklinikId = null): void
@@ -1087,8 +1092,8 @@ class RegistrationController extends Controller
             'poliklinik_id' => ['required', Rule::exists('poliklinik', 'id')->where('is_active', true)->whereIn('jenis', ['umum', 'gigi'])->whereNull('deleted_at')],
             'tanggal' => ['required', 'date_format:Y-m-d'],
             'is_active' => ['required', 'boolean'],
-            'jam_mulai' => ['required_if:is_active,1', 'nullable', 'date_format:H:i'],
-            'jam_selesai' => ['required_if:is_active,1', 'nullable', 'date_format:H:i', 'after:jam_mulai'],
+            'jam_mulai' => ['nullable', 'required_with:jam_selesai', 'date_format:H:i'],
+            'jam_selesai' => ['nullable', 'required_with:jam_mulai', 'date_format:H:i', 'after:jam_mulai'],
             'alasan' => ['required', 'string', 'max:255'],
         ]);
         $this->scheduleAccess->authorizeClinic($request->user(), (int) $data['poliklinik_id']);
@@ -1096,9 +1101,14 @@ class RegistrationController extends Controller
             $data['jam_mulai'] = null;
             $data['jam_selesai'] = null;
         }
-        DB::table('jadwal_khusus_dokter')->upsert([[
-            ...$data, 'updated_at' => now(), 'created_at' => now(),
-        ]], ['dokter_id', 'poliklinik_id', 'tanggal'], ['is_active', 'jam_mulai', 'jam_selesai', 'alasan', 'updated_at']);
+        $data['jam_mulai'] ??= null;
+        $data['jam_selesai'] ??= null;
+        DB::transaction(function () use ($data): void {
+            $this->lockScheduleDoctor((int) $data['dokter_id'], (int) $data['poliklinik_id']);
+            DB::table('jadwal_khusus_dokter')->upsert([[
+                ...$data, 'updated_at' => now(), 'created_at' => now(),
+            ]], ['dokter_id', 'poliklinik_id', 'tanggal'], ['is_active', 'jam_mulai', 'jam_selesai', 'alasan', 'updated_at']);
+        }, attempts: 3);
 
         return back()->with('success', 'Pengecualian jadwal praktik disimpan.');
     }

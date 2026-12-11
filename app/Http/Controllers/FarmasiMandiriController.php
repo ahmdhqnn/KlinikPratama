@@ -113,7 +113,7 @@ class FarmasiMandiriController extends Controller
             'requestKey' => (string) Str::uuid(),
             'initialPatient' => $selected ? $presenter->present($selected) : null,
             'searchUrls' => ['patients' => route('farmasi.pemberian-obat.patients.search'), 'members' => route('farmasi.pemberian-obat.members.search')],
-            'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'stock' => (float) $medicine->usable_stock]),
+            'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'quantityChoices' => $medicine->prescriptionQuantities(), 'code' => $medicine->kode, 'ingredients' => $medicine->kandungan, 'stock' => (float) $medicine->usable_stock]),
             'doctors' => $doctors->map(fn (Nakes $doctor): array => ['id' => $doctor->id, 'name' => $doctor->nama]),
         ]);
     }

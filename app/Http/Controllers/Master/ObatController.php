@@ -15,6 +15,7 @@ use App\Models\Obat;
 use App\Models\ResepObat;
 use App\Models\StokMutasi;
 use App\PersediaanRecorder;
+use App\Rules\PrescriptionQuantities;
 use App\Rules\UniqueMedicineName;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -87,6 +88,7 @@ class ObatController extends Controller
                     'isHighAlert' => (bool) $medicine->is_high_alert,
                     'isLasa' => (bool) $medicine->is_lasa,
                     'defaultRoute' => $medicine->rute_default,
+                    'quantityChoices' => $medicine->pilihan_jumlah,
                 ])->values(),
                 'currentPage' => $obat->currentPage(),
                 'lastPage' => $obat->lastPage(),
@@ -118,7 +120,8 @@ class ObatController extends Controller
             'nama_bentuk_sediaan' => ['nullable', 'string', 'max:100'],
             'nama' => ['required', 'string', 'max:200', new UniqueMedicineName(isset($obat) ? $obat->id : null)],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
-            'satuan_kecil' => ['nullable', 'string', 'max:50'],
+            'satuan_kecil' => ['required', 'string', 'max:50'],
+            'pilihan_jumlah' => ['nullable', new PrescriptionQuantities],
             'konversi_satuan' => ['required', 'numeric', 'min:1'],
             'indikasi' => ['nullable', 'string'],
             'kandungan' => ['nullable', 'string'],
@@ -132,6 +135,7 @@ class ObatController extends Controller
             'rute_default' => ['nullable', 'in:oral,topikal,tetes_mata,tetes_telinga,inhalasi,sublingual,injeksi,lainnya'],
         ]);
 
+        $data['pilihan_jumlah'] = $data['jenis'] === 'obat' ? PrescriptionQuantities::parse($data['pilihan_jumlah'] ?? null) : [];
         $data['is_active'] = $request->boolean('is_active');
         $data['boleh_diberikan_langsung'] = $request->boolean('boleh_diberikan_langsung') && $data['jenis'] === 'obat';
         $data['is_high_alert'] = $request->boolean('is_high_alert') && $data['jenis'] === 'obat';
@@ -161,7 +165,8 @@ class ObatController extends Controller
             'nama_bentuk_sediaan' => ['nullable', 'string', 'max:100'],
             'nama' => ['required', 'string', 'max:200', new UniqueMedicineName(isset($obat) ? $obat->id : null)],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
-            'satuan_kecil' => ['nullable', 'string', 'max:50'],
+            'satuan_kecil' => ['required', 'string', 'max:50'],
+            'pilihan_jumlah' => ['nullable', new PrescriptionQuantities],
             'konversi_satuan' => ['required', 'numeric', 'min:1'],
             'indikasi' => ['nullable', 'string'],
             'kandungan' => ['nullable', 'string'],
@@ -174,6 +179,7 @@ class ObatController extends Controller
             'rute_default' => ['nullable', 'in:oral,topikal,tetes_mata,tetes_telinga,inhalasi,sublingual,injeksi,lainnya'],
         ]);
 
+        $data['pilihan_jumlah'] = $data['jenis'] === 'obat' ? PrescriptionQuantities::parse($data['pilihan_jumlah'] ?? null) : [];
         $data['is_active'] = $request->boolean('is_active');
         $data['boleh_diberikan_langsung'] = $request->boolean('boleh_diberikan_langsung') && $data['jenis'] === 'obat';
         $data['is_high_alert'] = $request->boolean('is_high_alert') && $data['jenis'] === 'obat';

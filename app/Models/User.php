@@ -18,8 +18,6 @@ class User extends Authenticatable
 
     public const POLI_SLOT_ROLES = ['admin', 'pendaftaran'];
 
-    public const SINGLE_ACTIVE_ROLES = ['admin', 'pendaftaran'];
-
     protected $fillable = [
         'name',
         'email',
@@ -102,13 +100,6 @@ class User extends Authenticatable
             'admin' => $users->where('role', 'admin')->whereNotNull('poliklinik_id')->pluck('poliklinik_id')->unique()->values()->all(),
             'pendaftaran' => $users->where('role', 'pendaftaran')->whereNotNull('poliklinik_id')->pluck('poliklinik_id')->unique()->values()->all(),
         ];
-    }
-
-    public static function occupiedSingleRoles(?int $except = null): array
-    {
-        return static::query()->whereIn('role', self::SINGLE_ACTIVE_ROLES)->where('is_active', true)
-            ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
-            ->pluck('role')->all();
     }
 
     public function linkedProfileAllowsAccess(): bool

@@ -79,12 +79,15 @@ class ScreeningWorkflowTest extends TestCase
         $this->assertSame('screening', $visit->fresh()->status);
     }
 
-    public function test_urgent_handoff_allows_optional_anthropometry_and_triage_and_cannot_downgrade_red_flags(): void
+    public function test_urgent_handoff_requires_explicit_red_triage_when_red_flags_are_present(): void
     {
         [$nurse, $visit] = $this->context();
         $payload = $this->payload();
         unset($payload['berat_badan'], $payload['tinggi_badan'], $payload['kejang'], $payload['nadi_teraba'], $payload['pola_pernapasan'], $payload['kesadaran'], $payload['kondisi_psikiatri'], $payload['risiko_jatuh_visual']);
         $payload = [...$payload, 'nyeri_dada' => 'ya', 'triase_perawat' => 'hijau'];
+        $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)
+            ->assertSessionHasErrors('triase_perawat');
+        $payload['triase_perawat'] = 'merah';
 
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)
             ->assertSessionHasNoErrors()->assertRedirect(route('pelayanan.kunjungan.show', $visit));
@@ -96,6 +99,24 @@ class ScreeningWorkflowTest extends TestCase
         $this->assertSame('merah', $visit->fresh()->screening->kesimpulan_triase);
     }
 
+    public function test_unselected_triage_stays_empty_and_legacy_conclusion_survives_unrelated_revision(): void
+    {
+        [$nurse, $visit] = $this->context();
+        $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $this->payload())
+            ->assertSessionHasNoErrors();
+        $screening = $visit->fresh()->screening;
+        $this->assertNull($screening->kesimpulan_triase);
+        $this->assertNull($screening->triaged_at);
+
+        $screening->update(['kesimpulan_triase' => 'hijau', 'prioritas_layanan' => 'normal', 'triase_perawat' => null]);
+        $this->post(route('pelayanan.screening.store', $visit), [
+            ...$this->payload(), 'revision_reason' => 'Riwayat pasien dikonfirmasi ulang',
+            'screening_revision' => $screening->fresh()->revisionToken(),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('hijau', $screening->fresh()->kesimpulan_triase);
+        $this->assertNull($screening->fresh()->triase_perawat);
+    }
+
     public function test_dental_handover_without_vitals_requires_reason_and_fast_observations(): void
     {
         [$nurse, $visit] = $this->context('gigi', 'terapis_gigi');
@@ -105,7 +126,7 @@ class ScreeningWorkflowTest extends TestCase
             ->assertSessionHasErrors(['alasan_pengukuran_tidak_lengkap', 'kesadaran', 'pola_pernapasan']);
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new',
             ...$payload, 'kesadaran' => 'sadar', 'pola_pernapasan' => 'normal',
-            'alasan_pengukuran_tidak_lengkap' => 'Pasien belum kooperatif. Dokter menerima serah terima verbal.',
+            'alasan_pengukuran_tidak_lengkap' => 'Pasien belum kooperatif. Dokter menerima serah terima verbal.', 'triase_perawat' => 'kuning',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('screening', ['kunjungan_id' => $visit->id, 'td_sistole' => null, 'dental_vitals_unmeasurable' => true, 'prioritas_layanan' => 'segera']);
     }
@@ -122,7 +143,7 @@ class ScreeningWorkflowTest extends TestCase
             ->component('pelayanan/screening/print')
             ->where('document.clinicType', 'gigi')
             ->where('document.isDraft', false)
-            ->where('document.sections.dental.Kondisi kesehatan yang perlu diketahui dokter gigi', 'Diabetes melitus')
+            ->where('document.sections.dental.Kondisi kesehatan yang perlu diketahui dokter gigi', 'Diabetes')
             ->where('document.sections.history.Keluhan tambahan', '<script>alert(1)</script>'));
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'screening.print', 'kunjungan_id' => $visit->id]);
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn (Assert $page) => $page
@@ -428,11 +449,13 @@ class ScreeningWorkflowTest extends TestCase
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $screening = $visit->fresh()->screening;
         $this->assertSame('abnormal', $screening->mukosa_mulut['gusi']);
-        $this->assertSame('Diabetes melitus', $screening->reportedMedicalHistory());
+        $this->assertSame('Diabetes', $screening->reportedMedicalHistory());
         $this->assertSame(['teh_kopi', 'satu_sisi'], $screening->kebiasaan_gigi_opsi);
         $this->assertSame('Abnormal', $screening->handoverSummary()['Observasi mukosa - Gusi']);
         $this->assertStringContainsString('Mengunyah satu sisi', $screening->handoverSummary()['Kebiasaan terkait gigi dan mulut']);
-        $this->get(route('pelayanan.screening.print', $visit))->assertInertia(fn (Assert $page) => $page->where('document.sections.dental.Observasi mukosa - Gusi', 'Abnormal'));
+        $this->get(route('pelayanan.screening.print', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('document.sections.dental.Observasi mukosa - Gusi', 'Abnormal')
+            ->where('document.sections.dental.Kebiasaan terkait gigi dan mulut', $screening->handoverSummary()['Kebiasaan terkait gigi dan mulut']));
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'kelainan_mukosa' => null])->assertSessionHasErrors('mukosa_mulut.catatan.gusi');
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'mukosa_mulut' => ['gusi' => 'invalid']])->assertSessionHasErrors('mukosa_mulut.gusi');
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new', ...$payload, 'kebiasaan_gigi_opsi' => ['tidak_ada', 'merokok']])->assertSessionHasErrors('kebiasaan_gigi_opsi');
@@ -454,6 +477,7 @@ class ScreeningWorkflowTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $screening = $visit->fresh()->screening;
+        $this->assertNull($screening->handoverSummary()['Kategori obat yang dilaporkan']);
         $this->assertSame($mucosaNote, $screening->mukosa_mulut['catatan']['palatum']);
         $this->assertSame($history, $screening->general_assessment['systems']);
         $this->assertSame('Abnormal — '.$finding, $screening->handoverSummary()['Observasi mukosa - Gusi']);

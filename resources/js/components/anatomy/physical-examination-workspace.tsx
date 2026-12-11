@@ -89,11 +89,11 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         if (disabled || next === compact) return;
         const apply = () => {
             setCompact(next); setError('');
-            if (next) onDraftChange({ ...draft, side: selected?.side ?? '', detail: '', method: '', methodDetail: '', symptom: '', pain: '' });
+            if (next) onDraftChange({ ...draft, side: selected?.side ?? '', detail: '', pain: '' });
             else if (draft.locationId === 'general') onDraftChange({ ...draft, locationId: '', locationLabel: '' });
         };
-        const hasDetails = Boolean(draft.detail || draft.method || draft.methodDetail || draft.symptom || (draft.side && draft.side !== selected?.side) || draft.pain !== '');
-        if (next && hasDetails) confirmAction('Gunakan isian ringkas dan kosongkan rincian lokasi, metode, keluhan lokal, serta nyeri pada isian ini? Lokasi pada peta dan teks temuan tetap tersedia.', apply, 'Gunakan isian ringkas');
+        const hasDetails = Boolean(draft.detail || (draft.side && draft.side !== selected?.side) || draft.pain !== '');
+        if (next && hasDetails) confirmAction('Gunakan isian ringkas dan kosongkan rincian lokasi serta nyeri pada isian ini? Lokasi pada peta, teks temuan, dan catatan lama tetap tersedia.', apply, 'Gunakan isian ringkas');
         else apply();
     }
     function chooseLocation(location: BodyLocation | null, nextMode = mode, nextView = view, toggle = false): void {
@@ -124,7 +124,12 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         if (disabled) return;
         if (editingId && !bodyMap.findings.some((finding) => finding.id === editingId)) { setError('Temuan ini sudah tidak tersedia. Salin isian sebelum membuka atau menambahkan temuan lain.'); return; }
         if (!canApplyFinding || !onBodyMapChange || !preview.finding) return;
-        const finding = { ...preview.finding, id: editingId ?? crypto.randomUUID() };
+        const previous = bodyMap.findings.find((item) => item.id === editingId);
+        const finding = {
+            ...preview.finding,
+            id: editingId ?? crypto.randomUUID(),
+            ...(previous ? { method: previous.method, methodDetail: previous.methodDetail, symptom: previous.symptom } : {}),
+        };
         const label = editingId || legacySystem ? 'Perbarui temuan' : 'Tambahkan temuan';
         confirmAction(`${label} ini ke draf pemeriksaan? Simpan formulir setelah semua temuan ditambahkan.`, () => {
             onBodyMapChange({ ...bodyMap, findings: editingId ? bodyMap.findings.map((item) => item.id === editingId ? finding : item) : [...bodyMap.findings, finding] });
@@ -173,12 +178,8 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
                     <Field htmlFor={inputId('body-location-detail')} label="Lokasi rinci"><Input id={inputId('body-location-detail')} maxLength={250} disabled={disabled} value={draft.detail} onChange={(event) => update('detail', event.target.value)} placeholder="Contoh: 2 cm di bawah siku kanan" /></Field>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <Field htmlFor={inputId('body-finding-method')} label="Metode pemeriksaan"><Select id={inputId('body-finding-method')} disabled={disabled} value={draft.method} onChange={(event) => { setError(''); onDraftChange({ ...draft, method: event.target.value, methodDetail: '' }); }}><option value="">Pilih metode</option>{['Inspeksi', 'Palpasi', 'Perkusi', 'Auskultasi', 'Rentang gerak', 'Pemeriksaan neurologis', 'Lainnya'].map((method) => <option key={method}>{method}</option>)}</Select></Field>
                     <Field htmlFor={inputId('body-pain')} label="Skala nyeri (0-10)"><Input id={inputId('body-pain')} type="number" min="0" max="10" step="1" disabled={disabled} value={draft.pain} onChange={(event) => update('pain', event.target.value)} placeholder="Jika dinilai" /></Field>
                 </div>
-                {draft.method === 'Lainnya' && <Field htmlFor={inputId('body-other-method')} label="Metode pemeriksaan lainnya"><Input id={inputId('body-other-method')} maxLength={250} disabled={disabled} value={draft.methodDetail ?? ''} onChange={(event) => update('methodDetail', event.target.value)} placeholder="Tuliskan metode yang digunakan" /></Field>}
-                <Field htmlFor={inputId('body-local-complaint')} label="Keluhan lokal pasien"><Input id={inputId('body-local-complaint')} disabled={disabled} maxLength={500} value={draft.symptom} onChange={(event) => update('symptom', event.target.value)} placeholder="Contoh: nyeri saat digerakkan" /></Field>
-                <ClinicalFindingSigns label="Opsi gejala lokal" value={draft.symptom} onChange={value => update('symptom', value)} suggestions={draft.category === 'Abdomen' ? ['Mual', 'Muntah', 'Kembung'] : ['Nyeri', 'Kesemutan', 'Gatal']} disabled={disabled} />
             </>}
             {(compact || tab === 'manual' || draft.annotationNote || existingFinding?.annotationNote) && <Field htmlFor={inputId('body-annotation-note')} label="Keterangan anotasi"><Textarea id={inputId('body-annotation-note')} rows={3} maxLength={2000} disabled={disabled} value={annotationNote} onChange={(event) => update('annotationNote', event.target.value)} placeholder="Jelaskan tanda pada gambar atau catatan tambahan untuk temuan ini" /></Field>}
             <ClinicalFindingSigns label="Opsi temuan pemeriksaan" value={draft.finding} onChange={value => update('finding', value)} suggestions={draft.category === 'Abdomen' ? ['Nyeri tekan', 'Defensif muskular', 'Organomegali', 'Massa abnormal'] : draft.category === 'Thorax' ? ['Wheezing', 'Ronki', 'Retraksi', 'Nyeri tekan'] : ['Nyeri tekan', 'Pembengkakan', 'Kemerahan', 'Keterbatasan gerak']} disabled={disabled} />

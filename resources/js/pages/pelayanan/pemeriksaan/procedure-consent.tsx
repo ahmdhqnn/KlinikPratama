@@ -232,7 +232,7 @@ export default function ProcedureConsent({
     const ready = Boolean(
         form.data.decision &&
         (!needsPassword || form.data.signature_password) &&
-        (oralDecision && !form.data.reason.trim() || form.data.reason.trim().length >= 20) &&
+        (oralDecision || Boolean(form.data.reason.trim())) &&
         (emergencyDecision ? form.data.emergency_without_available_signer : form.data.explained) &&
         (!reviewWrittenTrigger || form.data.written_trigger_absent) &&
         (startQr ? form.data.identity_verified : form.data.decision !== "accepted" || form.data.witness_name.trim()) &&
@@ -485,7 +485,6 @@ export default function ProcedureConsent({
                                     >
                                         <Textarea
                                             id="procedure-reason"
-                                            minLength={20}
                                             maxLength={2000}
                                             required={!oralDecision}
                                             value={form.data.reason}
@@ -495,7 +494,7 @@ export default function ProcedureConsent({
                                                     event.target.value,
                                                 )
                                             }
-                                            placeholder="Minimal 20 karakter; catat alasan klinis atau keputusan pasien secara faktual."
+                                            placeholder="Catat alasan singkat sesuai keputusan."
                                         />
                                     </Field>
                                 </div>

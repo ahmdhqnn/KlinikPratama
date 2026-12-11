@@ -58,20 +58,20 @@ interface Props {
 }
 
 const roleOptions: Array<[RoleAssignment, string]> = [
-    ['dokter', 'Dokter saja'],
-    ['perawat', 'Perawat saja'],
-    ['keduanya', 'Perawat & Dokter (verifikasi lanjutan)'],
-    ['nonaktif', 'Nonaktif (tidak digunakan di Perawat maupun Dokter)'],
+    ['dokter', 'Dokter'],
+    ['perawat', 'Perawat'],
+    ['keduanya', 'Perawat dan Dokter'],
+    ['nonaktif', 'Nonaktif'],
 ];
 
 const nurseHelperOptions: Array<[NurseOptionalAssignment, string]> = [
-    ['nonaktif', 'Nonaktif (dokter catat di RPS / Pemeriksaan)'],
-    ['perawat', 'Perawat (informasi tambahan bagi dokter)'],
+    ['nonaktif', 'Nonaktif'],
+    ['perawat', 'Perawat'],
 ];
 
 const nurseOptionalOptions: Array<[NurseOptionalAssignment, string]> = [
-    ['perawat', 'Aktif di pengkajian perawat'],
-    ['nonaktif', 'Disembunyikan (tidak digunakan)'],
+    ['perawat', 'Perawat'],
+    ['nonaktif', 'Nonaktif'],
 ];
 
 const anthropometryOptions: Array<[AnthropometryMode, string]> = [
@@ -372,14 +372,14 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><Stethoscope className="size-5" /></span>
                                     <div>
                                             <CardTitle>Poli Umum — Distribusi bagian pengkajian & pemeriksaan</CardTitle>
-                                            <CardDescription className="mt-1">Atur bagian pengkajian pendukung antara Perawat dan Dokter agar tidak terjadi pencatatan berulang. Dokter selalu memiliki RPS dan pemeriksaan fisik terstruktur.</CardDescription>
+                                            <CardDescription className="mt-1">Pilih bagian tambahan yang diisi perawat atau dokter. Riwayat yang sudah tercatat tetap tersedia saat pengaturan diubah.</CardDescription>
                                         </div>
                                     </div>
                                 </CardHeader>
                                 <CardContent className="divide-y divide-neutral-100 p-5 sm:p-6">
                                     <WorkflowSettingRow
                                         badge="Default: Nonaktif"
-                                        description="Lokasi keluhan, karakteristik, pola/frekuensi, pemicu, pereda, perkembangan, dan skala nyeri. Dokter mencatat langsung pada RPS & Pemeriksaan fisik; aktifkan di Perawat bila ingin menjadi acuan awal read-only bagi dokter."
+                                        description="Lokasi, karakter, pola, pemicu, pereda, perkembangan, dan skala nyeri. Jika nonaktif, dokter mencatat rinciannya dalam RPS dan pemeriksaan fisik."
                                         error={wfErrors['clinical_workflow.umum_complaint_details']}
                                         htmlFor="wf-umum-complaint-details"
                                         title="Rincian keluhan & skala nyeri"
@@ -395,7 +395,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
 
                                     <WorkflowSettingRow
                                         badge="Default: Dokter"
-                                        description="Review of Systems (ROS): kardiovaskular, respirasi, pencernaan, neurologis, muskuloskeletal, genitourinaria, integumen, dan psikologis. Dapat dialihkan ke Perawat, Dokter, keduanya, atau dinonaktifkan."
+                                        description="Pengkajian sistem tubuh (ROS) dapat diisi perawat, dokter, keduanya, atau dinonaktifkan."
                                         error={wfErrors['clinical_workflow.umum_system_review']}
                                         htmlFor="wf-umum-system-review"
                                         title="Pengkajian sistem tubuh (ROS)"
@@ -410,6 +410,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
+                                        badge="Default: Perawat"
                                         description="Penapisan status gizi, kemampuan mobilitas, dan kebutuhan khusus pasien pada pengkajian awal perawat."
                                         error={wfErrors['clinical_workflow.umum_nutrition_needs']}
                                         htmlFor="wf-umum-nutrition-needs"
@@ -425,6 +426,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
+                                        badge="Default: Ringkas & Lengkap"
                                         description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis."
                                         error={wfErrors['clinical_workflow.umum_anthropometry_mode']}
                                         htmlFor="wf-umum-anthropometry"
@@ -447,14 +449,14 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardCheck className="size-5" /></span>
                                         <div>
                                             <CardTitle>Poli Gigi & Mulut — Distribusi bagian pengkajian & pemeriksaan</CardTitle>
-                                            <CardDescription className="mt-1">Sesuaikan pembagian pengkajian nyeri gigi dan observasi mukosa mulut antara terapis/perawat gigi dan dokter gigi.</CardDescription>
+                                            <CardDescription className="mt-1">Atur bagian tambahan pengkajian perawat dan pemeriksaan dokter gigi. Riwayat infeksi dan keselamatan tetap tersedia pada pengkajian inti.</CardDescription>
                                         </div>
                                     </div>
                                 </CardHeader>
                                 <CardContent className="divide-y divide-neutral-100 p-5 sm:p-6">
                                     <WorkflowSettingRow
                                         badge="Default: Nonaktif"
-                                        description="Lokasi nyeri gigi/gusi, skala nyeri, pola durasi, pemicu, karakter, pereda, dan dampak aktivitas. Dokter gigi mencatat langsung pada RPS & Odontogram; aktifkan di Perawat bila ingin menjadi acuan awal read-only bagi dokter gigi."
+                                        description="Lokasi nyeri, skala, durasi, pemicu, karakter, pereda, dan dampaknya. Jika nonaktif, dokter gigi mencatat keluhan dalam anamnesis dan pemeriksaan."
                                         error={wfErrors['clinical_workflow.gigi_pain_details']}
                                         htmlFor="wf-gigi-pain-details"
                                         title="Rincian nyeri gigi & perkembangan keluhan"
@@ -469,7 +471,8 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        description="Observasi lidah, pipi, bibir, palatum, gusi, dan catatan mukosa. Dapat diatur di Perawat, Dokter, keduanya, atau dinonaktifkan."
+                                        badge="Default: Perawat"
+                                        description="Observasi awal wajah dan mukosa mulut. Pilih perawat, dokter, keduanya, atau nonaktif untuk isian baru."
                                         error={wfErrors['clinical_workflow.gigi_mucosa_observation']}
                                         htmlFor="wf-gigi-mucosa"
                                         title="Observasi mukosa mulut awal"
@@ -484,7 +487,8 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        description="Riwayat infeksi, perawatan gigi sebelumnya, dan kebiasaan yang dilaporkan pasien di bawah Riwayat kesehatan umum. Dokter gigi tetap dapat mencatat atau mengonfirmasi langsung pada tab Anamnesis."
+                                        badge="Default: Perawat"
+                                        description="Riwayat perawatan gigi dan kebiasaan pasien. Riwayat infeksi berada di bagian riwayat kesehatan inti dan tidak dipengaruhi pilihan ini."
                                         error={wfErrors['clinical_workflow.gigi_dental_history']}
                                         htmlFor="wf-gigi-dental-history"
                                         title="Riwayat perawatan & kebiasaan gigi mulut"
@@ -499,6 +503,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
+                                        badge="Default: Perawat"
                                         description="Penapisan status gizi, kemampuan mobilitas, dan kebutuhan khusus pasien pada pengkajian awal perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_additional_assessment']}
                                         htmlFor="wf-gigi-additional"
@@ -513,7 +518,20 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         </Select>
                                     </WorkflowSettingRow>
 
+                                    <WorkflowSettingRow badge="Default: Perawat" description="Pilihan diagnosis asuhan kesehatan gigi dan mulut berdasarkan hasil pengkajian perawat." error={wfErrors['clinical_workflow.gigi_nursing_diagnosis']} htmlFor="wf-gigi-nursing-diagnosis" title="Diagnosis asuhan kesehatan gigi dan mulut">
+                                        <Select id="wf-gigi-nursing-diagnosis" value={workflowForm.data.clinical_workflow.gigi_nursing_diagnosis} onChange={event => updateWorkflowKey('gigi_nursing_diagnosis', event.target.value as NurseOptionalAssignment)}>
+                                            {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow badge="Default: Perawat" description="Catat pelaksanaan edukasi kesehatan gigi dan mulut sebelum berkas pendukung." error={wfErrors['clinical_workflow.gigi_dhe']} htmlFor="wf-gigi-dhe" title="Pelaksanaan DHE">
+                                        <Select id="wf-gigi-dhe" value={workflowForm.data.clinical_workflow.gigi_dhe} onChange={event => updateWorkflowKey('gigi_dhe', event.target.value as NurseOptionalAssignment)}>
+                                            {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
                                     <WorkflowSettingRow
+                                        badge="Default: Ringkas & Lengkap"
                                         description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis pada pengkajian perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_anthropometry_mode']}
                                         htmlFor="wf-gigi-anthropometry"
@@ -623,19 +641,19 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     <div className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
                                         <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
                                             <Lock aria-hidden="true" className="size-4 text-neutral-600" />
-                                            Inti pengkajian awal (Perawat)
+                                            Inti pengkajian awal perawat
                                         </div>
                                         <ul className="list-inside list-disc space-y-1 text-xs leading-5 text-neutral-600">
                                             <li>Keluhan utama, lama keluhan, dan sumber informasi</li>
                                             <li>Konfirmasi alergi, riwayat penyakit, obat, & status maternal</li>
                                             <li>Tanda vital (TD, nadi, suhu, respirasi, SpO₂)</li>
-                                            <li>Kondisi awal, triase / tanda bahaya, & serah terima</li>
+                                            <li>Kondisi awal dan triase; catatan serah terima tersedia bila diperlukan</li>
                                         </ul>
                                     </div>
                                     <div className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
                                         <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
                                             <Lock aria-hidden="true" className="size-4 text-neutral-600" />
-                                            Inti pemeriksaan klinis (Dokter) & integritas RME
+                                            Inti pemeriksaan klinis dokter dan integritas RME
                                         </div>
                                         <ul className="list-inside list-disc space-y-1 text-xs leading-5 text-neutral-600">
                                             <li>Anamnesis inti, pemeriksaan fisik / intraoral, & odontogram FDI</li>

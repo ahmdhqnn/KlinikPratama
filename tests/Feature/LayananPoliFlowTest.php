@@ -29,6 +29,12 @@ class LayananPoliFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo('2026-12-07 09:00:00');
+    }
+
     public function test_visit_write_requires_an_active_service_in_the_selected_clinic(): void
     {
         [$umum, $gigi] = $this->clinics();

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\ClinicalWorkflowSettings;
 use App\Models\ClinicalNoteVersion;
 use App\Models\ClinicalTerminology;
 use App\Models\Diagnosa;
@@ -328,7 +329,7 @@ class DoctorExaminationFlowTest extends TestCase
 
     public function test_doctor_can_claim_an_unassigned_visit_only_when_scheduled_for_that_clinic_and_date(): void
     {
-        $this->travelTo('2026-10-09 10:00:00');
+        $this->travelTo('2026-10-08 10:00:00');
         $user = User::factory()->create(['name' => 'Dokter Gigi', 'role' => 'dokter', 'is_active' => true]);
         $doctor = Nakes::create([
             'kode' => 'DOK-CLAIM',
@@ -361,7 +362,7 @@ class DoctorExaminationFlowTest extends TestCase
             'no_kunjungan' => 'KNJ-CLAIM',
             'pasien_id' => $patient->id,
             'poliklinik_id' => $clinic->id,
-            'tanggal' => '2026-10-09',
+            'tanggal' => '2026-10-08',
             'status' => 'pemeriksaan',
             'jenis_pasien' => 'lama',
         ]);
@@ -370,7 +371,7 @@ class DoctorExaminationFlowTest extends TestCase
         JadwalDokter::create([
             'dokter_id' => $doctor->id,
             'poliklinik_id' => $clinic->id,
-            'hari' => 'jumat',
+            'hari' => 'kamis',
             'berlaku_mulai' => '2026-10-01',
             'berlaku_sampai' => '2026-10-31',
             'jam_mulai' => '08:00',
@@ -715,7 +716,7 @@ class DoctorExaminationFlowTest extends TestCase
     {
         [$user, $visit] = $this->examinationWithSections('gigi');
         $this->actingAs($user)->post(route('pelayanan.pemeriksaan.start', $visit))->assertSessionHasNoErrors();
-        $medicine = Obat::create(['kode' => 'DUP-MED', 'nama' => 'Obat Sintetis Duplikasi', 'jenis' => 'obat', 'is_active' => true]);
+        $medicine = Obat::create(['kode' => 'DUP-MED', 'nama' => 'Obat Sintetis Duplikasi', 'satuan_kecil' => 'tablet', 'jenis' => 'obat', 'is_active' => true]);
         $payload = ['obat_id' => $medicine->id, 'jenis' => 'jadi', 'jumlah' => 1, 'aturan_pakai' => 'Aturan sintetis'];
         $this->post(route('pelayanan.pemeriksaan.resep.store', $visit), $payload)->assertSessionHasNoErrors();
         $this->post(route('pelayanan.pemeriksaan.resep.store', $visit), $payload)->assertSessionHasErrors('obat_id');
@@ -730,6 +731,38 @@ class DoctorExaminationFlowTest extends TestCase
     /**
      * @return array{User, Kunjungan, Pemeriksaan}
      */
+    #[TestWith(['umum'])]
+    #[TestWith(['gigi'])]
+    public function test_counseling_can_be_signed_without_fabricating_physical_findings(string $clinicType): void
+    {
+        [$user, $visit, $exam] = $this->examinationWithSections($clinicType);
+        $exam->update(['pemeriksaan_fisik' => null, 'pemeriksaan_ekstraoral' => null, 'oral_hygiene_index' => null, 'kontrol_berikutnya' => null]);
+        $scope = ['mode' => 'counseling', 'reason' => 'Konseling tanpa indikasi pemeriksaan organ.', 'observation' => 'Pasien menjawab pertanyaan dengan runtut selama percakapan.'];
+        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'clinical_assessment' => ['encounter_scope' => $scope]])->assertSessionHasNoErrors();
+        $this->assertSame($scope, $exam->fresh()->clinical_assessment['encounter_scope']);
+        Diagnosa::create(['pemeriksaan_id' => $exam->id, 'kode_icd10' => 'Z71.9', 'nama_diagnosa' => 'Counselling, unspecified', 'jenis' => 'utama']);
+        $sign = ['review_final_plan' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true];
+        $exam->update(['pemeriksaan_fisik' => 'Temuan objektif yang sudah tercatat']);
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $sign)->assertSessionHasErrors('clinical_assessment.encounter_scope.mode');
+        $exam->update(['pemeriksaan_fisik' => null, 'clinical_assessment' => ['encounter_scope' => [...$scope, 'observation' => 'Belum dicatat']]]);
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $sign)->assertSessionHasErrors('clinical_assessment.encounter_scope.observation');
+        $exam->update(['clinical_assessment' => ['encounter_scope' => $scope]]);
+        $exam->update(['catatan' => null, 'edukasi' => null]);
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $sign)->assertSessionHasErrors('edukasi');
+        $this->assertNull($exam->fresh()->signed_at);
+        $exam->update(['edukasi' => 'Edukasi dan rencana evaluasi sesuai kebutuhan pasien.']);
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $sign)->assertSessionHasNoErrors();
+        $this->assertNotNull($exam->fresh()->signed_at);
+        $payload = ClinicalNoteVersion::sole()->payload;
+        $this->assertNull($payload['pemeriksaan_fisik']);
+        $this->assertSame($scope, $payload['clinical_assessment']['encounter_scope']);
+        $this->assertArrayHasKey('Observasi kondisi umum non-fisik', ClinicalWorkflowSettings::summarizeDoctorAssessment($payload['clinical_assessment']));
+        $this->post(route('pelayanan.pemeriksaan.addendum', $visit), ['reason' => 'Memperjelas rencana konseling.', 'edukasi' => 'Edukasi tambahan dan evaluasi pada kunjungan berikutnya.'])->assertSessionHasNoErrors();
+        $this->assertSame($scope, $exam->clinicalNoteVersions()->latest('version')->first()->payload['clinical_assessment']['encounter_scope']);
+        $this->assertNull($exam->clinicalNoteVersions()->oldest('version')->first()->payload['pemeriksaan_fisik']);
+
+    }
+
     private function examinationWithSections(string $clinicType, bool $createExamination = true): array
     {
         $user = User::factory()->create(['role' => 'dokter', 'is_active' => true]);

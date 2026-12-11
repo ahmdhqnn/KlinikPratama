@@ -84,7 +84,6 @@ class UserController extends Controller
                 'nextUrl' => $users->nextPageUrl(),
             ],
             'filters' => ['search' => $filters['search'] ?? '', 'role' => $filters['role'] ?? '', 'status' => $filters['status'] ?? ''],
-            'occupiedSingleRoles' => User::occupiedSingleRoles(),
             'occupiedRoleSlots' => User::occupiedRoleSlots(),
             'allowedRoles' => $this->access->allowedRoles($request->user()),
             'clinicLocked' => $clinicId !== null,
@@ -352,7 +351,7 @@ class UserController extends Controller
     private function syncNakesProfile(User $user, ?int $nakesId = null, ?int $clinicId = null, bool $roleChanged = false): void
     {
         $compatiblePositions = Nakes::positionsForRole($user->role);
-        $syncsClinic = in_array($user->role, ['perawat', 'farmasi'], true);
+        $syncsClinic = in_array($user->role, ['perawat', 'farmasi', 'pendaftaran'], true);
         if ($nakesId === null) {
             if ($roleChanged) {
                 Nakes::withTrashed()->where('user_id', $user->id)->whereNotIn('jabatan', $compatiblePositions)->update(['user_id' => null]);

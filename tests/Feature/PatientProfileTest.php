@@ -171,7 +171,7 @@ class PatientProfileTest extends TestCase
         $this->post(route('pelayanan.pasien.verify-membership', $patient), [
             ...$identity, 'kategori' => 'asn', 'status_kepegawaian' => 'aktif', 'tempat_lahir' => 'Bandung',
             'tanggal_lahir' => '1995-03-07', 'jenis_kelamin' => 'P', 'agama' => 'Islam', 'alamat' => 'Jl. Contoh',
-            'unit_kerja' => 'Biro Uji', 'referensi_bukti' => 'Daftar Uji 001', 'hak_layanan' => true,
+            'unit_kerja' => 'SETMEN', 'referensi_bukti' => 'Daftar Uji 001', 'hak_layanan' => true,
         ])->assertSessionHasNoErrors();
 
         $this->assertNotNull($patient->refresh()->kepesertaan_id);

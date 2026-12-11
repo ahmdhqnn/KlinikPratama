@@ -140,9 +140,9 @@ class DatabaseSeeder extends Seeder
         foreach (['dokter', 'perawat', 'farmasi'] as $role) {
             Nakes::where('jabatan', $role)->update(['user_id' => User::where('role', $role)->value('id')]);
         }
-        foreach (['senin', 'selasa', 'rabu', 'kamis', 'jumat'] as $day) {
+        foreach (['senin', 'selasa', 'rabu', 'kamis'] as $day) {
             foreach ([$poliUmum, $poliGigi] as $clinic) {
-                JadwalDokter::create(['dokter_id' => $dokter->id, 'poliklinik_id' => $clinic->id, 'hari' => $day, 'berlaku_mulai' => '1970-01-01', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
+                JadwalDokter::create(['dokter_id' => $dokter->id, 'poliklinik_id' => $clinic->id, 'hari' => $day, 'berlaku_mulai' => '1970-01-01', 'jam_mulai' => null, 'jam_selesai' => null, 'is_active' => true]);
             }
         }
 

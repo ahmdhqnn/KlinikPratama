@@ -97,7 +97,7 @@ class DokterObatLangsungController extends Controller
                 'patients' => route('dokter.obat-langsung.patients.search'),
                 'members' => route('dokter.obat-langsung.members.search'),
             ],
-            'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'stock' => (float) $medicine->usable_stock]),
+            'medicines' => $medicines->map(fn (Obat $medicine): array => ['id' => $medicine->id, 'name' => $medicine->nama, 'unit' => $medicine->satuan_kecil, 'quantityChoices' => $medicine->prescriptionQuantities(), 'code' => $medicine->kode, 'ingredients' => $medicine->kandungan, 'stock' => (float) $medicine->usable_stock]),
         ]);
     }
 

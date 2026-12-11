@@ -42,6 +42,76 @@ class ClinicScopeAndRoleSlotsTest extends TestCase
         $this->assertSame(['super_admin' => true, 'admin' => [$umum->id, $gigi->id], 'pendaftaran' => [$umum->id, $gigi->id]], User::occupiedRoleSlots());
     }
 
+    public function test_super_admin_can_create_admin_and_registration_accounts_for_both_clinics(): void
+    {
+        $umum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $gigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        $super = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($super)->get(route('users.index'))->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->where('occupiedRoleSlots.super_admin', true)
+            ->where('occupiedRoleSlots.admin', [])
+            ->where('occupiedRoleSlots.pendaftaran', [])
+            ->has('clinics', 2));
+
+        foreach (['admin', 'pendaftaran'] as $role) {
+            foreach ([$umum, $gigi] as $clinic) {
+                $email = "{$role}-{$clinic->jenis}@example.test";
+                $this->post(route('users.store'), [
+                    'name' => "{$role} {$clinic->nama}", 'email' => $email, 'password' => 'password123',
+                    'role' => $role, 'poliklinik_id' => $clinic->id, 'is_active' => true,
+                ])->assertSessionHasNoErrors();
+                $this->assertDatabaseHas('users', ['email' => $email, 'role' => $role, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+            }
+        }
+
+        $this->post(route('users.store'), [
+            'name' => 'Duplikat', 'email' => 'duplicate@example.test', 'password' => 'password123',
+            'role' => 'admin', 'poliklinik_id' => $umum->id, 'is_active' => true,
+        ])->assertSessionHasErrors('role');
+    }
+
+    public function test_registration_staff_creation_requires_a_clinic_and_links_the_new_account(): void
+    {
+        $umum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $super = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs($super)->get(route('master.nakes.index'))->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->where('clinicLocked', false)
+            ->has('clinics', 1)
+            ->where('loginPositions', fn ($positions) => collect($positions)->contains('pendaftaran')));
+
+        $payload = [
+            'nama' => 'Petugas Pendaftaran Umum', 'kategori' => 'non_medis', 'jabatan' => 'pendaftaran',
+            'is_active' => true, 'buat_akun' => true, 'email' => 'staff-reg@example.test', 'password' => 'password123',
+        ];
+        $this->post(route('master.nakes.store'), $payload)->assertSessionHasErrors('poliklinik_id');
+        $this->post(route('master.nakes.store'), [...$payload, 'poliklinik_id' => $umum->id])->assertSessionHasNoErrors();
+
+        $account = User::where('email', $payload['email'])->firstOrFail();
+        $this->assertSame($umum->id, $account->poliklinik_id);
+        $this->assertDatabaseHas('nakes', ['user_id' => $account->id, 'jabatan' => 'pendaftaran', 'poliklinik_id' => $umum->id]);
+    }
+
+    public function test_moving_a_registration_account_updates_its_linked_profile_clinic(): void
+    {
+        $umum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
+        $gigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
+        $super = User::factory()->create(['role' => 'super_admin']);
+        $registrar = User::factory()->create(['role' => 'pendaftaran', 'poliklinik_id' => $umum->id]);
+        $profile = Nakes::create([
+            'kode' => 'REG-UMUM', 'nama' => 'Petugas Pendaftaran', 'kategori' => 'non_medis',
+            'jabatan' => 'pendaftaran', 'poliklinik_id' => $umum->id, 'user_id' => $registrar->id, 'is_active' => true,
+        ]);
+
+        $this->actingAs($super)->put(route('users.update', $registrar), [
+            'name' => $registrar->name, 'email' => $registrar->email, 'role' => 'pendaftaran',
+            'poliklinik_id' => $gigi->id, 'nakes_id' => $profile->id, 'is_active' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame($gigi->id, $registrar->fresh()->poliklinik_id);
+        $this->assertSame($gigi->id, $profile->fresh()->poliklinik_id);
+    }
+
     #[TestWith(['super_admin'])]
     #[TestWith(['admin'])]
     #[TestWith(['pendaftaran'])]

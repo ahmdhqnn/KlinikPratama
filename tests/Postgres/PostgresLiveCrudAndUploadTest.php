@@ -277,7 +277,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             'is_active' => true,
             'buat_akun' => false,
         ])->assertRedirect()->assertSessionHas('success');
-        $createdNakes = Nakes::query()->where('kode', 'DKT-CRUD-99')->sole();
+        $createdNakes = Nakes::query()->where('nik', '3171011101890099')->sole();
         $this->actingAs($admin)->put(route('master.nakes.update', $createdNakes), [
             'kode' => 'DKT-CRUD-99',
             'nama' => 'dr. Fajar Pratama, M.Kes.',
@@ -343,7 +343,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             'golongan_darah' => 'B',
             'agama' => 'Islam',
             'alamat' => 'Jl. Kebon Sirih No. 22, Jakarta Pusat',
-            'unit_kerja' => 'Deputi Bidang Pemasaran',
+            'unit_kerja' => 'D1',
             'telepon' => '081388887777',
         ])->assertRedirect();
         $createdPatient = Pasien::query()->where('nik', '3174095508960088')->sole();
@@ -360,7 +360,7 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             'golongan_darah' => 'B',
             'agama' => 'Islam',
             'alamat' => 'Jl. Kebon Sirih No. 22, Jakarta Pusat',
-            'unit_kerja' => 'Deputi Bidang Pemasaran',
+            'unit_kerja' => 'D1',
             'referensi_bukti' => 'SK PPPK Kemenpar No. 88/2024',
             'hak_layanan' => true,
         ])->assertRedirect();

@@ -117,13 +117,17 @@ class StoreScreeningRequest extends FormRequest
             'dental_red_flags.*' => ['string', 'distinct', Rule::in(array_keys(DentalAssessment::redFlagLabels()))],
             'riwayat_perawatan_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:5000'],
             'kebiasaan_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:5000'],
+            'diagnosa_asuhan_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'array', 'max:9'],
+            'diagnosa_asuhan_gigi.*' => ['string', 'distinct', Rule::in(array_keys(Screening::DENTAL_NURSING_DIAGNOSES))],
+            'dhe_status' => [Rule::excludeIf(! $isDental), 'nullable', Rule::in(['ya', 'tidak'])],
+            'dhe_catatan' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:5000'],
             'lokasi_nyeri_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:255'],
             'durasi_keluhan_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:255'],
             'catatan_medis_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'string', 'max:5000'],
             'pemicu_nyeri_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'array', 'max:7'],
             'pemicu_nyeri_gigi.*' => ['string', 'distinct', 'in:dingin,manis,mengunyah,panas,spontan,lainnya,tidak_ada'],
-            'risiko_medis_gigi' => [Rule::excludeIf(! $isDental), $required, 'array', $required === 'required' ? 'min:1' : 'min:0', 'max:8'],
-            'risiko_medis_gigi.*' => ['string', 'distinct', 'in:hipertensi,diabetes,penyakit_jantung,gangguan_pembekuan,antikoagulan,lainnya,tidak_ada,belum_diketahui'],
+            'risiko_medis_gigi' => [Rule::excludeIf(! $isDental), $required, 'array', $required === 'required' ? 'min:1' : 'min:0', 'max:12'],
+            'risiko_medis_gigi.*' => ['string', 'distinct', 'in:hipertensi,diabetes,penyakit_jantung,gangguan_pembekuan,kanker,gastritis,hepatitis,antikoagulan,lainnya,tidak_ada,belum_diketahui'],
             'riwayat_infeksi_gigi' => [Rule::excludeIf(! $isDental), 'nullable', 'array', 'max:4'],
             'riwayat_infeksi_gigi.*' => ['string', 'distinct', 'in:hepatitis,hiv,infeksi_lain,tidak_ada'],
         ];
@@ -216,6 +220,9 @@ class StoreScreeningRequest extends FormRequest
             if ($final && in_array('lainnya', $habits, true) && ! $this->filled('kebiasaan_gigi')) {
                 $validator->errors()->add('kebiasaan_gigi', 'Jelaskan kebiasaan lain yang dilaporkan pasien.');
             }
+            if ($this->input('dhe_status') !== 'ya' && $this->filled('dhe_catatan')) {
+                $validator->errors()->add('dhe_catatan', 'Pilih Ya jika edukasi kesehatan gigi dan mulut telah dilaksanakan.');
+            }
             $medications = $this->input('dental_medication_categories', []) ?? [];
             if (array_intersect(['none', 'unknown'], $medications) && count($medications) > 1) {
                 $validator->errors()->add('dental_medication_categories', 'Pilih satu status atau kategori obat yang diketahui.');
@@ -240,7 +247,7 @@ class StoreScreeningRequest extends FormRequest
             if ($final && $risks === ['belum_diketahui'] && ! $this->filled('catatan_medis_gigi')) {
                 $validator->errors()->add('catatan_medis_gigi', 'Catat kendala pengkajian dan informasi yang perlu dikonfirmasi dokter gigi.');
             }
-            if ($final && $this->input('status_riwayat_penyakit') === 'tidak_ada' && array_intersect(['hipertensi', 'diabetes', 'penyakit_jantung', 'gangguan_pembekuan'], $risks)) {
+            if ($final && $this->input('status_riwayat_penyakit') === 'tidak_ada' && array_intersect(['hipertensi', 'diabetes', 'penyakit_jantung', 'gangguan_pembekuan', 'kanker', 'gastritis', 'hepatitis'], $risks)) {
                 $validator->errors()->add('status_riwayat_penyakit', 'Riwayat penyakit tidak sesuai dengan risiko medis gigi yang dipilih.');
             }
         }];

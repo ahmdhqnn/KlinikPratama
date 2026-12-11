@@ -26,8 +26,8 @@ class PhaseOneUatAlignmentTest extends TestCase
         $this->actingAs($admin)->post(route('pendaftaran.jadwal-praktik.asn'), [
             'dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id,
         ])->assertSessionHasNoErrors();
-        $this->assertDatabaseCount('jadwal_dokter', 5);
-        $this->assertDatabaseHas('jadwal_dokter', ['dokter_id' => $doctor->id, 'hari' => 'senin', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00']);
+        $this->assertDatabaseCount('jadwal_dokter', 4);
+        $this->assertDatabaseHas('jadwal_dokter', ['dokter_id' => $doctor->id, 'hari' => 'senin', 'jam_mulai' => null, 'jam_selesai' => null]);
 
         foreach (['2026-10-17', '2026-12-24', '2026-12-25'] as $closedDate) {
             $this->getJson(route('pendaftaran.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => $closedDate]))

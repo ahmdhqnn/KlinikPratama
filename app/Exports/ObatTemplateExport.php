@@ -12,7 +12,7 @@ class ObatTemplateExport extends SafeSpreadsheetValueBinder implements FromArray
     public function array(): array
     {
         return [
-            ['OBT001', '', 'Contoh Obat 500mg', 'Strip', 'Tablet', 10, 20, 'obat', 'Untuk demam', 'Paracetamol'],
+            ['OBT001', '', 'Contoh Obat 500mg', 'Strip', 'Tablet', 10, 20, 'obat', 'Untuk demam', 'Paracetamol', '5,10'],
         ];
     }
 
@@ -21,7 +21,7 @@ class ObatTemplateExport extends SafeSpreadsheetValueBinder implements FromArray
         return [
             'kode', 'kode_kfa', 'nama', 'satuan_besar', 'satuan_kecil',
             'konversi_satuan', 'stok_minimum',
-            'jenis', 'indikasi', 'kandungan',
+            'jenis', 'indikasi', 'kandungan', 'pilihan_jumlah',
         ];
     }
 

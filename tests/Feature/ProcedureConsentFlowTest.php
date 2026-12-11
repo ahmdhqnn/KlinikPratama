@@ -367,6 +367,17 @@ class ProcedureConsentFlowTest extends TestCase
         $this->getJson(route('procedure-consent.show', [$visit, $procedure]))->assertNotFound();
     }
 
+    public function test_short_decision_reason_is_accepted_but_empty_reason_is_rejected(): void
+    {
+        [$doctor, , $visit, $procedure] = $this->context();
+        $this->actingAs($doctor)->post(route('procedure-consent.store', [$visit, $procedure]), [...$this->classification($procedure), 'reason' => '-'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('-', InformedConsent::sole()->reason);
+
+        $this->post(route('procedure-consent.store', [$visit, $procedure]), [...$this->classification($procedure), 'current_id' => InformedConsent::sole()->id, 'reason' => ''])
+            ->assertSessionHasErrors('reason');
+    }
+
     public function test_stale_plan_cross_visit_and_tampered_evidence_are_rejected(): void
     {
         [$doctor, , $visit, $procedure] = $this->context();

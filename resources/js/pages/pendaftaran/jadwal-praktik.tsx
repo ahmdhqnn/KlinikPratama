@@ -106,10 +106,10 @@ export default function DoctorSchedule({
     const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
     const [detailSchedule, setDetailSchedule] = useState<Schedule | null>(null);
     const defaultClinicId = !canSelectClinic && clinics.length === 1 ? String(clinics[0].id) : '';
-    const form = useForm<ScheduleForm>({ dokter_id: '', poliklinik_id: defaultClinicId, hari: '', jam_mulai: '08:00', jam_selesai: '16:00', berlaku_mulai: today, berlaku_sampai: '' });
+    const form = useForm<ScheduleForm>({ dokter_id: '', poliklinik_id: defaultClinicId, hari: '', jam_mulai: '', jam_selesai: '', berlaku_mulai: today, berlaku_sampai: '' });
     const asnForm = useForm({ dokter_id: '', poliklinik_id: defaultClinicId });
     const holidayForm = useForm({ tanggal: '', nama: '', jenis: 'nasional', sumber: '' });
-    const exceptionForm = useForm({ dokter_id: '', poliklinik_id: defaultClinicId, tanggal: '', is_active: true, jam_mulai: '08:00', jam_selesai: '16:00', alasan: '' });
+    const exceptionForm = useForm({ dokter_id: '', poliklinik_id: defaultClinicId, tanggal: '', is_active: true, jam_mulai: '', jam_selesai: '', alasan: '' });
 
     function visitWithAllFilters(overrides: Record<string, string | number> = {}) {
         router.get('/pendaftaran/jadwal-praktik', {
@@ -198,7 +198,7 @@ export default function DoctorSchedule({
                         <p className="text-sm font-medium text-neutral-700">{canManage ? 'Pengaturan layanan' : 'Informasi jadwal layanan'}</p>
                         <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Jadwal praktik dokter</h2>
                         {!canSelectClinic && <p className="mt-1 text-sm text-neutral-500">Jadwal untuk {clinics[0]?.name ?? 'poli penugasan Anda'}.</p>}
-                        <p className="mt-1 text-sm text-neutral-500">Jadwal baku ASN Senin–Jumat 08.00–16.00. Sabtu, Minggu, libur nasional, dan cuti bersama tutup kecuali ada pengecualian.</p>
+                        <p className="mt-1 text-sm text-neutral-500">Layanan dokter Senin–Kamis tanpa jam tetap. Jumat, Sabtu, Minggu, libur nasional, dan cuti bersama tutup kecuali ada pengecualian tercatat.</p>
                     </div>
                     {canManage && <Button onClick={openScheduleCreator}><Plus className="size-4" />Tambah jadwal praktik</Button>}
                 </div>
@@ -208,7 +208,7 @@ export default function DoctorSchedule({
                     <StatCard label="Dokter terjadwal" value={matchingDoctors} description="Dokter unik pada hasil filter" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 </section>
                 {canManage && (
-                    <DisclosureCard title="Terapkan jadwal ASN" description="Isi hari kerja yang belum memiliki jadwal untuk dokter dan poli terpilih. Jadwal khusus yang sudah ada tetap berlaku." icon={<CalendarDays className="size-5" />} expanded={asnExpanded} onToggle={() => setAsnExpanded((current) => !current)}>
+                    <DisclosureCard title="Terapkan hari layanan" description="Isi hari kerja yang belum memiliki jadwal untuk dokter dan poli terpilih. Jadwal khusus yang sudah ada tetap berlaku." icon={<CalendarDays className="size-5" />} expanded={asnExpanded} onToggle={() => setAsnExpanded((current) => !current)}>
                         <CardContent className="pt-5 sm:pt-6">
                             <form
                                 className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:grid-rows-[auto_auto_auto] lg:items-start"
@@ -234,7 +234,7 @@ export default function DoctorSchedule({
                                     disabled={asnForm.processing || !asnForm.data.dokter_id || !asnForm.data.poliklinik_id}
                                     type="submit"
                                 >
-                                    Terapkan Senin–Jumat
+                                    Terapkan Senin–Kamis
                                 </Button>
                             </form>
                         </CardContent>
@@ -279,7 +279,7 @@ export default function DoctorSchedule({
                                             <TableCell className="font-medium text-neutral-900">{schedule.doctor}</TableCell>
                                             <TableCell className="text-neutral-600">{schedule.clinic}</TableCell>
                                             <TableCell><span className="rounded-full bg-neutral-50 px-2.5 py-1 text-xs font-semibold capitalize text-neutral-700">{schedule.day}</span></TableCell>
-                                            <TableCell><span className="inline-flex items-center gap-2 font-sans tabular-nums text-xs text-neutral-600"><Clock3 className="size-3.5" />{schedule.start} – {schedule.end}</span><span className="mt-1 block text-xs text-neutral-500">{schedule.validFrom ?? 'Awal tidak tercatat'} s.d. {schedule.validUntil ?? 'seterusnya'}</span></TableCell>
+                                            <TableCell><span className="inline-flex items-center gap-2 font-sans tabular-nums text-xs text-neutral-600"><Clock3 className="size-3.5" />Tanpa jam tetap</span><span className="mt-1 block text-xs text-neutral-500">{schedule.validFrom ?? 'Awal tidak tercatat'} s.d. {schedule.validUntil ?? 'seterusnya'}</span></TableCell>
                                             <TableCell><Badge variant="default">{schedule.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
                                             <TableCell><div className="flex justify-center gap-2"><ActionButton onClick={() => setDetailSchedule(schedule)} type="button" action="detail" label={`Detail jadwal ${schedule.doctor} ${schedule.day}`} />{canManage && <><ActionButton onClick={() => editSchedule(schedule)} type="button" action="edit" label={`Perbarui jadwal ${schedule.doctor} ${schedule.day}`} /><ActionButton onClick={() => deleteSchedule(schedule)} type="button" action="delete" label={`Hapus jadwal ${schedule.doctor} ${schedule.day}`} /></>}</div></TableCell>
                                         </TableRow>
@@ -382,10 +382,10 @@ export default function DoctorSchedule({
                                     </Select>
                                 </Field>
                                 {exceptionForm.data.is_active && <>
-                                    <Field label="Mulai" htmlFor="exception-start" error={exceptionForm.errors.jam_mulai} required>
+                                    <Field label="Mulai" htmlFor="exception-start" error={exceptionForm.errors.jam_mulai}>
                                         <Input id="exception-start" type="time" value={exceptionForm.data.jam_mulai} onChange={(event) => exceptionForm.setData('jam_mulai', event.target.value)} required />
                                     </Field>
-                                    <Field label="Selesai" htmlFor="exception-end" error={exceptionForm.errors.jam_selesai} required>
+                                    <Field label="Selesai" htmlFor="exception-end" error={exceptionForm.errors.jam_selesai}>
                                         <Input id="exception-end" type="time" value={exceptionForm.data.jam_selesai} onChange={(event) => exceptionForm.setData('jam_selesai', event.target.value)} required />
                                     </Field>
                                 </>}
@@ -431,7 +431,7 @@ export default function DoctorSchedule({
                                             <TableCell className="whitespace-nowrap">{exception.tanggal}</TableCell>
                                             <TableCell>{doctors.find((doctor) => doctor.id === exception.dokter_id)?.name ?? 'Dokter'}</TableCell>
                                             <TableCell>{clinics.find((clinic) => clinic.id === exception.poliklinik_id)?.name ?? 'Poli'}</TableCell>
-                                            <TableCell>{exception.is_active ? `Buka ${exception.jam_mulai?.slice(0, 5)}–${exception.jam_selesai?.slice(0, 5)}` : 'Tutup'}<p className="text-xs text-neutral-500">{exception.alasan}</p></TableCell>
+                                            <TableCell>{exception.is_active ? (exception.jam_mulai ? `Buka ${exception.jam_mulai.slice(0, 5)}–${exception.jam_selesai?.slice(0, 5)}` : 'Buka tanpa jam tetap') : 'Tutup'}<p className="text-xs text-neutral-500">{exception.alasan}</p></TableCell>
                                             <TableCell><div className="flex justify-center"><ActionButton type="button" onClick={() => confirmAction(`Hapus pengecualian ${exception.tanggal}?`, () => router.delete(`/pendaftaran/jadwal-praktik/pengecualian/${exception.id}`, { preserveScroll: true }), 'Hapus')} action="delete" label={`Hapus pengecualian ${exception.tanggal}`} /></div></TableCell>
                                         </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Tidak ada pengecualian jadwal sesuai filter." /></TableCell></TableRow>}</TableBody>
                                     </Table>
@@ -449,7 +449,6 @@ export default function DoctorSchedule({
                                 <Field error={form.errors.dokter_id} htmlFor="schedule-doctor" label="Dokter" required><Select id="schedule-doctor" onChange={(event) => form.setData('dokter_id', event.target.value)} required value={form.data.dokter_id}><option value="">Pilih dokter</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</Select></Field>
                                 <Field error={form.errors.poliklinik_id} htmlFor="schedule-clinic" label="Poliklinik" required><Select disabled={!canSelectClinic} id="schedule-clinic" onChange={(event) => form.setData('poliklinik_id', event.target.value)} required value={form.data.poliklinik_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
                                 <Field error={form.errors.hari} htmlFor="schedule-day" label="Hari" required><Select id="schedule-day" onChange={(event) => form.setData('hari', event.target.value)} required value={form.data.hari}><option value="">Pilih hari</option>{days.map((day) => <option key={day} value={day}>{capitalize(day)}</option>)}</Select></Field>
-                                <div className="grid grid-cols-2 gap-3"><Field error={form.errors.jam_mulai} htmlFor="schedule-start" label="Jam mulai" required><Input id="schedule-start" onChange={(event) => form.setData('jam_mulai', event.target.value)} required type="time" value={form.data.jam_mulai} /></Field><Field error={form.errors.jam_selesai} htmlFor="schedule-end" label="Jam selesai" required><Input id="schedule-end" min={form.data.jam_mulai} onChange={(event) => form.setData('jam_selesai', event.target.value)} required type="time" value={form.data.jam_selesai} /></Field></div>
                             </div>
                             <Field error={form.errors.berlaku_mulai || form.errors.berlaku_sampai} htmlFor="schedule-validity" label="Masa berlaku">
                                 <DateRangePicker id="schedule-validity" from={form.data.berlaku_mulai} to={form.data.berlaku_sampai} min={today} onChange={(range) => form.setData((current) => ({ ...current, berlaku_mulai: range.from, berlaku_sampai: range.to }))} />

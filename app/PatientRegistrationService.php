@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class PatientRegistrationService
 {
     /** @return array<string, mixed> */
-    public function validateManual(Request $request, bool $includeClinicalHistory = true): array
+    public function validateManual(Request $request, bool $includeClinicalHistory = true, ?Pasien $existingPatient = null): array
     {
         $includeClinicalHistory = $includeClinicalHistory && in_array($request->user()?->role, ['dokter', 'perawat'], true);
         if ($request->boolean('grant_special_access')) {
@@ -28,7 +28,7 @@ class PatientRegistrationService
             'jenis_kelamin' => ['nullable', 'in:L,P'],
             'golongan_darah' => ['nullable', 'in:A,B,AB,O'],
             'agama' => ['nullable', 'string', 'max:50'],
-            'unit_kerja' => ['nullable', 'string', 'max:200'],
+            'unit_kerja' => ['nullable', 'string', 'max:200', WorkUnit::rule($existingPatient?->kepesertaan?->unit_kerja ?? $existingPatient?->unit_kerja, allowGeneral: ! $existingPatient?->kepesertaan_id)],
             'alamat' => ['nullable', 'string', 'max:2000'],
             'rt' => ['nullable', 'string', 'max:5'],
             'rw' => ['nullable', 'string', 'max:5'],
@@ -55,7 +55,7 @@ class PatientRegistrationService
 
     public function updateIdentity(Request $request, Pasien $patient): void
     {
-        $data = $this->validateManual($request, includeClinicalHistory: false);
+        $data = $this->validateManual($request, includeClinicalHistory: false, existingPatient: $patient);
         DB::transaction(function () use ($request, $patient, $data): void {
             $patient = Pasien::whereKey($patient->id)->lockForUpdate()->firstOrFail();
             $member = $patient->kepesertaan_id ? Kepesertaan::whereKey($patient->kepesertaan_id)->lockForUpdate()->firstOrFail() : null;

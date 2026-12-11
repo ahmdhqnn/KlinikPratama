@@ -347,15 +347,15 @@ class KemenparPreReleaseSeeder extends Seeder
             }
         }
 
-        // Jadwal Praktik Aktif Setiap Hari (Senin - Minggu) agar presentasi siap dijalankan kapan pun
-        foreach (['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu'] as $day) {
+        // Data contoh mengikuti hari layanan klinik tanpa jam tetap.
+        foreach (['senin', 'selasa', 'rabu', 'kamis'] as $day) {
             JadwalDokter::query()->updateOrCreate(
                 ['dokter_id' => $dokterUmum->id, 'poliklinik_id' => $poliUmum->id, 'hari' => $day],
-                ['berlaku_mulai' => '2025-01-01', 'jam_mulai' => '07:30', 'jam_selesai' => '17:00', 'is_active' => true]
+                ['berlaku_mulai' => '2025-01-01', 'jam_mulai' => null, 'jam_selesai' => null, 'is_active' => true]
             );
             JadwalDokter::query()->updateOrCreate(
                 ['dokter_id' => $dokterGigi->id, 'poliklinik_id' => $poliGigi->id, 'hari' => $day],
-                ['berlaku_mulai' => '2025-01-01', 'jam_mulai' => '07:30', 'jam_selesai' => '17:00', 'is_active' => true]
+                ['berlaku_mulai' => '2025-01-01', 'jam_mulai' => null, 'jam_selesai' => null, 'is_active' => true]
             );
         }
 

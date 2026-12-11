@@ -20,7 +20,7 @@ class KunjunganInertiaTest extends TestCase
 
     public function test_visit_list_form_detail_and_queue_use_inertia(): void
     {
-        $this->travelTo('2026-10-16 09:00:00');
+        $this->travelTo('2026-10-15 09:00:00');
         $admin = User::create([
             'name' => 'Administrator',
             'email' => 'admin-visit@klinik.test',
@@ -33,7 +33,7 @@ class KunjunganInertiaTest extends TestCase
         LayananPoli::seedDefaults($clinic);
         $serviceId = $clinic->layananPoli()->where('kode', 'PU-UMUM')->value('id');
         $doctor = Nakes::create(['kode' => 'DR-UJI', 'nama' => 'Dokter Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
-        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
+        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id, 'hari' => 'kamis', 'berlaku_mulai' => '2026-10-15', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $patient = Pasien::create(['no_rm' => 'RM-000001', 'nama' => 'Pasien Uji']);
         $member = Kepesertaan::factory()->create(['nama' => $patient->nama]);
         $patient->update(['kepesertaan_id' => $member->id, 'nik' => $member->nik]);
@@ -165,7 +165,7 @@ class KunjunganInertiaTest extends TestCase
 
     public function test_visit_form_lists_only_clinic_doctors_scheduled_for_the_selected_date_and_server_rejects_others(): void
     {
-        $this->travelTo('2026-10-09 09:00:00');
+        $this->travelTo('2026-10-08 09:00:00');
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $clinic = Poliklinik::create(['kode' => 'UMUM', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $admin->update(['poliklinik_id' => $clinic->id]);
@@ -179,19 +179,19 @@ class KunjunganInertiaTest extends TestCase
         JadwalDokter::create([
             'dokter_id' => $scheduledDoctor->id,
             'poliklinik_id' => $clinic->id,
-            'hari' => 'jumat',
-            'berlaku_mulai' => '2026-10-09',
+            'hari' => 'kamis',
+            'berlaku_mulai' => '2026-10-08',
             'berlaku_sampai' => '2026-10-30',
             'jam_mulai' => '08:00',
             'jam_selesai' => '12:00',
             'is_active' => true,
         ]);
 
-        $this->actingAs($admin)->get(route('pelayanan.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => '2026-10-16']))
+        $this->actingAs($admin)->get(route('pelayanan.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => '2026-10-15']))
             ->assertOk()
             ->assertJsonCount(1)
             ->assertJsonFragment(['id' => $scheduledDoctor->id, 'nama' => 'Dokter Terjadwal']);
-        $this->get(route('pelayanan.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => '2026-11-06']))
+        $this->get(route('pelayanan.dokter.by-poli', ['poliklinik_id' => $clinic->id, 'tanggal' => '2026-11-05']))
             ->assertOk()
             ->assertExactJson([]);
 
@@ -200,7 +200,7 @@ class KunjunganInertiaTest extends TestCase
             'poliklinik_id' => $clinic->id,
             'layanan_poli_id' => $serviceId,
             'dokter_id' => $unscheduledDoctor->id,
-            'tanggal' => '2026-10-09',
+            'tanggal' => '2026-10-08',
             'jenis_pasien' => 'lama',
         ])->assertSessionHasErrors('dokter_id');
 
@@ -210,7 +210,7 @@ class KunjunganInertiaTest extends TestCase
             'pasien_id' => $patient->id,
             'poliklinik_id' => $clinic->id,
             'layanan_poli_id' => $serviceId,
-            'tanggal' => '2026-10-09',
+            'tanggal' => '2026-10-08',
             'jenis_pasien' => 'lama',
         ])->assertSessionHasNoErrors();
 

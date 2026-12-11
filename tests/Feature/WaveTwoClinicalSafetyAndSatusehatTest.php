@@ -80,7 +80,7 @@ class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
             ->post(route('pelayanan.screening.store', $visit), $basePayload)
             ->assertSessionHasErrors(['td_sistole', 'spo2']);
 
-        $hypertensivePayload = [...$basePayload, 'td_sistole' => 185, 'td_diastole' => 112, 'spo2' => 98];
+        $hypertensivePayload = [...$basePayload, 'td_sistole' => 185, 'td_diastole' => 112, 'spo2' => 98, 'triase_perawat' => 'kuning'];
         $this->post(route('pelayanan.screening.store', $visit), $hypertensivePayload)
             ->assertSessionHasNoErrors();
 
@@ -99,6 +99,7 @@ class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
             'td_sistole' => 230,
             'td_diastole' => 132,
             'spo2' => 86,
+            'triase_perawat' => 'merah',
             'screening_revision' => $screening->revisionToken(),
             'revision_reason' => 'Pengukuran ulang menunjukkan krisis hipertensi dan desaturasi.',
         ])->assertSessionHasNoErrors();

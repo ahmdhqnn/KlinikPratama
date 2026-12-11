@@ -88,6 +88,8 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('nonaktif', $defaults['gigi_pain_details']);
         $this->assertSame('perawat', $defaults['gigi_mucosa_observation']);
         $this->assertSame('perawat', $defaults['gigi_dental_history']);
+        $this->assertSame('perawat', $defaults['gigi_nursing_diagnosis']);
+        $this->assertSame('perawat', $defaults['gigi_dhe']);
         $this->assertSame('ringkas', $defaults['gigi_anthropometry_mode']);
         $this->assertFalse($defaults['gigi_ohis']);
         $this->assertFalse($defaults['dokter_soap_tab']);
@@ -128,6 +130,8 @@ class ClinicalWorkflowSettingsTest extends TestCase
                 'gigi_pain_details' => 'perawat',
                 'gigi_mucosa_observation' => 'dokter',
                 'gigi_additional_assessment' => 'nonaktif',
+                'gigi_nursing_diagnosis' => 'nonaktif',
+                'gigi_dhe' => 'nonaktif',
                 'dokter_soap_tab' => true,
                 'dokter_repeat_vitals' => false,
                 'dokter_acuan_perawat_terbuka' => true,
@@ -146,6 +150,8 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('lengkap', $saved['umum_anthropometry_mode']);
         $this->assertSame('perawat', $saved['gigi_pain_details']);
         $this->assertSame('dokter', $saved['gigi_mucosa_observation']);
+        $this->assertSame('nonaktif', $saved['gigi_nursing_diagnosis']);
+        $this->assertSame('nonaktif', $saved['gigi_dhe']);
         $this->assertTrue($saved['dokter_soap_tab']);
         $this->assertFalse($saved['dokter_repeat_vitals']);
         $this->assertTrue($saved['dokter_acuan_perawat_terbuka']);

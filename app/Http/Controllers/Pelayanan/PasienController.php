@@ -32,6 +32,7 @@ use App\Models\User;
 use App\PatientProfileSections;
 use App\PatientRegistrationService;
 use App\PerawatClinicResolver;
+use App\WorkUnit;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -196,7 +197,7 @@ class PasienController extends Controller
             'rw' => ['nullable', 'string', 'max:5'],
             'kelurahan' => ['nullable', 'string', 'max:100'],
             'kecamatan' => ['nullable', 'string', 'max:100'],
-            'unit_kerja' => ['required', 'string', 'max:200'],
+            'unit_kerja' => ['required', 'string', 'max:200', WorkUnit::rule(allowGeneral: false)],
             'referensi_bukti' => ['required', 'string', 'max:255'],
             'hak_layanan' => ['required', 'accepted'],
         ]);
@@ -939,6 +940,7 @@ class PasienController extends Controller
                         'riwayat_obat' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_obat'] ?? null) : $visit->pemeriksaan->riwayat_obat),
                         'riwayat_perawatan_gigi' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_perawatan_gigi'] ?? null) : $visit->pemeriksaan->riwayat_perawatan_gigi),
                         'kebiasaan_gigi' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['kebiasaan_gigi'] ?? null) : $visit->pemeriksaan->kebiasaan_gigi),
+                        'localComplaint' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['keluhan_lokal'] ?? null) : $visit->pemeriksaan->keluhan_lokal),
                         'currentHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_sekarang'] ?? null) : $visit->pemeriksaan->riwayat_penyakit_sekarang, 'Belum dicatat'),
                         'pastHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_dahulu'] ?? null) : $visit->pemeriksaan->riwayat_penyakit_dahulu, 'Belum dicatat'),
                         'familyHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_keluarga'] ?? null) : $visit->pemeriksaan->riwayat_penyakit_keluarga, 'Belum dicatat'),
@@ -983,6 +985,7 @@ class PasienController extends Controller
                             'actor' => $version->actor?->name,
                             'recordedAt' => $version->recorded_at?->locale('id')->isoFormat('D MMMM Y HH:mm'),
                             'anamnesis' => $version->payload['anamnesis'] ?? null,
+                            'localComplaint' => ClinicalAnswer::normalize($version->payload['keluhan_lokal'] ?? null),
                             'currentHistory' => $clinicalAnswer($version->payload['riwayat_penyakit_sekarang'] ?? null, 'Belum dicatat'),
                             'pastHistory' => $clinicalAnswer($version->payload['riwayat_penyakit_dahulu'] ?? null, 'Belum dicatat'),
                             'familyHistory' => $clinicalAnswer($version->payload['riwayat_penyakit_keluarga'] ?? null, 'Belum dicatat'),

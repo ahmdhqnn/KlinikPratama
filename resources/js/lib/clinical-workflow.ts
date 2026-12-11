@@ -17,6 +17,8 @@ export interface ClinicalWorkflowConfig {
     gigi_mucosa_observation: RoleAssignment;
     gigi_dental_history: NurseOptionalAssignment;
     gigi_additional_assessment: NurseOptionalAssignment;
+    gigi_nursing_diagnosis: NurseOptionalAssignment;
+    gigi_dhe: NurseOptionalAssignment;
     gigi_anthropometry_mode: AnthropometryMode;
     gigi_ohis: boolean;
     dokter_soap_tab: boolean;
@@ -39,6 +41,8 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_mucosa_observation: 'perawat',
     gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
+    gigi_nursing_diagnosis: 'perawat',
+    gigi_dhe: 'perawat',
     gigi_anthropometry_mode: 'ringkas',
     gigi_ohis: false,
     dokter_soap_tab: false,
@@ -56,6 +60,8 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_mucosa_observation: 'perawat',
     gigi_dental_history: 'perawat',
     gigi_additional_assessment: 'perawat',
+    gigi_nursing_diagnosis: 'perawat',
+    gigi_dhe: 'perawat',
     gigi_anthropometry_mode: 'ringkas',
     gigi_ohis: false,
     dokter_soap_tab: true,
@@ -91,6 +97,8 @@ export function resolveClinicalWorkflow(
         gigi_mucosa_observation: (config.gigi_mucosa_observation as RoleAssignment | undefined) ?? fallback.gigi_mucosa_observation,
         gigi_dental_history: (config.gigi_dental_history as NurseOptionalAssignment | undefined) ?? fallback.gigi_dental_history,
         gigi_additional_assessment: (config.gigi_additional_assessment as NurseOptionalAssignment | undefined) ?? fallback.gigi_additional_assessment,
+        gigi_nursing_diagnosis: (config.gigi_nursing_diagnosis as NurseOptionalAssignment | undefined) ?? fallback.gigi_nursing_diagnosis,
+        gigi_dhe: (config.gigi_dhe as NurseOptionalAssignment | undefined) ?? fallback.gigi_dhe,
         gigi_anthropometry_mode: (config.gigi_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.gigi_anthropometry_mode,
         gigi_ohis: typeof config.gigi_ohis === 'boolean' ? config.gigi_ohis : fallback.gigi_ohis,
         dokter_soap_tab: typeof config.dokter_soap_tab === 'boolean' ? config.dokter_soap_tab : fallback.dokter_soap_tab,
@@ -136,6 +144,7 @@ export interface DoctorMucosaObservation {
 }
 
 export interface DoctorClinicalAssessment {
+    encounter_scope?: { mode?: 'selective' | 'counseling'; reason?: string; observation?: string };
     complaint_details?: DoctorComplaintDetails;
     dental_pain?: DoctorDentalPainDetails;
     mucosa_observation?: DoctorMucosaObservation;

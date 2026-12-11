@@ -21,7 +21,7 @@ class KepesertaanRegistry
             'kategori' => ['required', Rule::in(array_keys(Kepesertaan::CATEGORIES))],
             'jenis_lainnya' => ['nullable', 'required_if:kategori,lainnya', 'string', 'max:30'],
             'status_kepegawaian' => ['required', Rule::in(['aktif', 'nonaktif'])],
-            'unit_kerja' => ['required', 'string', 'max:200'],
+            'unit_kerja' => ['required', 'string', 'max:200', WorkUnit::rule($member?->unit_kerja, allowGeneral: false)],
             'tempat_lahir' => ['required', 'string', 'max:100'],
             'tanggal_lahir' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'jenis_kelamin' => ['required', Rule::in(['L', 'P'])],
@@ -79,6 +79,7 @@ class KepesertaanRegistry
         $member->fill([...$data, 'verified_by' => $actor->id, 'verified_at' => now()]);
         $member->save();
         Pasien::where('kepesertaan_id', $member->id)->whereNull('nip')->update(['nip' => $member->nip]);
+        Pasien::where('kepesertaan_id', $member->id)->update(['unit_kerja' => $member->unit_kerja]);
         DB::table('clinical_audit_events')->insert([
             'actor_id' => $actor->id, 'actor_role' => $actor->role,
             'actor_poliklinik_id' => app(ClinicScopeResolver::class)->clinicId($actor),

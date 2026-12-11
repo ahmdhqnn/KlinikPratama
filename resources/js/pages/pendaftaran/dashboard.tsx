@@ -70,7 +70,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                     <CardHeader className="border-b border-neutral-100"><CardTitle>Jadwal praktik hari ini</CardTitle><CardDescription>Dokter yang praktik di seluruh poli.</CardDescription></CardHeader>
                     <CardContent className="flex-1 space-y-3 pt-5 sm:pt-6">
                         <div className="max-h-80 space-y-3 overflow-y-auto">
-                            {schedules.length ? schedules.map((schedule) => <div className="rounded-xl bg-neutral-100/60 p-3" key={`${schedule.doctorId}-${schedule.id}`}><p className="font-medium">{schedule.clinic}</p><p className="mt-1 text-sm text-neutral-600">{schedule.doctor}</p><p className="mt-2 text-sm tabular-nums text-neutral-500">{schedule.start} - {schedule.end}</p></div>) : <Empty size="compact" title="Tidak ada jadwal praktik hari ini" />}
+                            {schedules.length ? schedules.map((schedule) => <div className="rounded-xl bg-neutral-100/60 p-3" key={`${schedule.doctorId}-${schedule.id}`}><p className="font-medium">{schedule.clinic}</p><p className="mt-1 text-sm text-neutral-600">{schedule.doctor}</p><p className="mt-2 text-sm tabular-nums text-neutral-500">{schedule.start && schedule.end ? `${schedule.start}–${schedule.end}` : 'Tanpa jam tetap'}</p></div>) : <Empty size="compact" title="Tidak ada jadwal praktik hari ini" />}
                         </div>
                     </CardContent>
                     <div className="flex justify-end border-t border-neutral-100 p-4"><Button asChild size="sm" variant="secondary"><Link href="/pendaftaran/jadwal-praktik"><CalendarDays className="size-4" />Lihat jadwal</Link></Button></div>

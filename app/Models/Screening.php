@@ -31,6 +31,18 @@ class Screening extends Model
         'tidak_ada' => 'Tidak ada kebiasaan yang dilaporkan', 'belum_diketahui' => 'Belum diketahui',
     ];
 
+    public const DENTAL_NURSING_DIAGNOSES = [
+        'kesan_wajah' => 'Tidak terpenuhinya kebutuhan akan kesan wajah yang sehat (abses, kista, gigi berjejal, perubahan bentuk wajah)',
+        'bebas_cemas' => 'Tidak terpenuhinya kebutuhan akan bebas dari kecemasan/stres (bruksisme, merokok)',
+        'integritas_mukosa' => 'Tidak terpenuhinya integritas jaringan mukosa (kalkulus, gigi goyang, gingivitis, sariawan, mukokel)',
+        'integritas_tulang' => 'Tidak terpenuhinya integritas jaringan tulang (ranula, kista palatum)',
+        'perlindungan_risiko' => 'Tidak terpenuhinya kebutuhan akan perlindungan dari risiko kesehatan gigi dan mulut (fraktur gigi dan rahang)',
+        'nyeri_sendi_rahang' => 'Tidak terpenuhinya kebutuhan akan bebas dari nyeri sendi rahang (TMJ)',
+        'kondisi_gigi' => 'Tidak terpenuhinya kondisi biologis gigi geligi yang baik (karies, tambalan rusak, impaksi, mahkota)',
+        'tanggung_jawab' => 'Tidak terpenuhinya kebutuhan untuk bertanggung jawab atas kesehatan gigi dan mulut (plak, kalkulus)',
+        'pengetahuan' => 'Tidak terpenuhinya kebutuhan akan pengetahuan kesehatan gigi dan mulut yang baik',
+    ];
+
     protected $table = 'screening';
 
     protected $fillable = [
@@ -40,7 +52,7 @@ class Screening extends Model
         ...self::SAFETY_FIELDS,
         'dental_vitals_unmeasurable',
         'dental_medication_categories',
-        'riwayat_perawatan_gigi', 'kebiasaan_gigi',
+        'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'diagnosa_asuhan_gigi', 'dhe_status', 'dhe_catatan',
         'kunjungan_id', 'petugas_id', 'recorded_by_user_id', 'keluhan',
         'extraoral_symmetry', 'extraoral_swelling', 'extraoral_notes', 'dental_red_flags',
         'td_sistole', 'td_diastole', 'nadi', 'suhu',
@@ -64,7 +76,7 @@ class Screening extends Model
         'satusehat_observation_ids' => 'array',
         'konfirmasi_riwayat' => 'boolean',
         'vitals_unmeasurable' => 'boolean', 'general_assessment' => 'array', 'vitals_measured_at' => 'datetime', 'triaged_at' => 'datetime',
-        'mukosa_mulut' => 'array', 'kebiasaan_gigi_opsi' => 'array',
+        'mukosa_mulut' => 'array', 'kebiasaan_gigi_opsi' => 'array', 'diagnosa_asuhan_gigi' => 'array',
         'dental_vitals_unmeasurable' => 'boolean',
         'dental_medication_categories' => 'array',
         'dental_red_flags' => 'array',
@@ -204,7 +216,7 @@ class Screening extends Model
 
     private function reportedDiseaseChoices(): ?string
     {
-        $labels = ['hipertensi' => 'Hipertensi', 'diabetes' => 'Diabetes melitus', 'penyakit_jantung' => 'Penyakit jantung', 'gangguan_pembekuan' => 'Gangguan pembekuan darah', 'antikoagulan' => 'Penggunaan antikoagulan', 'lainnya' => $this->risiko_medis_gigi_lainnya];
+        $labels = ['hipertensi' => 'Darah tinggi / hipertensi', 'diabetes' => 'Diabetes', 'penyakit_jantung' => 'Jantung', 'gangguan_pembekuan' => 'Kelainan pembekuan darah', 'kanker' => 'Kanker', 'gastritis' => 'Gastritis / maag / GERD', 'hepatitis' => 'Hepatitis', 'antikoagulan' => 'Penggunaan antikoagulan', 'lainnya' => $this->risiko_medis_gigi_lainnya];
         $reported = array_filter(array_map(static fn (string $value): ?string => $labels[$value] ?? null, $this->risiko_medis_gigi ?? []));
 
         return $reported ? implode(', ', $reported) : null;
@@ -255,8 +267,9 @@ class Screening extends Model
             'sedang' => 'Sedang', 'tinggi' => 'Tinggi', 'kurang' => 'Gizi kurang', 'lebih' => 'Gizi lebih',
             'merah' => 'Merah - perlu respons segera', 'kuning' => 'Kuning - perlu penilaian lanjut',
             'hijau' => 'Hijau - prioritas rutin', 'darurat' => 'Respons darurat', 'segera' => 'Penilaian segera',
-            'hipertensi' => 'Hipertensi', 'diabetes' => 'Diabetes melitus', 'penyakit_jantung' => 'Penyakit jantung',
-            'gangguan_pembekuan' => 'Gangguan pembekuan darah', 'antikoagulan' => 'Obat antikoagulan',
+            'hipertensi' => 'Darah tinggi / hipertensi', 'diabetes' => 'Diabetes', 'penyakit_jantung' => 'Jantung',
+            'gangguan_pembekuan' => 'Kelainan pembekuan darah', 'antikoagulan' => 'Obat antikoagulan',
+            'kanker' => 'Kanker', 'gastritis' => 'Gastritis / maag / GERD',
             'hepatitis' => 'Hepatitis', 'hiv' => 'HIV', 'infeksi_lain' => 'Infeksi lain',
             'dingin' => 'Dingin', 'manis' => 'Manis', 'panas' => 'Panas', 'spontan' => 'Spontan',
             'mengunyah' => 'Mengunyah', 'lainnya' => 'Lainnya',
@@ -271,6 +284,9 @@ class Screening extends Model
         $details = [];
         foreach (self::SAFETY_FIELDS as $field) {
             $details[$field] = $this->getAttribute($field);
+        }
+        if ($this->kunjungan?->poliklinik?->jenis === 'gigi') {
+            $details['riwayat_kondisi_khusus'] = null;
         }
         foreach (self::OTHER_DETAILS as $source => [$option, $detail]) {
             if (! in_array($option, $this->getAttribute($source) ?? [], true)) {
@@ -301,7 +317,7 @@ class Screening extends Model
                 'belum_diketahui' => 'Belum dapat dikonfirmasi',
                 default => $this->riwayat_obat,
             },
-            'Kategori obat yang dilaporkan' => $this->dental_medication_categories
+            'Kategori obat yang dilaporkan' => ! in_array($this->status_riwayat_obat, ['tidak_ada', 'belum_diketahui'], true) && $this->dental_medication_categories
                 ? implode(', ', array_map(fn (string $category): string => $category === 'other' && filled($this->dental_medication_categories_other)
                     ? $this->dental_medication_categories_other
                     : (self::dentalMedicationCategories()[$category] ?? $category), $this->dental_medication_categories))
@@ -337,6 +353,10 @@ class Screening extends Model
             'Kondisi kesehatan yang perlu diketahui dokter gigi' => $choices($this->risiko_medis_gigi),
             'Riwayat infeksi atau bengkak' => $choices($this->riwayat_infeksi_gigi),
             'Catatan untuk dokter gigi' => $this->catatan_medis_gigi,
+            'Diagnosis asuhan kesehatan gigi dan mulut' => $this->diagnosa_asuhan_gigi
+                ? implode('; ', array_map(fn (string $value): string => self::DENTAL_NURSING_DIAGNOSES[$value] ?? $value, $this->diagnosa_asuhan_gigi)) : null,
+            'Pelaksanaan DHE' => match ($this->dhe_status) { 'ya' => 'Ya', 'tidak' => 'Tidak', default => null },
+            'Catatan DHE' => $this->dhe_catatan,
         ];
     }
 }

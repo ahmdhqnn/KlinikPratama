@@ -16,12 +16,13 @@ class ImportTemplateWorkbook implements Export, WithMultipleSheets
             ['kode_kfa', 'Kode KFA', 'Opsional; teks sesuai katalog KFA.', ''],
             ['nama', 'Nama obat / item', 'Wajib; maksimal 200 karakter.', 'Nama item sesuai master'],
             ['satuan_besar', 'Satuan besar', 'Opsional; satuan kemasan.', 'Strip'],
-            ['satuan_kecil', 'Satuan kecil', 'Opsional; satuan penyerahan.', 'Tablet'],
+            ['satuan_kecil', 'Satuan kecil', 'Wajib; satuan penyerahan.', 'Tablet'],
             ['konversi_satuan', 'Konversi satuan', 'Angka minimal 1; jumlah satuan kecil per satuan besar.', '10'],
             ['stok_minimum', 'Stok minimum', 'Bilangan bulat minimal 0. Stok awal tidak diimpor; gunakan penerimaan stok.', '20'],
             ['jenis', 'Jenis item', 'obat atau bhp, sesuai pilihan pada master item. Kosong berarti obat.', 'obat'],
             ['indikasi', 'Indikasi', 'Opsional; sesuai informasi item.', ''],
             ['kandungan', 'Kandungan', 'Opsional; sesuai informasi item.', ''],
+            ['pilihan_jumlah', 'Pilihan jumlah resep', 'Opsional; maksimal 8 bilangan bulat 1–9999 dipisahkan koma. Kosong memakai pintasan sesuai satuan; jumlah manual tetap tersedia.', '5,10'],
         ]);
     }
 
@@ -34,7 +35,7 @@ class ImportTemplateWorkbook implements Export, WithMultipleSheets
             ['kategori', 'Kategori', 'asn atau lainnya.', 'asn'],
             ['jenis_lainnya', 'Jenis peserta lainnya', 'Wajib jika kategori lainnya, misalnya magang atau staf.', ''],
             ['status_kepegawaian', 'Status kepegawaian', 'aktif atau nonaktif.', 'aktif'],
-            ['unit_kerja', 'Unit kerja', 'Wajib; nama unit kerja.', 'Bagian Umum'],
+            ['unit_kerja', 'Unit kerja', 'Wajib: SETMEN, D1, D2, D3, D4, D5, PT, atau Magang. Nilai lama hanya dapat dipertahankan untuk peserta yang sama.', 'SETMEN'],
             ['hak_layanan', 'Hak layanan', '1 = berhak; 0 = tidak berhak. Peserta nonaktif harus 0.', '1'],
             ['tempat_lahir', 'Tempat lahir', 'Wajib; sesuai identitas.', 'Jakarta'],
             ['tanggal_lahir', 'Tanggal lahir', 'Wajib; teks YYYY-MM-DD; bukan tanggal mendatang.', '1990-01-01'],

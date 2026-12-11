@@ -23,6 +23,7 @@ class RmeEndToEndFlowTest extends TestCase
 
     public function test_internal_clinical_workflow_from_membership_to_dispensing_without_billing(): void
     {
+        $this->travelTo('2026-12-07 09:00:00');
         // 1. Setup Admin & Master Data
         $admin = User::create([
             'name' => 'Admin Klinik',

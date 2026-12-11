@@ -76,7 +76,7 @@ class NakesInertiaTest extends TestCase
         $account = User::query()->where('email', 'dokter-uji@klinik.test')->firstOrFail();
         $this->assertSame($account->id, $staff->user_id);
         $this->assertSame('dokter', $account->role);
-        $this->assertDatabaseCount('jadwal_dokter', 5);
+        $this->assertDatabaseCount('jadwal_dokter', 4);
         $this->assertTrue(Hash::check('secret-password', $account->password));
 
         $this->put(route('master.nakes.update', $staff), [

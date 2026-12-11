@@ -102,7 +102,7 @@ class ObatInertiaTest extends TestCase
 
         $this->post(route('master.obat.store'), [
             'kode' => 'OBT-002',
-            'nama' => 'Ibuprofen',
+            'nama' => 'Ibuprofen', 'satuan_kecil' => 'tablet',
             'konversi_satuan' => 1,
             'stok' => 0,
             'stok_minimum' => 4,

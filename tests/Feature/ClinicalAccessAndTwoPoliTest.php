@@ -78,13 +78,13 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
 
     public function test_registration_accepts_only_active_general_and_dental_clinics(): void
     {
-        $this->travelTo('2026-10-16 09:00:00');
+        $this->travelTo('2026-10-15 09:00:00');
         Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $dental = Poliklinik::create(['kode' => 'PG', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
         $registration = User::factory()->create(['role' => 'pendaftaran', 'is_active' => true, 'poliklinik_id' => $dental->id]);
         LayananPoli::seedDefaults($dental);
         $doctor = Nakes::create(['kode' => 'DR-GIGI', 'nama' => 'Dokter Gigi Uji', 'kategori' => 'medis', 'jabatan' => 'dokter', 'is_active' => true]);
-        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $dental->id, 'hari' => 'jumat', 'berlaku_mulai' => '2026-10-16', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
+        JadwalDokter::create(['dokter_id' => $doctor->id, 'poliklinik_id' => $dental->id, 'hari' => 'kamis', 'berlaku_mulai' => '2026-10-15', 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'is_active' => true]);
         $other = Poliklinik::create(['kode' => 'KIA', 'nama' => 'Poli KIA', 'jenis' => 'kia', 'is_active' => true]);
         $inactive = Poliklinik::create(['kode' => 'PG-LAMA', 'nama' => 'Poli Gigi Lama', 'jenis' => 'gigi', 'is_active' => false]);
         $patient = Pasien::create(['no_rm' => 'RM-POLI-1', 'nama' => 'Pasien Uji']);
@@ -109,7 +109,7 @@ class ClinicalAccessAndTwoPoliTest extends TestCase
             'pasien_id' => $patient->id,
             'poliklinik_id' => $dental->id,
             'layanan_poli_id' => $dental->layananPoli()->active()->value('id'),
-            'tanggal' => '2026-10-23',
+            'tanggal' => '2026-10-22',
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('kunjungan', ['pasien_id' => $patient->id, 'poliklinik_id' => $dental->id]);

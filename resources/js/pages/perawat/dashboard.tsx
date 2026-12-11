@@ -62,7 +62,7 @@ export default function NurseDashboard({ stats, visits, followUp, schedules, cli
                                 <div className="min-w-0">
                                     <p className="text-sm font-medium text-neutral-500">Jadwal praktik hari ini · {clinicName}</p>
                                     {schedules.length ? <div className="mt-2 space-y-1">
-                                        {schedules.slice(0, 2).map((schedule) => <p className="flex flex-wrap items-baseline gap-x-2 text-sm" key={`${schedule.doctorId}-${schedule.id}`}><span className="font-medium text-neutral-900">{schedule.doctor}</span><span className="tabular-nums text-neutral-500">{schedule.start}–{schedule.end}</span></p>)}
+                                        {schedules.slice(0, 2).map((schedule) => <p className="flex flex-wrap items-baseline gap-x-2 text-sm" key={`${schedule.doctorId}-${schedule.id}`}><span className="font-medium text-neutral-900">{schedule.doctor}</span><span className="tabular-nums text-neutral-500">{schedule.start && schedule.end ? `${schedule.start}–${schedule.end}` : 'Tanpa jam tetap'}</span></p>)}
                                         {schedules.length > 2 && <p className="text-xs text-neutral-500">+{schedules.length - 2} jadwal lainnya</p>}
                                     </div> : <p className="mt-2 text-sm text-neutral-500">Tidak ada dokter terjadwal hari ini.</p>}
                                     <p className="mt-2 text-xs font-medium text-neutral-600">Lihat jadwal</p>

@@ -32,7 +32,7 @@ class Pemeriksaan extends Model
         'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang',
         'ringkasan_odontogram', 'catatan', 'edukasi', 'non_farmakologis', 'kontrol_berikutnya',
         'status', 'signed_by_user_id', 'signed_at', 'signature_path_snapshot', 'latest_note_hash',
-        'started_at', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu',
+        'started_at', 'keluhan_lokal', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu',
         'riwayat_penyakit_keluarga', 'riwayat_alergi', 'pemeriksaan_fisik_terstruktur',
         'pemeriksaan_ekstraoral', 'oral_hygiene_index', 'diagnosis_banding', 'prognosis_code', 'body_map',
         'coding_status', 'coding_unresolved_reason', 'coding_review_due_at',

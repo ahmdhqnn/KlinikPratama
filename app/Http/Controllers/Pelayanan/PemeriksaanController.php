@@ -7,6 +7,7 @@ use App\CancelledClinicalEntries;
 use App\ClinicalAnswer;
 use App\ClinicalAuditRecorder;
 use App\ClinicalCodingService;
+use App\ClinicalExaminationScope;
 use App\ClinicalNoteRecorder;
 use App\ClinicalSafetyService;
 use App\ClinicalWorkflowSettings;
@@ -95,7 +96,7 @@ class PemeriksaanController extends Controller
             'patient' => $visit->pasien?->nama ?? 'Belum diisi',
             'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
             'gender' => $visit->pasien?->jenis_kelamin,
-            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
+            'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $visit->layananPoli?->kode,
             'doctor' => $visit->dokter?->nama,
             'priority' => $visit->screening?->submitted_at ? $visit->screening->prioritas_layanan : null,
             'canClaim' => $doctorId !== null && $visit->dokter_id === null,
@@ -215,6 +216,7 @@ class PemeriksaanController extends Controller
             'anamnesis' => is_array($effectiveNote)
                 ? ClinicalAnswer::normalize($effectiveNote['anamnesis'] ?? null)
                 : $firstRecordedValue($kunjungan->pemeriksaan?->anamnesis, $kunjungan->screening?->keluhan),
+            'localComplaint' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['keluhan_lokal'] ?? null) : $kunjungan->pemeriksaan?->keluhan_lokal),
             'currentHistory' => is_array($effectiveNote)
                 ? ClinicalAnswer::normalize($effectiveNote['riwayat_penyakit_sekarang'] ?? null)
                 : ClinicalAnswer::normalize($kunjungan->pemeriksaan?->riwayat_penyakit_sekarang),
@@ -263,7 +265,7 @@ class PemeriksaanController extends Controller
         $assistedWrite = app(AdminClinicalAssistance::class)->latestWrite($kunjungan);
 
         return Inertia::render('pelayanan/pemeriksaan/show', [
-            'initialTab' => is_string($request->query('tab')) ? $request->query('tab') : 'anamnesis',
+            'initialTab' => is_string($request->query('tab')) ? $request->query('tab') : null,
             'visit' => [
                 'cancelledDraftEntries' => app(CancelledClinicalEntries::class)->forVisit($kunjungan),
                 'id' => $kunjungan->id,
@@ -281,7 +283,7 @@ class PemeriksaanController extends Controller
                 'recordUrl' => ($kunjungan->dokter_id !== null && auth()->user()->role === 'dokter' && (int) $kunjungan->dokter_id === $this->doctorAccess->doctorId(auth()->user())) ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien_id) : null,
                 'clinicId' => $kunjungan->poliklinik_id,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
-                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
+                'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $kunjungan->layananPoli?->kode,
                 'patient' => [
                     'id' => $kunjungan->pasien->id,
                     'name' => $kunjungan->pasien->nama,
@@ -327,6 +329,7 @@ class PemeriksaanController extends Controller
                     'doctorId' => $kunjungan->pemeriksaan->dokter_id,
                     'startedAt' => ($kunjungan->pemeriksaan->started_at ?? $kunjungan->pemeriksaan->created_at)?->locale('id')->isoFormat('D MMMM Y HH:mm'),
                     'anamnesis' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['anamnesis'] ?? null) : $kunjungan->pemeriksaan->anamnesis),
+                    'localComplaint' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['keluhan_lokal'] ?? null) : $kunjungan->pemeriksaan->keluhan_lokal),
                     'currentHistory' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_sekarang'] ?? null) : $kunjungan->pemeriksaan->riwayat_penyakit_sekarang),
                     'pastHistory' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_dahulu'] ?? null) : $kunjungan->pemeriksaan->riwayat_penyakit_dahulu),
                     'familyHistory' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_keluarga'] ?? null) : $kunjungan->pemeriksaan->riwayat_penyakit_keluarga),
@@ -373,6 +376,7 @@ class PemeriksaanController extends Controller
                         'anamnesis' => $version->payload['anamnesis'] ?? null,
                         'physicalExam' => $version->payload['pemeriksaan_fisik'] ?? null,
                         'odontogramSummary' => $version->payload['ringkasan_odontogram'] ?? null,
+                        'localComplaint' => $version->payload['keluhan_lokal'] ?? null,
                         'bodyMap' => $version->payload['body_map'] ?? null,
                         'notes' => $version->payload['catatan'] ?? null,
                         'education' => $version->payload['edukasi'] ?? null,
@@ -501,7 +505,7 @@ class PemeriksaanController extends Controller
                     'id' => $medicine->id,
                     'name' => $medicine->nama,
                     'stock' => (float) $medicine->usable_stock,
-                    'unit' => $medicine->satuan_kecil,
+                    'unit' => $medicine->satuan_kecil, 'quantityChoices' => $medicine->prescriptionQuantities(), 'code' => $medicine->kode,
                     'ingredients' => $medicine->kandungan,
                     'isHighAlert' => (bool) $medicine->is_high_alert,
                     'isLasa' => (bool) $medicine->is_lasa,
@@ -947,6 +951,9 @@ class PemeriksaanController extends Controller
 
                 $obat = ! empty($data['obat_id']) ? Obat::whereKey($data['obat_id'])->forClinicType($kunjungan->poliklinik?->jenis)->lockForUpdate()->firstOrFail() : null;
                 $isResepLuar = (bool) ($data['is_resep_luar'] ?? false);
+                if (! $isResepLuar && $obat && blank($obat->satuan_kecil)) {
+                    throw ValidationException::withMessages(['obat_id' => 'Satuan obat belum ditetapkan. Lengkapi satuan pada master obat sebelum meresepkan.']);
+                }
                 if (! $isResepLuar && (! $obat || ! $obat->is_active || $obat->jenis !== 'obat')) {
                     throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif dari persediaan klinik.']);
                 }
@@ -1387,12 +1394,13 @@ class PemeriksaanController extends Controller
                 || BodyMapPayload::hasContent($examination->body_map)
                 || ClinicalAnswer::normalize($examination->pemeriksaan_ekstraoral) !== null
                 || $lockedVisit->odontogramFindings()->exists();
-            abort_unless($hasPhysicalFinding, 422, 'Catat setidaknya satu temuan pemeriksaan fisik sebelum finalisasi.');
+            $nonPhysical = ClinicalExaminationScope::validate($examination->clinical_assessment, $hasPhysicalFinding, $examination->catatan, $examination->edukasi);
+            abort_unless($hasPhysicalFinding || $nonPhysical, 422, 'Catat setidaknya satu temuan pemeriksaan fisik sebelum finalisasi.');
             abort_unless($examination->diagnosa()->where('jenis', 'utama')->count() === 1, 422, 'Pastikan tepat satu diagnosis utama sebelum finalisasi.');
             app(ClinicalCodingService::class)->finalize($request, $lockedVisit, $examination);
             if ($lockedVisit->poliklinik?->jenis === 'gigi') {
                 $screening = $lockedVisit->screening;
-                $dentalScope = $request->validate([
+                $dentalScope = $nonPhysical ? [] : $request->validate([
                     'dental_scope' => ['nullable', Rule::in(['follow_up', 'emergency', 'single_focus', 'special_condition'])],
                     'dental_scope_reason' => ['exclude_without:dental_scope', 'required', 'string', 'max:2000'],
                     'dental_focus' => ['exclude_without:dental_scope', 'required', 'string', 'max:2000'],
@@ -1413,10 +1421,10 @@ class PemeriksaanController extends Controller
                             ->whereNull('kode_icd9cm')->orWhere('kode_icd9cm', ''))->exists()) {
                         throw ValidationException::withMessages(['dental_scope' => 'Simpan RPS, diagnosis utama ICD-10, dan kode ICD-9-CM untuk tindakan dokter yang dilakukan sebelum menandatangani pemeriksaan terbatas.']);
                     }
-                } else {
+                } elseif (! $nonPhysical) {
                     abort_unless($lockedVisit->odontogramFindings()->exists(), 422, 'Catat temuan odontogram sebelum finalisasi kunjungan gigi.');
                 }
-                abort_unless(ClinicalAnswer::normalize($examination->pemeriksaan_fisik) !== null && ClinicalAnswer::normalize($examination->pemeriksaan_ekstraoral) !== null, 422, 'Lengkapi pemeriksaan intraoral dan ekstraoral dokter sebelum finalisasi.');
+                abort_unless($nonPhysical || (ClinicalAnswer::normalize($examination->pemeriksaan_fisik) !== null && ClinicalAnswer::normalize($examination->pemeriksaan_ekstraoral) !== null), 422, 'Lengkapi pemeriksaan intraoral dan ekstraoral dokter sebelum finalisasi.');
                 $request->validate(['review_dental_assessment' => ['required', 'accepted']], ['review_dental_assessment.required' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.', 'review_dental_assessment.accepted' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.']);
                 if ($request->has('screening_revision')) {
                     $request->validate([
@@ -1554,6 +1562,7 @@ class PemeriksaanController extends Controller
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
             'anamnesis' => ['sometimes', 'nullable', 'string'],
             ...$this->generalExaminationRules($isGeneralClinic),
+            'keluhan_lokal' => ['sometimes', Rule::excludeIf(! $isGeneralClinic), 'nullable', 'string', 'max:10000'],
             'riwayat_penyakit_sekarang' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'riwayat_penyakit_dahulu' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'riwayat_penyakit_keluarga' => ['sometimes', 'nullable', 'string', 'max:10000'],
@@ -1581,7 +1590,7 @@ class PemeriksaanController extends Controller
         $fields = array_intersect_key($data, array_flip([
             'supporting_exams', 'review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'kondisi_akhir', 'disposisi',
             'riwayat_obat', 'riwayat_perawatan_gigi', 'kebiasaan_gigi',
-            'anamnesis', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu',
+            'anamnesis', 'keluhan_lokal', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu',
             'riwayat_penyakit_keluarga', 'riwayat_alergi', 'pemeriksaan_fisik',
             'pemeriksaan_fisik_terstruktur', 'pemeriksaan_ekstraoral', 'ringkasan_odontogram', 'body_map',
             'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang',
@@ -1637,12 +1646,13 @@ class PemeriksaanController extends Controller
                 || BodyMapPayload::hasContent($payload['body_map'] ?? null)
                 || ClinicalAnswer::normalize($payload['pemeriksaan_ekstraoral'] ?? null) !== null
                 || $lockedVisit->odontogramFindings()->exists();
-            if ($lockedVisit->poliklinik?->jenis === 'gigi' && (array_key_exists('pemeriksaan_fisik', $fields) || array_key_exists('pemeriksaan_ekstraoral', $fields))) {
+            $nonPhysical = ClinicalExaminationScope::validate($payload['clinical_assessment'] ?? null, $hasPhysicalFinding, $payload['catatan'] ?? null, $payload['edukasi'] ?? null);
+            if (! $nonPhysical && $lockedVisit->poliklinik?->jenis === 'gigi' && (array_key_exists('pemeriksaan_fisik', $fields) || array_key_exists('pemeriksaan_ekstraoral', $fields))) {
                 if (ClinicalAnswer::normalize($payload['pemeriksaan_fisik'] ?? null) === null || ClinicalAnswer::normalize($payload['pemeriksaan_ekstraoral'] ?? null) === null) {
                     throw ValidationException::withMessages(['pemeriksaan_fisik' => 'Pemeriksaan intraoral dan ekstraoral dokter tidak boleh dikosongkan melalui addendum.']);
                 }
             }
-            if (! $hasPhysicalFinding) {
+            if (! $hasPhysicalFinding && ! $nonPhysical) {
                 throw ValidationException::withMessages(['pemeriksaan_fisik' => 'Catat setidaknya satu temuan pemeriksaan fisik.']);
             }
 
@@ -2029,6 +2039,7 @@ class PemeriksaanController extends Controller
             'anamnesis' => ['nullable', 'string', 'max:10000'],
             ...$this->generalExaminationRules($isGeneralClinic),
             ...ClinicalWorkflowSettings::doctorAssessmentRules($isGeneralClinic, $isDentalClinic),
+            'keluhan_lokal' => ['sometimes', Rule::excludeIf($kunjungan->poliklinik?->jenis !== 'umum'), 'nullable', 'string', 'max:10000'],
             'riwayat_penyakit_sekarang' => ['nullable', 'string', 'max:10000'],
             'riwayat_penyakit_dahulu' => ['nullable', 'string', 'max:10000'],
             'riwayat_penyakit_keluarga' => ['nullable', 'string', 'max:10000'],
@@ -2055,7 +2066,7 @@ class PemeriksaanController extends Controller
         unset($data['section']);
         if ($section !== null) {
             $sectionFields = match ($section) {
-                'anamnesis' => ['review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'riwayat_obat', 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'anamnesis', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu', 'riwayat_penyakit_keluarga', 'riwayat_alergi'],
+                'anamnesis' => ['review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'riwayat_obat', 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'anamnesis', 'keluhan_lokal', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu', 'riwayat_penyakit_keluarga', 'riwayat_alergi'],
                 'pemeriksaan' => ['supporting_exams', 'clinical_assessment', 'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang', 'pemeriksaan_fisik_terstruktur', 'pemeriksaan_ekstraoral', 'oral_hygiene_index', 'ringkasan_odontogram', 'body_map'],
                 'diagnosis' => ['diagnosis_banding'],
                 'rencana' => ['kondisi_akhir', 'disposisi', 'kontrol_berikutnya', 'catatan', 'edukasi', 'non_farmakologis'],

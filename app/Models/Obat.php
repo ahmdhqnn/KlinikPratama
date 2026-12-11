@@ -30,15 +30,33 @@ class Obat extends Model
         'nama', 'satuan_besar', 'satuan_kecil',
         'konversi_satuan', 'indikasi',
         'kandungan', 'stok', 'stok_minimum', 'jenis', 'is_active', 'boleh_diberikan_langsung',
-        'is_high_alert', 'is_lasa', 'rute_default',
+        'is_high_alert', 'is_lasa', 'rute_default', 'pilihan_jumlah',
     ];
 
     protected $casts = [
+        'pilihan_jumlah' => 'array',
         'is_active' => 'boolean',
         'boleh_diberikan_langsung' => 'boolean',
         'is_high_alert' => 'boolean',
         'is_lasa' => 'boolean',
     ];
+
+    public function prescriptionQuantities(): array
+    {
+        if ($this->jenis !== 'obat') {
+            return [];
+        }
+        if ($this->pilihan_jumlah !== null) {
+            return $this->pilihan_jumlah;
+        }
+
+        // Convenience amounts only; never a dose or an automatically selected order.
+        return match (mb_strtolower(trim((string) $this->satuan_kecil))) {
+            'tab', 'tablet', 'kaplet', 'kapsul', 'capsule', 'cap' => [5, 10],
+            'botol', 'tube', 'tub', 'pot' => [1, 2],
+            default => [],
+        };
+    }
 
     public function scopeForClinicType(Builder $query, ?string $type): Builder
     {

@@ -77,13 +77,13 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                     <Card className="flex min-w-0 flex-col overflow-hidden 2xl:row-span-3 2xl:grid 2xl:grid-rows-subgrid 2xl:gap-y-0">
                         <CardHeader className="border-b border-neutral-100">
                             <CardTitle>Jadwal praktik hari ini</CardTitle>
-                            <CardDescription>Poliklinik dan jam praktik aktif.</CardDescription>
+                            <CardDescription>Poliklinik layanan hari ini; jam ditampilkan jika ditentukan pada jadwal khusus.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 space-y-3 pt-5 sm:pt-6">
                             {schedule.length > 0 ? schedule.map((item) => (
                                 <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-100 p-3" key={item.id}>
                                     <div><p className="font-medium text-neutral-900">{item.clinic}</p><p className="mt-1 text-xs text-neutral-500">Poliklinik</p></div>
-                                    <p className="shrink-0 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-xs font-semibold text-neutral-700">{item.start}–{item.end}</p>
+                                    <p className="shrink-0 rounded-lg bg-neutral-50 px-2.5 py-1.5 text-xs font-semibold text-neutral-700">{item.start && item.end ? `${item.start}–${item.end}` : 'Tanpa jam tetap'}</p>
                                 </div>
                             )) : <Empty description="Jadwal dokter yang aktif akan muncul di sini." size="compact" title="Tidak ada jadwal praktik aktif hari ini." />}
                         </CardContent>

@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\Obat;
+use App\Rules\PrescriptionQuantities;
 use App\Rules\UniqueMedicineName;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToModel;
@@ -29,6 +30,7 @@ class ObatImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithMultipl
             'nama' => $row['nama'],
             'satuan_besar' => $row['satuan_besar'] ?? null,
             'satuan_kecil' => $row['satuan_kecil'] ?? null,
+            'pilihan_jumlah' => ($row['jenis'] ?? 'obat') === 'obat' ? PrescriptionQuantities::parse($row['pilihan_jumlah'] ?? null) : [],
             'konversi_satuan' => $row['konversi_satuan'] ?? 1,
             'indikasi' => $row['indikasi'] ?? null,
             'kandungan' => $row['kandungan'] ?? null,
@@ -55,7 +57,8 @@ class ObatImport implements SkipsEmptyRows, ToModel, WithHeadingRow, WithMultipl
             'kode_kfa' => ['nullable', 'string', 'max:30'],
             'nama' => ['required', 'string', 'max:200', 'distinct:ignore_case', new UniqueMedicineName],
             'satuan_besar' => ['nullable', 'string', 'max:50'],
-            'satuan_kecil' => ['nullable', 'string', 'max:50'],
+            'satuan_kecil' => ['required', 'string', 'max:50'],
+            'pilihan_jumlah' => ['nullable', new PrescriptionQuantities],
             'jenis' => ['nullable', 'in:obat,bhp'],
             'konversi_satuan' => ['nullable', 'numeric', 'min:1'],
             'stok_minimum' => ['nullable', 'integer', 'min:0'],

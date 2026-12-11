@@ -192,7 +192,7 @@ class GeneralConsentFlowTest extends TestCase
         $this->actingAs($nurse)->beginNursingAssessment($visit);
         $payload = [...$this->assessment(), 'general_consent_emergency_reason' => 'Pelayanan segera diperlukan; administrasi diselesaikan setelah stabil.'];
         $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasErrors('general_consent');
-        $this->post(route('pelayanan.screening.store', $visit), [...$payload, 'nyeri_dada' => 'ya'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.screening.store', $visit), [...$payload, 'nyeri_dada' => 'ya', 'triase_perawat' => 'merah'])->assertSessionHasNoErrors();
         $this->assertNull($visit->fresh()->general_consent_id);
         $this->assertDatabaseCount('general_consents', 0);
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'general_consent.emergency_deferral', 'kunjungan_id' => $visit->id, 'actor_id' => $nurse->id]);
