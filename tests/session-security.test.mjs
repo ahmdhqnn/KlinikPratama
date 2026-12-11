@@ -151,3 +151,35 @@ test('back navigation skips transient one-time handover form URLs after dispensi
 
     assert.deepEqual(visited, ['/farmasi/pemberian-obat?status=siap_diserahkan']);
 });
+
+test('back navigation returns from patient profile to the originating examination tab', () => {
+    const navSource = readFileSync(new URL('../resources/js/lib/navigation.ts', import.meta.url), 'utf8');
+    const navCompiled = ts.transpileModule(navSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+    const storage = new Map();
+    const visited = [];
+    const navExports = {};
+    const windowObj = {
+        location: { origin: 'http://localhost:8000', pathname: '/pelayanan/pasien/7', search: '' },
+        document: { referrer: 'http://localhost:8000/pelayanan/pemeriksaan/91?tab=tindakan' },
+        sessionStorage: {
+            getItem: (key) => storage.get(key) ?? null,
+            setItem: (key, value) => storage.set(key, value),
+        },
+    };
+    runInNewContext(navCompiled, {
+        exports: navExports,
+        window: windowObj,
+        URL,
+        require(name) {
+            if (name === '@inertiajs/react') return { router: { visit: (url) => visited.push(url), on() {} } };
+            throw new Error(`Unexpected dependency: ${name}`);
+        },
+    });
+
+    navExports.recordNavigationVisit('/pelayanan/pemeriksaan/91?tab=anamnesis');
+    navExports.recordNavigationVisit('/pelayanan/pemeriksaan/91?tab=tindakan');
+    navExports.recordNavigationVisit('/pelayanan/pasien/7');
+    navExports.returnToPreviousScreen('/dokter/pasien');
+
+    assert.deepEqual(visited, ['/pelayanan/pemeriksaan/91?tab=tindakan']);
+});

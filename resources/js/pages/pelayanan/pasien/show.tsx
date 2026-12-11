@@ -399,7 +399,7 @@ export default function PatientDetail({
                         </>
                     }
                     backHref={backUrl}
-                    backLabel="Daftar pasien"
+                    backLabel="Kembali"
                     eyebrow="Profil pasien"
                     subtitle={[`No. RM ${patient.medicalRecordNumber}`, gender, patient.age === null ? null : `${patient.age} tahun`].filter(Boolean).join(' · ')}
                     title={patient.name}

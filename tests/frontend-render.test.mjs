@@ -3216,6 +3216,8 @@ test('general diagnosis lookup offers saved map, narrative and system findings a
     }));
     assert.match(counselingHtml, /Catatan asal usulan diagnosis/);
     assert.match(counselingHtml, /Usulan kode berdasarkan catatan/);
+    assert.match(counselingHtml, /<th[^>]*text-left[^>]*>Catatan<\/th>/);
+    assert.match(counselingHtml, /<td[^>]*text-left[^>]*>Anamnesis:/);
     assert.match(counselingHtml, /Konsultasi pengelolaan stres/);
     assert.equal((counselingHtml.match(/>Pilih catatan<\/button>/g) ?? []).length, 1);
     assert.doesNotMatch(counselingHtml, /Pilih semua catatan|Pilih semua temuan/);
@@ -5704,4 +5706,23 @@ test('general nonphysical mode hides anatomy and complaint location across exami
     assert.match(soap, /id="soap-scope-observation"/);
     const source = readFileSync('resources/js/pages/pelayanan/pemeriksaan/show.tsx', 'utf8');
     assert.doesNotMatch(source, /\(opsional\)/i);
+});
+
+test('doctor examination keeps patient navigation and action defaults clear in both clinics', async () => {
+    for (const clinic of ['umum', 'gigi']) {
+        const props = examinationProps(clinic);
+        props.initialTab = 'tindakan';
+        props.visit.recordUrl = '/pelayanan/pasien/1/rekam-medis';
+        props.visit.serviceCode = clinic === 'umum' ? 'PU-UMUM' : 'PG-PERIKSA';
+        const html = await renderPage('pelayanan/pemeriksaan/show', props);
+        const treatment = examinationPanel(html, 'tindakan');
+        assert.match(html, /href="\/pelayanan\/pasien\/1"[^>]*>[^<]*<svg[^>]*>[\s\S]*?Profil pasien<\/a>/);
+        assert.match(html, /href="\/pelayanan\/pasien\/1\/rekam-medis"[^>]*>Riwayat RME<\/a>/);
+        assert.doesNotMatch(html, /Cetak RME kunjungan/);
+        assert.match(treatment, /id="execution-role"/);
+        assert.match(html, /aria-label="Tutup panduan layanan"/);
+    }
+    const unclaimed = await renderPage('pelayanan/pemeriksaan/show', examinationProps('umum', { canClaim: true }));
+    assert.doesNotMatch(unclaimed, /href="\/pelayanan\/pasien\/1"/);
+    assert.match(unclaimed, /Ambil kunjungan terlebih dahulu untuk membuka profil pasien/);
 });

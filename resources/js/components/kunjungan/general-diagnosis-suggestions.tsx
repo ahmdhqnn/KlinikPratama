@@ -83,9 +83,9 @@ export function GeneralDiagnosisSuggestions({ counseling = false, anamnesis, cou
                 onSelectFinding?.(allContext);
             }}>Pilih semua temuan dan isi keterangan</Button>}
             <TableScroll className="overflow-x-auto"><Table aria-label={counseling ? 'Catatan asal usulan diagnosis' : 'Temuan asal usulan diagnosis'} className="min-w-[32rem]">
-                <TableHeader><TableRow><TableHead>{counseling ? 'Sumber catatan' : 'Lokasi / sistem'}</TableHead><TableHead>{counseling ? 'Catatan' : 'Temuan'}</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead className="text-left">{counseling ? 'Sumber catatan' : 'Lokasi / sistem'}</TableHead><TableHead className="text-left">{counseling ? 'Catatan' : 'Temuan'}</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
                 <TableBody>{findings.map(finding => <TableRow key={finding.id}>
-                    <TableCell>{finding.label}</TableCell><TableCell className="whitespace-pre-wrap break-words">{finding.value}</TableCell>
+                    <TableCell className="text-left">{finding.label}</TableCell><TableCell className="whitespace-pre-wrap break-words text-left">{finding.value}</TableCell>
                     <TableCell><Button type="button" size="sm" variant="secondary" disabled={disabled} aria-pressed={selected?.id === finding.id} onClick={() => {
                         setSelection({ id: finding.id, term: generalFindingSearch('searchValue' in finding ? finding.searchValue : finding.value) });
                         onSelectFinding?.('context' in finding ? finding.context : `${finding.label}: ${finding.value}`);
