@@ -14,6 +14,7 @@ use App\ClinicalWorkflowSettings;
 use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\DentalAssessment;
+use App\DentalCatalog;
 use App\DoctorAccessService;
 use App\GeneralAssessment;
 use App\Http\Controllers\Controller;
@@ -353,6 +354,8 @@ class PemeriksaanController extends Controller
                     'socialHistory' => is_array($effectiveNote) ? ($effectiveNote['riwayat_sosial'] ?? null) : $kunjungan->pemeriksaan?->riwayat_sosial,
                     'finalCondition' => is_array($effectiveNote) ? ($effectiveNote['kondisi_akhir'] ?? null) : $kunjungan->pemeriksaan?->kondisi_akhir,
                     'disposition' => is_array($effectiveNote) ? ($effectiveNote['disposisi'] ?? null) : $kunjungan->pemeriksaan?->disposisi,
+                    'dentalFollowUp' => is_array($effectiveNote) ? ($effectiveNote['dental_follow_up'] ?? null) : $kunjungan->pemeriksaan?->dental_follow_up,
+                    'dentalFollowUpNotes' => is_array($effectiveNote) ? ($effectiveNote['dental_follow_up_notes'] ?? null) : $kunjungan->pemeriksaan?->dental_follow_up_notes,
                     'nursingReview' => $effectiveNote['nursing_review'] ?? null,
                     'dentalReview' => is_array($effectiveNote) ? ($effectiveNote['dental_review'] ?? null) : null,
                     'extraoralExam' => is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_ekstraoral'] ?? null) : $kunjungan->pemeriksaan->pemeriksaan_ekstraoral,
@@ -400,9 +403,17 @@ class PemeriksaanController extends Controller
                     'codingStatus' => is_array($diagnosis) ? ($diagnosis['coding_status'] ?? 'legacy') : $diagnosis->coding_status,
                     'codingUnresolvedReason' => is_array($diagnosis) ? ($diagnosis['coding_unresolved_reason'] ?? null) : $diagnosis->coding_unresolved_reason,
                     'name' => is_array($diagnosis) ? $diagnosis['name'] : $diagnosis->nama_diagnosa,
+                    'codingDisplay' => is_array($diagnosis) ? ($diagnosis['coding_display'] ?? null) : $diagnosis->coding_display,
                     'note' => is_array($diagnosis) ? ($diagnosis['note'] ?? null) : $diagnosis->keterangan,
                     'type' => is_array($diagnosis) ? $diagnosis['type'] : $diagnosis->jenis,
                     'toothFdi' => is_array($diagnosis) ? ($diagnosis['tooth_fdi'] ?? null) : $diagnosis->tooth_fdi,
+                    'dentalRegion' => is_array($diagnosis) ? ($diagnosis['dental_region'] ?? null) : $diagnosis->dental_region,
+                    'locationLabel' => DentalCatalog::formatLocation(
+                        is_array($diagnosis) ? ($diagnosis['dental_region'] ?? null) : $diagnosis->dental_region,
+                        is_array($diagnosis) ? ($diagnosis['tooth_fdi'] ?? null) : $diagnosis->tooth_fdi,
+                        null,
+                        is_array($diagnosis) ? ($diagnosis['surfaces'] ?? []) : ($diagnosis->surfaces ?? [])
+                    ),
                     'sourceFindingCode' => is_array($diagnosis) ? ($diagnosis['source_finding_code'] ?? null) : $diagnosis->source_finding_code,
                     'surfaces' => is_array($diagnosis) ? ($diagnosis['surfaces'] ?? []) : ($diagnosis->surfaces ?? []),
                 ]),
@@ -418,13 +429,22 @@ class PemeriksaanController extends Controller
                         'codeRelease' => is_array($item) ? ($item['code_release'] ?? null) : $item->code_release,
                         'quantity' => is_array($item) ? $item['quantity'] : $item->jumlah,
                         'toothFdi' => is_array($item) ? ($item['tooth_fdi'] ?? null) : $item->tooth_fdi,
+                        'dentalRegion' => is_array($item) ? ($item['dental_region'] ?? null) : $item->dental_region,
+                        'toothFdis' => is_array($item) ? ($item['tooth_fdis'] ?? []) : ($item->tooth_fdis ?? []),
                         'surfaces' => is_array($item) ? ($item['surfaces'] ?? null) : $item->surfaces,
+                        'locationLabel' => DentalCatalog::formatLocation(
+                            is_array($item) ? ($item['dental_region'] ?? null) : $item->dental_region,
+                            is_array($item) ? ($item['tooth_fdi'] ?? null) : $item->tooth_fdi,
+                            is_array($item) ? ($item['tooth_fdis'] ?? null) : $item->tooth_fdis,
+                            is_array($item) ? ($item['surfaces'] ?? null) : $item->surfaces
+                        ),
                         'note' => is_array($item) ? ($item['note'] ?? null) : $item->catatan,
                         'executionRole' => is_array($item) ? ($item['execution_role'] ?? 'dokter') : $item->execution_role,
                         'codingStatus' => is_array($item) ? ($item['coding_status'] ?? 'legacy') : $item->coding_status,
                         'codingRevision' => $model ? app(ProcedureCodingReview::class)->revision($model) : null,
                         'completed' => $model && ($model->performed_at !== null || $model->execution_status === 'completed'),
                         'consent' => $model ? $procedureConsent->summary($model) : null,
+                        'inlineConsentUrl' => $model && $kunjungan->poliklinik?->jenis === 'gigi' ? route('pelayanan.pemeriksaan.tindakan.consent-inline', $model) : null,
                     ];
                 })->values(),
                 'odontogram' => collect($odontogram)->map(fn (array $finding): array => [
@@ -496,6 +516,7 @@ class PemeriksaanController extends Controller
                 'canDelegateToNurse' => (bool) $treatment->can_delegate_to_nurse,
                 'consentMode' => $treatment->consentMode(),
                 'consentModeLabel' => $treatment->consentModeLabel(),
+                'defaultDentalRegion' => $treatment->default_dental_region,
             ]),
             'medicines' => $obatList->map(function (Obat $medicine): array {
                 $earliestExpiry = $medicine->earliest_usable_expiry ? Carbon::parse($medicine->earliest_usable_expiry) : null;
@@ -523,6 +544,7 @@ class PemeriksaanController extends Controller
                 'findings' => OdontogramFinding::findingLabels(),
                 'findingGroups' => OdontogramFinding::findingGroups(),
                 'wholeToothFindings' => OdontogramFinding::wholeToothFindings(),
+                'catalog' => $kunjungan->poliklinik?->jenis === 'gigi' ? DentalCatalog::frontendPayload() : null,
                 'diagnosisCatalog' => $kunjungan->poliklinik?->jenis === 'gigi' ? ClinicalTerminology::query()->where('is_active', true)->where('code_type', 'diagnosis')->where('code_system', 'icd10_who')
                     ->whereIn('code', [
                         'K00.6', 'K01.1', 'K02.0', 'K02.1', 'K02.2', 'K02.9', 'K03.6',
@@ -687,6 +709,8 @@ class PemeriksaanController extends Controller
             app(ClinicalAuditRecorder::class)->record($request, 'clinical_draft.storeDiagnosa', $kunjungan->pasien_id, $kunjungan->id);
             $this->authorizeMutableVisit($kunjungan);
             $manual = $request->boolean('is_manual');
+            $isDental = $kunjungan->poliklinik?->jenis === 'gigi';
+            $allowDentalManual = $isDental && (bool) (ClinicalWorkflowSettings::current()['gigi_allow_manual_coding'] ?? true);
             $data = $request->validate([
                 'is_manual' => ['sometimes', 'boolean'],
                 'kode_icd10' => [$manual ? 'prohibited' : 'required', 'nullable', 'string', 'max:100'],
@@ -695,8 +719,9 @@ class PemeriksaanController extends Controller
                 'nama_diagnosa' => ['required', 'string', 'max:255'],
                 'keterangan' => ['nullable', 'string', 'max:2000'],
                 'jenis' => ['required', 'in:utama,tambahan'],
-                'tooth_fdi' => ['nullable', Rule::prohibitedIf($kunjungan->poliklinik?->jenis !== 'gigi'), Rule::in(OdontogramFinding::toothCodes())],
-                'surfaces' => ['sometimes', 'array', 'max:6', Rule::prohibitedIf($kunjungan->poliklinik?->jenis !== 'gigi')],
+                'tooth_fdi' => ['nullable', Rule::prohibitedIf(! $isDental), Rule::in(OdontogramFinding::toothCodes())],
+                'dental_region' => ['nullable', Rule::prohibitedIf(! $isDental), Rule::in(DentalCatalog::REGIONS)],
+                'surfaces' => ['sometimes', 'array', 'max:6', Rule::prohibitedIf(! $isDental)],
                 'surfaces.*' => ['required', 'string', 'distinct', Rule::in(array_keys(OdontogramFinding::surfaceLabels()))],
                 'source_finding_code' => ['nullable', Rule::in([...array_keys(OdontogramFinding::findingLabels()), 'pulpal', 'periapical'])],
             ]);
@@ -705,11 +730,12 @@ class PemeriksaanController extends Controller
                 throw ValidationException::withMessages(['nama_diagnosa' => 'Tuliskan diagnosis yang ditetapkan dokter.']);
             }
             $codeSystem = $manual ? 'manual' : ($data['code_system'] ?? 'icd10_who');
+            $codingDisplay = null;
             if ($manual) {
                 $data['kode_icd10'] = null;
                 $data['code_release'] = null;
-                $data['coding_status'] = 'unresolved';
-                $data['coding_unresolved_reason'] = 'Diagnosis manual belum dipetakan ke katalog ICD-10 WHO.';
+                $data['coding_status'] = $allowDentalManual ? 'manual' : 'unresolved';
+                $data['coding_unresolved_reason'] = $allowDentalManual ? null : 'Diagnosis manual belum dipetakan ke katalog ICD-10 WHO.';
             } else {
                 if ($codeSystem === 'manual') {
                     throw ValidationException::withMessages(['code_system' => 'Gunakan pilihan input diagnosis manual untuk diagnosis tanpa kode.']);
@@ -731,7 +757,10 @@ class PemeriksaanController extends Controller
                     if (! $canonical) {
                         throw ValidationException::withMessages(['kode_icd10' => 'Kode tidak ditemukan pada katalog terminologi yang dipilih.']);
                     }
-                    $data['nama_diagnosa'] = $canonical->display;
+                    $codingDisplay = $canonical->display;
+                    if (! $isDental) {
+                        $data['nama_diagnosa'] = $canonical->display;
+                    }
                     $data['code_release'] = $canonical->release;
                     $data['coding_status'] = filled($canonical->release) ? 'verified' : 'unresolved';
                     $data['coding_unresolved_reason'] = filled($canonical->release) ? null : 'Versi rilis katalog ICD-10 WHO belum dicatat.';
@@ -744,16 +773,14 @@ class PemeriksaanController extends Controller
             $pemeriksaan = $kunjungan->pemeriksaan()->firstOrCreate(['kunjungan_id' => $kunjungan->id], ['status' => 'draft', 'dokter_id' => $kunjungan->dokter_id]);
 
             $tooth = $data['tooth_fdi'] ?? null;
+            $dentalRegion = $data['dental_region'] ?? null;
             $surfaces = $data['surfaces'] ?? [];
             if ((! $tooth && $surfaces !== []) || (in_array('W', $surfaces, true) && count($surfaces) > 1)) {
                 throw ValidationException::withMessages(['surfaces' => 'Pilih gigi terlebih dahulu dan gunakan seluruh gigi atau permukaan spesifik secara terpisah.']);
             }
-            if ($tooth) {
+            if ($tooth && filled($data['source_finding_code'] ?? null)) {
                 $sourceFindings = $kunjungan->odontogramFindings()->where('tooth_fdi', $tooth)->get();
-                if ($sourceFindings->isEmpty()) {
-                    throw ValidationException::withMessages(['tooth_fdi' => 'Temuan gigi asal belum tersedia. Catat atau tinjau melalui Pemeriksaan & odontogram.']);
-                }
-                if (filled($data['source_finding_code'] ?? null) && ! $sourceFindings->contains(fn (OdontogramFinding $finding): bool => DentalAssessment::matchesDiagnosisSource($finding->toArray(), $data['source_finding_code']))) {
+                if ($sourceFindings->isEmpty() || ! $sourceFindings->contains(fn (OdontogramFinding $finding): bool => DentalAssessment::matchesDiagnosisSource($finding->toArray(), $data['source_finding_code']))) {
                     throw ValidationException::withMessages(['source_finding_code' => 'Temuan asal berubah. Tinjau pemeriksaan dan susun kembali diagnosis.']);
                 }
                 $specificSurfaces = array_values(array_diff($surfaces, ['W']));
@@ -764,8 +791,8 @@ class PemeriksaanController extends Controller
             if (! $tooth && filled($data['source_finding_code'] ?? null)) {
                 throw ValidationException::withMessages(['source_finding_code' => 'Sumber temuan gigi memerlukan konteks gigi.']);
             }
-            $duplicate = $pemeriksaan->diagnosa()->where('code_system', $codeSystem)->where('tooth_fdi', $tooth);
-            if ($manual) {
+            $duplicate = $pemeriksaan->diagnosa()->where('code_system', $codeSystem)->where('tooth_fdi', $tooth)->where('dental_region', $dentalRegion);
+            if ($manual || $isDental) {
                 $duplicate->whereRaw('LOWER(nama_diagnosa) = ?', [mb_strtolower($data['nama_diagnosa'])]);
             } else {
                 $duplicate->where('kode_icd10', $data['kode_icd10']);
@@ -799,9 +826,11 @@ class PemeriksaanController extends Controller
                 'code_system' => $codeSystem,
                 'code_release' => $data['code_release'] ?? null,
                 'nama_diagnosa' => $data['nama_diagnosa'],
+                'coding_display' => $codingDisplay,
                 'keterangan' => $note,
                 'jenis' => $data['jenis'] === 'utama' || $existing?->jenis === 'utama' ? 'utama' : 'tambahan',
                 'tooth_fdi' => $tooth,
+                'dental_region' => $dentalRegion,
                 'source_finding_code' => $data['source_finding_code'] ?? $existing?->source_finding_code,
                 'surfaces' => $surfaces,
                 'coding_status' => $data['coding_status'],
@@ -1049,6 +1078,8 @@ class PemeriksaanController extends Controller
             $this->authorizeMutableVisit($kunjungan);
             app(ClinicalAuditRecorder::class)->record($request, 'clinical_draft.storeTindakan', $kunjungan->pasien_id, $kunjungan->id);
             $this->authorizeMutableVisit($kunjungan);
+            $isDental = $kunjungan->poliklinik?->jenis === 'gigi';
+            $allowDentalManual = $isDental && (bool) (ClinicalWorkflowSettings::current()['gigi_allow_manual_coding'] ?? true);
             $data = $request->validate([
                 'terminology_id' => ['nullable', 'integer'],
                 'tindakan_id' => ['nullable', 'integer', 'exists:tindakan,id'],
@@ -1057,6 +1088,7 @@ class PemeriksaanController extends Controller
                 'jumlah' => ['required', 'integer', 'min:1'],
                 'catatan' => ['nullable', 'string', 'max:2000'],
                 'tooth_fdi' => ['nullable', Rule::in(OdontogramFinding::toothCodes())],
+                'dental_region' => ['nullable', Rule::prohibitedIf(! $isDental), Rule::in(DentalCatalog::REGIONS)],
                 'tooth_fdis' => ['nullable', 'array', 'max:52'],
                 'tooth_fdis.*' => ['required', 'distinct', Rule::in(OdontogramFinding::toothCodes())],
                 'surfaces' => ['nullable', 'string', 'max:50'],
@@ -1084,24 +1116,14 @@ class PemeriksaanController extends Controller
                 ->when(filled($data['tooth_fdi'] ?? null), fn ($teeth) => $teeth->push($data['tooth_fdi']))
                 ->unique()
                 ->values();
+            $dentalRegion = $data['dental_region'] ?? null;
 
-            abort_if($toothFdis->isNotEmpty() && $kunjungan->poliklinik?->jenis !== 'gigi', 422, 'Lokasi gigi hanya untuk kunjungan Poli Gigi.');
-            if ($toothFdis->isNotEmpty()) {
-                $recordedTeeth = $kunjungan->odontogramFindings()
-                    ->whereIn('tooth_fdi', $toothFdis)
-                    ->distinct()
-                    ->pluck('tooth_fdi');
-                $unrecordedTeeth = $toothFdis->diff($recordedTeeth);
-
-                if ($unrecordedTeeth->isNotEmpty()) {
-                    throw ValidationException::withMessages(['tooth_fdis' => 'Tindakan hanya dapat ditautkan ke gigi yang memiliki temuan odontogram.']);
-                }
-            }
+            abort_if(($toothFdis->isNotEmpty() || filled($dentalRegion)) && ! $isDental, 422, 'Lokasi gigi hanya untuk kunjungan Poli Gigi.');
 
             $tindakanId = null;
             $manualName = null;
             $treatmentName = $terminology?->display;
-            $executionRole = $data['execution_role'] ?? ($kunjungan->poliklinik?->jenis === 'gigi' ? 'dokter' : 'perawat');
+            $executionRole = $data['execution_role'] ?? ($isDental ? 'dokter' : 'perawat');
             if ($hasClinicTreatment) {
                 $tindakan = Tindakan::query()->where('is_active', true)->findOrFail($data['tindakan_id']);
                 if ($tindakan->kategori !== 'medis') {
@@ -1112,7 +1134,7 @@ class PemeriksaanController extends Controller
                     throw ValidationException::withMessages(['execution_role' => 'Tindakan ini hanya boleh dilaksanakan oleh dokter dan tidak dapat didelegasikan ke perawat.']);
                 }
                 $tindakanId = $tindakan->id;
-                $treatmentName ??= $tindakan->nama;
+                $treatmentName = $tindakan->nama;
                 if ($terminology === null && filled($tindakan->kode_icd9)) {
                     $terminology = ClinicalTerminology::query()
                         ->where('code_system', 'icd9cm_procedure')
@@ -1122,6 +1144,9 @@ class PemeriksaanController extends Controller
                         ->latest('id')
                         ->first();
                 }
+                if ($isDental && blank($dentalRegion) && $toothFdis->isEmpty() && in_array($tindakan->default_dental_region, DentalCatalog::REGIONS, true)) {
+                    $dentalRegion = $tindakan->default_dental_region;
+                }
             } elseif ($hasManualName) {
                 $manualName = ClinicalAnswer::normalize(preg_replace('/\s+/u', ' ', trim($data['nama_tindakan_manual'])));
                 if ($manualName === null || mb_strlen($manualName) < 3) {
@@ -1129,39 +1154,48 @@ class PemeriksaanController extends Controller
                 }
             }
 
-            foreach ($toothFdis->isNotEmpty() ? $toothFdis : collect([null]) as $toothFdi) {
-                $duplicate = $kunjungan->tindakanKunjungan()->where('tooth_fdi', $toothFdi);
-                if ($tindakanId !== null) {
-                    $duplicate->where('tindakan_id', $tindakanId);
-                } elseif ($terminology !== null) {
-                    $duplicate->where('kode_icd9cm', $terminology->code);
-                } else {
-                    $duplicate->whereRaw('LOWER(TRIM(nama_tindakan_manual)) = ?', [mb_strtolower($manualName)]);
-                }
-                if ($duplicate->exists()) {
-                    throw ValidationException::withMessages(['tindakan_id' => 'Tindakan yang sama pada lokasi ini sudah tercatat. Ubah jumlah pada item yang sudah ada.']);
-                }
-                $kunjungan->tindakanKunjungan()->create([
-                    'tindakan_id' => $tindakanId,
-                    'nama_tindakan_manual' => $manualName,
-                    'execution_role' => $executionRole,
-                    'execution_status' => 'pending',
-                    'consent_review_required' => true,
-                    'coding_status' => $terminology && filled($terminology->release) ? 'verified' : 'unresolved',
-                    'coding_display' => $terminology?->display,
-                    'coding_reviewed_by' => $terminology && filled($terminology->release) ? $request->user()->id : null,
-                    'coding_reviewed_at' => $terminology && filled($terminology->release) ? now() : null,
-                    'nama_tindakan' => $treatmentName ?? $manualName,
-                    'kode_icd9cm' => $terminology?->code,
-                    'code_system' => $terminology?->code_system,
-                    'code_release' => $terminology?->release,
-                    'dokter_id' => $kunjungan->dokter_id,
-                    'jumlah' => $data['jumlah'],
-                    'tooth_fdi' => $toothFdi,
-                    'surfaces' => $toothFdi !== null && filled($data['surfaces'] ?? null) ? trim($data['surfaces']) : null,
-                    'catatan' => $data['catatan'] ?? null,
-                ]);
+            $singleToothFdi = $toothFdis->count() === 1 ? $toothFdis->first() : null;
+            $storedToothFdis = $toothFdis->isNotEmpty() ? $toothFdis->all() : null;
+            $codingStatus = $terminology && filled($terminology->release)
+                ? 'verified'
+                : ($allowDentalManual ? 'manual' : 'unresolved');
+
+            $duplicate = $kunjungan->tindakanKunjungan()
+                ->where('tooth_fdi', $singleToothFdi)
+                ->where('dental_region', $dentalRegion);
+            if ($tindakanId !== null) {
+                $duplicate->where('tindakan_id', $tindakanId);
+            } elseif ($terminology !== null) {
+                $duplicate->where('kode_icd9cm', $terminology->code);
+            } else {
+                $duplicate->whereRaw('LOWER(TRIM(nama_tindakan_manual)) = ?', [mb_strtolower($manualName)]);
             }
+            if ($duplicate->exists()) {
+                throw ValidationException::withMessages(['tindakan_id' => 'Tindakan yang sama pada lokasi ini sudah tercatat. Ubah jumlah pada item yang sudah ada.']);
+            }
+
+            $kunjungan->tindakanKunjungan()->create([
+                'tindakan_id' => $tindakanId,
+                'nama_tindakan_manual' => $manualName,
+                'execution_role' => $executionRole,
+                'execution_status' => 'pending',
+                'consent_review_required' => true,
+                'coding_status' => $codingStatus,
+                'coding_display' => $terminology?->display,
+                'coding_reviewed_by' => $codingStatus === 'verified' ? $request->user()->id : null,
+                'coding_reviewed_at' => $codingStatus === 'verified' ? now() : null,
+                'nama_tindakan' => $treatmentName ?? $manualName,
+                'kode_icd9cm' => $terminology?->code,
+                'code_system' => $terminology?->code_system,
+                'code_release' => $terminology?->release,
+                'dokter_id' => $kunjungan->dokter_id,
+                'jumlah' => $data['jumlah'],
+                'tooth_fdi' => $singleToothFdi,
+                'dental_region' => $dentalRegion,
+                'tooth_fdis' => $storedToothFdis,
+                'surfaces' => $toothFdis->isNotEmpty() && filled($data['surfaces'] ?? null) ? trim($data['surfaces']) : null,
+                'catatan' => $data['catatan'] ?? null,
+            ]);
 
             $message = $toothFdis->count() > 1
                 ? 'Tindakan berhasil ditambahkan ke '.$toothFdis->count().' gigi.'
@@ -1400,6 +1434,22 @@ class PemeriksaanController extends Controller
             app(ClinicalCodingService::class)->finalize($request, $lockedVisit, $examination);
             if ($lockedVisit->poliklinik?->jenis === 'gigi') {
                 $screening = $lockedVisit->screening;
+                $workflow = ClinicalWorkflowSettings::current();
+                $followUpInput = $request->validate([
+                    'dental_follow_up' => ['nullable', Rule::in(array_keys(DentalCatalog::FOLLOW_UP_OPTIONS))],
+                    'dental_follow_up_notes' => ['nullable', 'string', 'max:2000'],
+                ]);
+                if (filled($followUpInput['dental_follow_up'] ?? null) || array_key_exists('dental_follow_up_notes', $followUpInput)) {
+                    $nextFollowUp = $followUpInput['dental_follow_up'] ?? $examination->dental_follow_up;
+                    $examination->fill([
+                        'dental_follow_up' => $nextFollowUp,
+                        'dental_follow_up_notes' => array_key_exists('dental_follow_up_notes', $followUpInput)
+                            ? ClinicalAnswer::normalize($followUpInput['dental_follow_up_notes'])
+                            : $examination->dental_follow_up_notes,
+                        'disposisi' => $nextFollowUp === 'rujuk_foto' ? 'rujukan' : ($nextFollowUp ? 'pulang' : $examination->disposisi),
+                    ])->save();
+                }
+
                 $dentalScope = $nonPhysical ? [] : $request->validate([
                     'dental_scope' => ['nullable', Rule::in(['follow_up', 'emergency', 'single_focus', 'special_condition'])],
                     'dental_scope_reason' => ['exclude_without:dental_scope', 'required', 'string', 'max:2000'],
@@ -1421,10 +1471,7 @@ class PemeriksaanController extends Controller
                             ->whereNull('kode_icd9cm')->orWhere('kode_icd9cm', ''))->exists()) {
                         throw ValidationException::withMessages(['dental_scope' => 'Simpan RPS, diagnosis utama ICD-10, dan kode ICD-9-CM untuk tindakan dokter yang dilakukan sebelum menandatangani pemeriksaan terbatas.']);
                     }
-                } elseif (! $nonPhysical) {
-                    abort_unless($lockedVisit->odontogramFindings()->exists(), 422, 'Catat temuan odontogram sebelum finalisasi kunjungan gigi.');
                 }
-                abort_unless($nonPhysical || (ClinicalAnswer::normalize($examination->pemeriksaan_fisik) !== null && ClinicalAnswer::normalize($examination->pemeriksaan_ekstraoral) !== null), 422, 'Lengkapi pemeriksaan intraoral dan ekstraoral dokter sebelum finalisasi.');
                 $request->validate(['review_dental_assessment' => ['required', 'accepted']], ['review_dental_assessment.required' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.', 'review_dental_assessment.accepted' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.']);
                 if ($request->has('screening_revision')) {
                     $request->validate([
@@ -1432,21 +1479,22 @@ class PemeriksaanController extends Controller
                     ], ['screening_revision.in' => 'Pengkajian perawat berubah. Muat ulang dan tinjau sebelum menandatangani.']);
                 }
                 $dentalFindings = $lockedVisit->odontogramFindings()->get();
-                foreach ($examination->diagnosa()->whereNotNull('tooth_fdi')->get() as $diagnosis) {
+                foreach ($examination->diagnosa()->whereNotNull('tooth_fdi')->whereNotNull('source_finding_code')->get() as $diagnosis) {
                     $source = $dentalFindings->where('tooth_fdi', $diagnosis->tooth_fdi);
                     $specificSurfaces = array_diff($diagnosis->surfaces ?? [], ['W']);
                     if ($source->isEmpty() || array_diff($specificSurfaces, $source->pluck('surface')->all()) !== []
-                        || (filled($diagnosis->source_finding_code) && ! $source->contains(fn (OdontogramFinding $finding): bool => DentalAssessment::matchesDiagnosisSource($finding->toArray(), $diagnosis->source_finding_code)))) {
+                        || ! $source->contains(fn (OdontogramFinding $finding): bool => DentalAssessment::matchesDiagnosisSource($finding->toArray(), $diagnosis->source_finding_code))) {
                         throw ValidationException::withMessages(['dental_diagnoses' => 'Temuan asal diagnosis gigi '.$diagnosis->tooth_fdi.' sudah berubah. Tinjau pemeriksaan dan susun ulang diagnosis yang terkait.']);
                     }
                 }
-                foreach ($dentalFindings as $finding) {
-                    $missing = DentalAssessment::missingCariesDetails($finding->toArray());
-                    if ($missing !== []) {
-                        throw ValidationException::withMessages(['dental_findings' => 'Gigi '.$finding->tooth_fdi.': lengkapi '.implode(', ', $missing).'.']);
+                if ((bool) ($workflow['gigi_caries_details_required'] ?? false)) {
+                    foreach ($dentalFindings as $finding) {
+                        $missing = DentalAssessment::missingCariesDetails($finding->toArray());
+                        if ($missing !== []) {
+                            throw ValidationException::withMessages(['dental_findings' => 'Gigi '.$finding->tooth_fdi.': lengkapi '.implode(', ', $missing).'.']);
+                        }
                     }
                 }
-
             }
 
             if ($lockedVisit->poliklinik?->jenis === 'umum') {
@@ -2060,7 +2108,13 @@ class PemeriksaanController extends Controller
             'edukasi' => ['nullable', 'string', 'max:5000'],
             'non_farmakologis' => ['nullable', 'string', 'max:5000'],
             'kontrol_berikutnya' => ['nullable', 'date_format:Y-m-d'],
+            'dental_follow_up' => [Rule::excludeIf(! $isDentalClinic), 'nullable', Rule::in(array_keys(DentalCatalog::FOLLOW_UP_OPTIONS))],
+            'dental_follow_up_notes' => [Rule::excludeIf(! $isDentalClinic), 'nullable', 'string', 'max:2000'],
         ]);
+
+        if ($isDentalClinic && filled($data['dental_follow_up'] ?? null)) {
+            $data['disposisi'] = $data['dental_follow_up'] === 'rujuk_foto' ? 'rujukan' : 'pulang';
+        }
 
         $section = $data['section'] ?? null;
         unset($data['section']);
@@ -2069,7 +2123,7 @@ class PemeriksaanController extends Controller
                 'anamnesis' => ['review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'riwayat_obat', 'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'anamnesis', 'keluhan_lokal', 'riwayat_penyakit_sekarang', 'riwayat_penyakit_dahulu', 'riwayat_penyakit_keluarga', 'riwayat_alergi'],
                 'pemeriksaan' => ['supporting_exams', 'clinical_assessment', 'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang', 'pemeriksaan_fisik_terstruktur', 'pemeriksaan_ekstraoral', 'oral_hygiene_index', 'ringkasan_odontogram', 'body_map'],
                 'diagnosis' => ['diagnosis_banding'],
-                'rencana' => ['kondisi_akhir', 'disposisi', 'kontrol_berikutnya', 'catatan', 'edukasi', 'non_farmakologis'],
+                'rencana' => ['kondisi_akhir', 'disposisi', 'dental_follow_up', 'dental_follow_up_notes', 'kontrol_berikutnya', 'catatan', 'edukasi', 'non_farmakologis'],
             };
             $data = array_intersect_key($data, array_flip($sectionFields));
         }

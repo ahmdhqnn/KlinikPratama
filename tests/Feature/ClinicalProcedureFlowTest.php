@@ -236,9 +236,12 @@ class ClinicalProcedureFlowTest extends TestCase
             'terminology_id' => $code->id, 'tindakan_id' => $treatment->id, 'jumlah' => 1, 'tooth_fdis' => ['46', '36'], 'catatan' => 'Catatan per gigi',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertDatabaseCount('tindakan_kunjungan', 2);
-        $this->assertDatabaseHas('tindakan_kunjungan', ['tooth_fdi' => '46', 'tindakan_id' => $treatment->id, 'kode_icd9cm' => '23.09', 'catatan' => 'Catatan per gigi']);
-        $this->assertDatabaseHas('tindakan_kunjungan', ['tooth_fdi' => '36', 'tindakan_id' => $treatment->id, 'kode_icd9cm' => '23.09', 'catatan' => 'Catatan per gigi']);
+        $this->assertDatabaseCount('tindakan_kunjungan', 1);
+        $saved = $visit->tindakanKunjungan()->firstOrFail();
+        $this->assertSame(['46', '36'], $saved->tooth_fdis);
+        $this->assertSame($treatment->id, $saved->tindakan_id);
+        $this->assertSame('23.09', $saved->kode_icd9cm);
+        $this->assertSame('Catatan per gigi', $saved->catatan);
     }
 
     public function test_local_supply_links_from_other_clinics_are_rejected(): void

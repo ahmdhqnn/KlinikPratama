@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalWorkflowSettings;
 use App\Models\InformedConsent;
 use App\Models\Kunjungan;
 use App\Models\ProcedureSignatureSession;
@@ -31,6 +32,89 @@ class ProcedureConsentController extends Controller
         abort_unless((int) $procedure->kunjungan_id === $visit->id, 404);
         abort_if($write && $request->user()->role !== 'dokter', 403);
         abort_if($write && $visit->status === 'batal', 409, 'Kunjungan dibatalkan.');
+    }
+
+    public function storeInline(Request $request, TindakanKunjungan $tindakan, ProcedureConsentService $service, ClinicalAuditRecorder $audit): RedirectResponse
+    {
+        $visit = $tindakan->kunjungan()->with(['poliklinik', 'pasien'])->firstOrFail();
+        $this->authorizeVisit($request, $visit, $tindakan, true);
+        abort_unless($visit->poliklinik?->jenis === 'gigi', 404);
+        abort_unless((bool) (ClinicalWorkflowSettings::current()['gigi_inline_consent'] ?? true), 422, 'Konfirmasi consent inline dinonaktifkan oleh pengaturan klinik.');
+
+        $requirement = $service->effectiveRequirement($visit, $tindakan);
+        abort_if(
+            $requirement['mode'] === 'written',
+            422,
+            'Tindakan invasif wajib menggunakan halaman persetujuan tertulis (tanda tangan).'
+        );
+
+        $data = $request->validate([
+            'confirmed' => ['required', 'accepted'],
+            'signer_name' => ['nullable', 'string', 'max:150'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'confirmed.required' => 'Konfirmasi penjelasan dan persetujuan tindakan terlebih dahulu.',
+            'confirmed.accepted' => 'Konfirmasi penjelasan dan persetujuan tindakan terlebih dahulu.',
+        ]);
+
+        $decision = $requirement['mode'] === 'general_consent' ? 'not_required' : 'oral';
+        $plan = $service->plan($tindakan);
+        $planHash = $service->planHash($tindakan);
+        $template = $requirement['template'];
+        $signerName = filled($data['signer_name'] ?? null)
+            ? trim((string) $data['signer_name'])
+            : ($visit->pasien?->nama ?? 'Pasien');
+
+        DB::transaction(function () use ($request, $visit, $tindakan, $decision, $plan, $planHash, $template, $requirement, $signerName, $data, $audit): void {
+            $lockedProcedure = TindakanKunjungan::query()->whereKey($tindakan->id)->lockForUpdate()->firstOrFail();
+            abort_if($lockedProcedure->performed_at !== null || $lockedProcedure->execution_status === 'completed', 409, 'Tindakan sudah dilaksanakan.');
+
+            InformedConsent::query()->create([
+                'kunjungan_id' => $visit->id,
+                'pasien_id' => $visit->pasien_id,
+                'dokter_id' => $visit->dokter_id,
+                'tanggal' => now()->toDateString(),
+                'tindakan_id' => $lockedProcedure->tindakan_id,
+                'tindakan_kunjungan_id' => $lockedProcedure->id,
+                'request_id' => (string) Str::uuid(),
+                'plan_hash' => $planHash,
+                'text_version' => ProcedureConsentService::VERSION,
+                'decision' => $decision,
+                'setuju' => true,
+                'nama_penandatangan' => $signerName,
+                'hubungan_pasien' => 'patient',
+                'witness_name' => $visit->screening?->petugas?->nama,
+                'recorded_by' => $request->user()->id,
+                'recorded_at' => now(),
+                'reason' => filled($data['note'] ?? null)
+                    ? trim((string) $data['note'])
+                    : ($decision === 'not_required' ? 'Tindakan rutin sesuai General Consent aktif.' : 'Persetujuan lisan dikonfirmasi langsung oleh dokter gigi.'),
+                'explanation' => $template?->explanation ?? [
+                    'indication' => 'Sesuai pemeriksaan klinis dokter gigi.',
+                    'method' => $plan['name'],
+                ],
+                'template_id' => $template?->id,
+                'template_version' => $template?->version,
+                'template_revision' => $template?->revision(),
+                'procedure_snapshot' => [
+                    'plan' => $plan,
+                    'effective_mode' => $requirement['mode'],
+                    'effective_source' => $requirement['source'],
+                    'inline_confirmed' => true,
+                    'recorded_by_role' => 'dokter',
+                ],
+            ]);
+
+            $audit->record($request, 'procedure_consent.inline_recorded', $visit->pasien_id, $visit->id, [
+                'procedure_id' => $lockedProcedure->id,
+                'decision' => $decision,
+                'effective_mode' => $requirement['mode'],
+            ]);
+        });
+
+        return back()->with('success', $decision === 'not_required'
+            ? 'Konfirmasi General Consent tindakan tersimpan.'
+            : 'Persetujuan lisan (Oral Consent) tindakan tersimpan.');
     }
 
     public function show(Request $request, Kunjungan $kunjungan, TindakanKunjungan $procedure, ProcedureConsentService $service, ClinicalAuditRecorder $audit): Response|JsonResponse

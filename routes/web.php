@@ -376,6 +376,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('pemeriksaan/{kunjungan}/tindakan/{procedure}/coding', [PemeriksaanController::class, 'reviewProcedureCoding'])->name('pemeriksaan.tindakan.coding');
             Route::post('pemeriksaan/{kunjungan}/tindakan/{procedure}/mulai', [PemeriksaanController::class, 'startDoctorProcedure'])
                 ->middleware(EnsureRole::class.':dokter')->name('pemeriksaan.tindakan.start');
+            Route::post('pemeriksaan/tindakan/{tindakan}/consent-inline', [ProcedureConsentController::class, 'storeInline'])
+                ->middleware(EnsureRole::class.':dokter')->name('pemeriksaan.tindakan.consent-inline');
             Route::delete('pemeriksaan/tindakan/{tindakanKunjungan}', [PemeriksaanController::class, 'destroyTindakan'])->name('pemeriksaan.tindakan.destroy');
             Route::post('pemeriksaan/{kunjungan}/surat', [PemeriksaanController::class, 'storeSurat'])->name('pemeriksaan.surat.store');
             Route::post('pemeriksaan/{kunjungan}/rujukan', [PemeriksaanController::class, 'storeRujukan'])->name('pemeriksaan.rujukan.store');

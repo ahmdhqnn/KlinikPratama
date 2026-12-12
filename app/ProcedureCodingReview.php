@@ -22,6 +22,12 @@ class ProcedureCodingReview
         if ($procedure->coding_status === 'not_applicable') {
             return filled($procedure->coding_review_reason) && $procedure->coding_reviewed_by !== null && $procedure->coding_reviewed_at !== null && blank($procedure->kode_icd9cm);
         }
+        if ($procedure->coding_status === 'manual') {
+            $visit = $procedure->relationLoaded('kunjungan') ? $procedure->kunjungan : $procedure->kunjungan()->with('poliklinik')->first();
+            if ($visit?->poliklinik?->jenis === 'gigi' && (bool) (ClinicalWorkflowSettings::current()['gigi_allow_manual_coding'] ?? true)) {
+                return true;
+            }
+        }
         if ($procedure->coding_status === 'legacy' && ! $procedure->consent_review_required) {
             return true;
         }

@@ -15,18 +15,23 @@ class ClinicalCodingService
         if (is_string($request->input('coding_downtime_reason'))) {
             $request->merge(['coding_downtime_reason' => trim($request->input('coding_downtime_reason'))]);
         }
+        $allowDentalManual = $visit->poliklinik?->jenis === 'gigi'
+            && (bool) (ClinicalWorkflowSettings::current()['gigi_allow_manual_coding'] ?? true);
+
         $diagnoses = $examination->diagnosa()->get();
         $invalidVerified = $diagnoses->filter(function ($diagnosis): bool {
             if ($diagnosis->coding_status !== 'verified') {
                 return false;
             }
 
+            $expectedDisplay = filled($diagnosis->coding_display) ? $diagnosis->coding_display : $diagnosis->nama_diagnosa;
+
             return $diagnosis->code_system !== 'icd10_who' || blank($diagnosis->code_release) || ! ClinicalTerminology::query()
                 ->where('code_system', 'icd10_who')
                 ->where('code_type', 'diagnosis')
                 ->where('is_active', true)
                 ->where('code', $diagnosis->kode_icd10)
-                ->where('display', $diagnosis->nama_diagnosa)
+                ->where('display', $expectedDisplay)
                 ->where('release', $diagnosis->code_release)
                 ->exists();
         });
@@ -35,14 +40,24 @@ class ClinicalCodingService
                 'coding_review' => 'Katalog ICD-10 WHO untuk diagnosis berubah atau tidak aktif. Pilih ulang kode sebelum menandatangani pemeriksaan.',
             ]);
         }
-        $unresolved = $diagnoses->filter(fn ($diagnosis): bool => $diagnosis->coding_status === 'unresolved');
+        $unresolved = $diagnoses->filter(function ($diagnosis) use ($allowDentalManual): bool {
+            if ($allowDentalManual && $diagnosis->coding_status === 'manual') {
+                return false;
+            }
+
+            return in_array($diagnosis->coding_status, ['unresolved', 'manual'], true);
+        });
 
         $procedures = $visit->tindakanKunjungan()->orderBy('id')->lockForUpdate()->get();
         $unresolvedProcedures = $procedures->filter(fn ($procedure): bool => ! app(ProcedureCodingReview::class)->verified($procedure));
         if ($unresolved->isEmpty() && $unresolvedProcedures->isEmpty()) {
+            $hasManual = $diagnoses->contains(fn ($diagnosis): bool => $diagnosis->coding_status === 'manual')
+                || $procedures->contains(fn ($procedure): bool => $procedure->coding_status === 'manual');
+            $hasLegacy = $diagnoses->contains(fn ($diagnosis): bool => $diagnosis->coding_status === 'legacy')
+                || $procedures->contains(fn ($procedure): bool => $procedure->coding_status === 'legacy');
+
             $examination->forceFill([
-                'coding_status' => $diagnoses->contains(fn ($diagnosis): bool => $diagnosis->coding_status === 'legacy')
-                    || $procedures->contains(fn ($procedure): bool => $procedure->coding_status === 'legacy') ? 'legacy' : 'verified',
+                'coding_status' => $hasManual ? 'manual' : ($hasLegacy ? 'legacy' : 'verified'),
                 'coding_unresolved_reason' => null,
                 'coding_review_due_at' => null,
             ])->save();
