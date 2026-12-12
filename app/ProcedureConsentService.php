@@ -103,25 +103,25 @@ class ProcedureConsentService
             ];
         }
 
-        if ($includeArchived && $latestTemplate?->trashed()) {
+        if ($activeTemplate?->mode === 'general_consent' && $masterMode === null) {
             return [
-                'mode' => 'written',
-                'source' => 'sop_archived',
-                'label' => self::EFFECTIVE_MODE_LABELS['written'],
-                'allowsNotRequired' => false,
+                'mode' => 'general_consent',
+                'source' => 'sop',
+                'label' => self::EFFECTIVE_MODE_LABELS['general_consent'],
+                'allowsNotRequired' => true,
                 'allowsOral' => false,
-                'template' => null,
+                'template' => $activeTemplate,
                 'masterMode' => $masterMode,
             ];
         }
 
         return [
             'mode' => 'general_consent',
-            'source' => $masterMode !== null ? 'master' : 'default',
+            'source' => $masterMode !== null ? 'master' : ($activeTemplate?->mode === 'general_consent' ? 'sop' : 'default'),
             'label' => self::EFFECTIVE_MODE_LABELS['general_consent'],
             'allowsNotRequired' => true,
             'allowsOral' => false,
-            'template' => null,
+            'template' => $activeTemplate?->mode === 'general_consent' ? $activeTemplate : null,
             'masterMode' => $masterMode,
         ];
     }
@@ -141,7 +141,7 @@ class ProcedureConsentService
 
     public function plan(TindakanKunjungan $procedure): array
     {
-        return [
+        $plan = [
             'id' => $procedure->id,
             'visit_id' => $procedure->kunjungan_id,
             'name' => $procedure->nama_tindakan ?? $procedure->nama_tindakan_manual ?? $procedure->tindakan?->nama ?? 'Tindakan tanpa nama',
@@ -153,6 +153,16 @@ class ProcedureConsentService
             'quantity' => $procedure->jumlah,
             'role' => $procedure->execution_role,
         ];
+
+        if (filled($procedure->dental_region)) {
+            $plan['dental_region'] = $procedure->dental_region;
+        }
+
+        if (is_array($procedure->tooth_fdis) && $procedure->tooth_fdis !== []) {
+            $plan['tooth_fdis'] = array_values($procedure->tooth_fdis);
+        }
+
+        return $plan;
     }
 
     public function planHash(TindakanKunjungan $procedure): string

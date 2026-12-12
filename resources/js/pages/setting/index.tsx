@@ -477,7 +477,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         </Select>
                                     </WorkflowSettingRow>
 
-                                    <WorkflowSettingRow badge="Default: Perawat" description="Pilihan gejala yang menyertai keluhan gigi. Catatan lama tetap terbaca jika bagian dinonaktifkan." error={wfErrors['clinical_workflow.gigi_associated_symptoms']} htmlFor="wf-gigi-associated" title="Gejala penyerta">
+                                    <WorkflowSettingRow badge="Default: Nonaktif" description="Pilihan gejala yang menyertai keluhan gigi. Catatan lama tetap terbaca jika bagian dinonaktifkan." error={wfErrors['clinical_workflow.gigi_associated_symptoms']} htmlFor="wf-gigi-associated" title="Gejala penyerta">
                                         <Select id="wf-gigi-associated" value={workflowForm.data.clinical_workflow.gigi_associated_symptoms} onChange={event => updateWorkflowKey('gigi_associated_symptoms', event.target.value as NurseOptionalAssignment)}>{nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
                                     </WorkflowSettingRow>
                                     <WorkflowSettingRow badge="Default: Nonaktif" description="Cara pasien tiba dan informasi pendamping bila perlu dicatat di Poli Gigi." error={wfErrors['clinical_workflow.gigi_arrival_condition']} htmlFor="wf-gigi-arrival" title="Kondisi kedatangan">
@@ -485,7 +485,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        badge="Default: Perawat"
+                                        badge="Default: Dokter"
                                         description="Observasi awal wajah dan mukosa mulut. Pilih perawat, dokter, keduanya, atau nonaktif untuk isian baru."
                                         error={wfErrors['clinical_workflow.gigi_mucosa_observation']}
                                         htmlFor="wf-gigi-mucosa"
@@ -517,7 +517,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        badge="Default: Perawat"
+                                        badge="Default: Nonaktif"
                                         description="Penapisan status gizi, kemampuan mobilitas, dan kebutuhan khusus pasien pada pengkajian awal perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_additional_assessment']}
                                         htmlFor="wf-gigi-additional"
@@ -545,7 +545,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        badge="Default: Ringkas & Lengkap"
+                                        badge="Default: Hanya Lengkap"
                                         description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis pada pengkajian perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_anthropometry_mode']}
                                         htmlFor="wf-gigi-anthropometry"
@@ -562,7 +562,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
 
                                     <WorkflowSettingRow
                                         badge="Default: Nonaktif"
-                                        description="Input skor Oral Hygiene Index-Simplified (0,0 – 6,0) pada tab Pemeriksaan & odontogram dokter gigi. Aktifkan bila klinik mencatat indeks kebersihan mulut terstruktur."
+                                        description="Input skor Oral Hygiene Index-Simplified (0,0 – 6,0) pada pemeriksaan dokter gigi. Aktifkan bila klinik mencatat indeks kebersihan mulut terstruktur."
                                         error={wfErrors['clinical_workflow.gigi_ohis']}
                                         htmlFor="wf-gigi-ohis"
                                         title="Skor OHI-S (0,0 – 6,0)"
@@ -574,6 +574,57 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         >
                                             <option value="0">Nonaktif (disembunyikan)</option>
                                             <option value="1">Aktif di pemeriksaan dokter gigi</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        badge="Default: Opsional"
+                                        description="Menentukan apakah 6 rincian karies (aktivitas, lokasi, kedalaman, pulpa, periapikal, penilaian) wajib diisi sebelum finalisasi."
+                                        error={wfErrors['clinical_workflow.gigi_caries_details_required']}
+                                        htmlFor="wf-gigi-caries-details"
+                                        title="Wajibkan 6 rincian karies odontogram"
+                                    >
+                                        <Select
+                                            id="wf-gigi-caries-details"
+                                            onChange={(event) => updateWorkflowKey('gigi_caries_details_required', event.target.value === '1')}
+                                            value={workflowForm.data.clinical_workflow.gigi_caries_details_required ? '1' : '0'}
+                                        >
+                                            <option value="0">Opsional (dapat dibuka bila diperlukan)</option>
+                                            <option value="1">Wajib lengkap pada setiap temuan karies</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        badge="Default: Aktif"
+                                        description="Mengizinkan konfirmasi cepat inline langsung di kartu tindakan untuk tindakan General Consent dan Oral Consent. Tindakan tertulis tetap ke halaman tanda tangan."
+                                        error={wfErrors['clinical_workflow.gigi_inline_consent']}
+                                        htmlFor="wf-gigi-inline-consent"
+                                        title="Konfirmasi consent cepat inline (Poli Gigi)"
+                                    >
+                                        <Select
+                                            id="wf-gigi-inline-consent"
+                                            onChange={(event) => updateWorkflowKey('gigi_inline_consent', event.target.value === '1')}
+                                            value={workflowForm.data.clinical_workflow.gigi_inline_consent !== false ? '1' : '0'}
+                                        >
+                                            <option value="1">Aktif (inline untuk General &amp; Oral Consent)</option>
+                                            <option value="0">Nonaktif (semua consent via halaman khusus)</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
+
+                                    <WorkflowSettingRow
+                                        badge="Default: Aktif"
+                                        description="Mengizinkan dokter gigi memfinalisasi kunjungan meski ada diagnosa atau tindakan manual tanpa kode ICD-10/ICD-9-CM (ditandai sebagai manual di audit/RME)."
+                                        error={wfErrors['clinical_workflow.gigi_allow_manual_coding']}
+                                        htmlFor="wf-gigi-manual-coding"
+                                        title="Keluwesan finalisasi diagnosa/tindakan manual"
+                                    >
+                                        <Select
+                                            id="wf-gigi-manual-coding"
+                                            onChange={(event) => updateWorkflowKey('gigi_allow_manual_coding', event.target.value === '1')}
+                                            value={workflowForm.data.clinical_workflow.gigi_allow_manual_coding !== false ? '1' : '0'}
+                                        >
+                                            <option value="1">Aktif (izinkan finalisasi manual)</option>
+                                            <option value="0">Ketat (wajib kode ICD aktif)</option>
                                         </Select>
                                     </WorkflowSettingRow>
                                 </CardContent>

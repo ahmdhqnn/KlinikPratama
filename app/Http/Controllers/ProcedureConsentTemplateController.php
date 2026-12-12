@@ -182,7 +182,7 @@ class ProcedureConsentTemplateController extends Controller
                 ->where('code', (is_string($data['code'] ?? null) ? $data['code'] : ''))
                 ->where('release', (is_string($data['release'] ?? null) ? $data['release'] : ''))
                 ->where('clinic_type', (is_string($data['clinic_type'] ?? null) ? $data['clinic_type'] : ''))->ignore($draft?->id)],
-            'mode' => ['required', Rule::in(['oral', 'written', 'conditional'])],
+            'mode' => ['required', Rule::in(['general_consent', 'oral', 'written', 'conditional'])],
             'trigger_condition' => ['nullable', 'string', 'max:2000'],
             'sop_reference' => ['nullable', 'string', 'max:255'],
             'explanation' => ['nullable', 'array:'.implode(',', ProcedureConsentTemplate::FIELDS)],

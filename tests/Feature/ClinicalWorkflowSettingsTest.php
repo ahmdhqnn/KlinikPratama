@@ -88,13 +88,13 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('perawat', $defaults['umum_nutrition_needs']);
         $this->assertSame('ringkas', $defaults['umum_anthropometry_mode']);
         $this->assertSame('nonaktif', $defaults['gigi_pain_details']);
-        $this->assertSame('perawat', $defaults['gigi_associated_symptoms']);
+        $this->assertSame('nonaktif', $defaults['gigi_associated_symptoms']);
         $this->assertSame('nonaktif', $defaults['gigi_arrival_condition']);
-        $this->assertSame('perawat', $defaults['gigi_mucosa_observation']);
+        $this->assertSame('dokter', $defaults['gigi_mucosa_observation']);
         $this->assertSame('perawat', $defaults['gigi_dental_history']);
         $this->assertSame('perawat', $defaults['gigi_nursing_diagnosis']);
         $this->assertSame('perawat', $defaults['gigi_dhe']);
-        $this->assertSame('ringkas', $defaults['gigi_anthropometry_mode']);
+        $this->assertSame('lengkap', $defaults['gigi_anthropometry_mode']);
         $this->assertFalse($defaults['gigi_ohis']);
         $this->assertFalse($defaults['dokter_soap_tab']);
         $this->assertTrue($defaults['dokter_repeat_vitals']);

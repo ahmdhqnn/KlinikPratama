@@ -25,6 +25,9 @@ export interface ClinicalWorkflowConfig {
     gigi_dhe: NurseOptionalAssignment;
     gigi_anthropometry_mode: AnthropometryMode;
     gigi_ohis: boolean;
+    gigi_caries_details_required?: boolean;
+    gigi_inline_consent?: boolean;
+    gigi_allow_manual_coding?: boolean;
     dokter_soap_tab: boolean;
     dokter_repeat_vitals: boolean;
     dokter_acuan_perawat_terbuka: boolean;
@@ -44,15 +47,18 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     umum_nutrition_needs: 'perawat',
     umum_anthropometry_mode: 'ringkas',
     gigi_pain_details: 'nonaktif',
-    gigi_associated_symptoms: 'perawat',
+    gigi_associated_symptoms: 'nonaktif',
     gigi_arrival_condition: 'nonaktif',
-    gigi_mucosa_observation: 'perawat',
+    gigi_mucosa_observation: 'dokter',
     gigi_dental_history: 'perawat',
-    gigi_additional_assessment: 'perawat',
+    gigi_additional_assessment: 'nonaktif',
     gigi_nursing_diagnosis: 'perawat',
     gigi_dhe: 'perawat',
-    gigi_anthropometry_mode: 'ringkas',
+    gigi_anthropometry_mode: 'lengkap',
     gigi_ohis: false,
+    gigi_caries_details_required: false,
+    gigi_inline_consent: true,
+    gigi_allow_manual_coding: true,
     dokter_soap_tab: false,
     dokter_repeat_vitals: true,
     dokter_acuan_perawat_terbuka: false,
@@ -76,6 +82,9 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_dhe: 'perawat',
     gigi_anthropometry_mode: 'ringkas',
     gigi_ohis: false,
+    gigi_caries_details_required: false,
+    gigi_inline_consent: true,
+    gigi_allow_manual_coding: true,
     dokter_soap_tab: true,
     dokter_repeat_vitals: true,
     dokter_acuan_perawat_terbuka: false,
@@ -117,6 +126,9 @@ export function resolveClinicalWorkflow(
         gigi_dhe: (config.gigi_dhe as NurseOptionalAssignment | undefined) ?? fallback.gigi_dhe,
         gigi_anthropometry_mode: (config.gigi_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.gigi_anthropometry_mode,
         gigi_ohis: typeof config.gigi_ohis === 'boolean' ? config.gigi_ohis : fallback.gigi_ohis,
+        gigi_caries_details_required: typeof config.gigi_caries_details_required === 'boolean' ? config.gigi_caries_details_required : (fallback.gigi_caries_details_required ?? false),
+        gigi_inline_consent: typeof config.gigi_inline_consent === 'boolean' ? config.gigi_inline_consent : (fallback.gigi_inline_consent ?? true),
+        gigi_allow_manual_coding: typeof config.gigi_allow_manual_coding === 'boolean' ? config.gigi_allow_manual_coding : (fallback.gigi_allow_manual_coding ?? true),
         dokter_soap_tab: typeof config.dokter_soap_tab === 'boolean' ? config.dokter_soap_tab : fallback.dokter_soap_tab,
         dokter_acuan_perawat_terbuka: typeof config.dokter_acuan_perawat_terbuka === 'boolean' ? config.dokter_acuan_perawat_terbuka : fallback.dokter_acuan_perawat_terbuka,
         dokter_repeat_vitals: typeof config.dokter_repeat_vitals === 'boolean' ? config.dokter_repeat_vitals : fallback.dokter_repeat_vitals,

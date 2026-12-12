@@ -33,15 +33,18 @@ class ClinicalWorkflowSettings
             'umum_nutrition_needs' => 'perawat',
             'umum_anthropometry_mode' => 'ringkas',
             'gigi_pain_details' => 'nonaktif',
-            'gigi_associated_symptoms' => 'perawat',
+            'gigi_associated_symptoms' => 'nonaktif',
             'gigi_arrival_condition' => 'nonaktif',
-            'gigi_mucosa_observation' => 'perawat',
+            'gigi_mucosa_observation' => 'dokter',
             'gigi_dental_history' => 'perawat',
-            'gigi_additional_assessment' => 'perawat',
+            'gigi_additional_assessment' => 'nonaktif',
             'gigi_nursing_diagnosis' => 'perawat',
             'gigi_dhe' => 'perawat',
-            'gigi_anthropometry_mode' => 'ringkas',
+            'gigi_anthropometry_mode' => 'lengkap',
             'gigi_ohis' => false,
+            'gigi_caries_details_required' => false,
+            'gigi_inline_consent' => true,
+            'gigi_allow_manual_coding' => true,
             'dokter_soap_tab' => false,
             'dokter_repeat_vitals' => true,
             'dokter_acuan_perawat_terbuka' => false,
@@ -107,7 +110,7 @@ class ClinicalWorkflowSettings
             }
         }
 
-        foreach (['gigi_ohis', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka'] as $boolKey) {
+        foreach (['gigi_ohis', 'gigi_caries_details_required', 'gigi_inline_consent', 'gigi_allow_manual_coding', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka'] as $boolKey) {
             if (array_key_exists($boolKey, $stored) && is_bool($stored[$boolKey])) {
                 $resolved[$boolKey] = $stored[$boolKey];
             }
@@ -165,6 +168,9 @@ class ClinicalWorkflowSettings
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],
             'clinical_workflow.gigi_ohis' => ['sometimes', 'boolean'],
+            'clinical_workflow.gigi_caries_details_required' => ['sometimes', 'boolean'],
+            'clinical_workflow.gigi_inline_consent' => ['sometimes', 'boolean'],
+            'clinical_workflow.gigi_allow_manual_coding' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_soap_tab' => ['required', 'boolean'],
             'clinical_workflow.dokter_acuan_perawat_terbuka' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_repeat_vitals' => ['required', 'boolean'],

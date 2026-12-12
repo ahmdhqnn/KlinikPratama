@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Master;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicScopeResolver;
+use App\DentalCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\LayananPoli;
 use App\Models\Poliklinik;
+use App\Models\ProcedureConsentTemplate;
 use App\Models\RuangPoli;
 use App\Models\Tindakan;
 use Illuminate\Http\RedirectResponse;
@@ -79,6 +81,15 @@ class PoliklinikController extends Controller
             'tindakan' => fn ($query) => $query->where('kategori', 'medis')->orderBy('kode')->orderBy('nama'),
         ]);
 
+        $activeSopModes = ProcedureConsentTemplate::query()
+            ->where('clinic_type', $poliklinik->jenis)
+            ->whereNotNull('published_at')
+            ->latest('published_at')
+            ->latest('id')
+            ->get()
+            ->unique('code')
+            ->mapWithKeys(fn (ProcedureConsentTemplate $tpl): array => [$tpl->code => $tpl->mode]);
+
         return Inertia::render('master/poliklinik/show', [
             'clinic' => [
                 'id' => $poliklinik->id,
@@ -109,10 +120,14 @@ class PoliklinikController extends Controller
                     'canDelegateToNurse' => (bool) $item->can_delegate_to_nurse,
                     'consentMode' => $item->consentMode(),
                     'consentModeLabel' => $item->consentModeLabel(),
+                    'defaultDentalRegion' => $item->default_dental_region,
+                    'defaultDentalRegionLabel' => $item->default_dental_region ? (DentalCatalog::DEFAULT_REGION_OPTIONS[$item->default_dental_region] ?? $item->default_dental_region) : null,
+                    'activeSopConsentMode' => filled($item->kode_icd9) ? ($activeSopModes[$item->kode_icd9] ?? null) : null,
                     'active' => (bool) $item->is_active,
                 ])->values(),
             ],
             'consentModes' => Tindakan::CONSENT_MODES,
+            'dentalRegionOptions' => DentalCatalog::DEFAULT_REGION_OPTIONS,
         ]);
     }
 
@@ -205,22 +220,37 @@ class PoliklinikController extends Controller
         app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $poliklinik->id);
         abort_unless(in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')],
+            'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')->withoutTrashed()],
             'kode_icd9' => ['nullable', 'string', 'max:32'],
             'nama' => ['required', 'string', 'max:180'],
             'can_delegate_to_nurse' => ['required', 'boolean'],
             'consent_mode' => ['required', Rule::in(array_keys(Tindakan::CONSENT_MODES))],
+            'default_dental_region' => ['nullable', Rule::in(array_keys(DentalCatalog::DEFAULT_REGION_OPTIONS))],
         ]);
 
-        $procedure = $poliklinik->tindakan()->create([
+        $trashedMatch = Tindakan::onlyTrashed()
+            ->where('poliklinik_id', $poliklinik->id)
+            ->where('kode', trim($data['kode']))
+            ->first();
+
+        $attributes = [
             'kode' => trim($data['kode']),
             'kode_icd9' => filled($data['kode_icd9'] ?? null) ? trim((string) $data['kode_icd9']) : null,
             'nama' => trim($data['nama']),
             'kategori' => 'medis',
             'can_delegate_to_nurse' => (bool) $data['can_delegate_to_nurse'],
             'consent_mode' => $data['consent_mode'],
+            'default_dental_region' => $poliklinik->jenis === 'gigi' ? ($data['default_dental_region'] ?? null) : null,
             'is_active' => true,
-        ]);
+        ];
+
+        if ($trashedMatch !== null) {
+            $trashedMatch->restore();
+            $trashedMatch->update($attributes);
+            $procedure = $trashedMatch;
+        } else {
+            $procedure = $poliklinik->tindakan()->create($attributes);
+        }
 
         $audit->record($request, 'master_tindakan.created', metadata: [
             'tindakan_id' => $procedure->id,
@@ -237,17 +267,19 @@ class PoliklinikController extends Controller
         app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $tindakan->poliklinik_id);
         abort_unless(in_array($tindakan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $data = $request->validate([
-            'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')->ignore($tindakan)],
+            'kode' => ['required', 'string', 'max:32', Rule::unique('tindakan', 'kode')->withoutTrashed()->ignore($tindakan)],
             'kode_icd9' => ['nullable', 'string', 'max:32'],
             'nama' => ['required', 'string', 'max:180'],
             'can_delegate_to_nurse' => ['required', 'boolean'],
             'consent_mode' => ['required', Rule::in(array_keys(Tindakan::CONSENT_MODES))],
+            'default_dental_region' => ['nullable', Rule::in(array_keys(DentalCatalog::DEFAULT_REGION_OPTIONS))],
             'is_active' => ['required', 'boolean'],
         ]);
 
         $tindakan->update([
             'kode' => trim($data['kode']),
             'kode_icd9' => filled($data['kode_icd9'] ?? null) ? trim((string) $data['kode_icd9']) : null,
+            'default_dental_region' => $tindakan->poliklinik?->jenis === 'gigi' ? ($data['default_dental_region'] ?? null) : null,
             'nama' => trim($data['nama']),
             'can_delegate_to_nurse' => (bool) $data['can_delegate_to_nurse'],
             'consent_mode' => $data['consent_mode'],

@@ -36,6 +36,9 @@ interface ClinicTreatmentItem {
     canDelegateToNurse: boolean;
     consentMode: 'general_consent' | 'oral' | 'written';
     consentModeLabel: string;
+    defaultDentalRegion?: string | null;
+    defaultDentalRegionLabel?: string | null;
+    activeSopConsentMode?: string | null;
     active: boolean;
 }
 
@@ -51,7 +54,16 @@ interface ClinicServiceItem {
 interface Props {
     clinic: { id: number; code: string; name: string; type?: string; rooms: RoomItem[]; treatments?: ClinicTreatmentItem[]; services?: ClinicServiceItem[] };
     consentModes?: Record<string, string>;
+    dentalRegionOptions?: Record<string, string>;
 }
+
+const defaultDentalRegionOptions: Record<string, string> = {
+    general: 'Umum / Opsional',
+    tooth: 'Per Gigi (FDI)',
+    RA: 'Rahang Atas (RA)',
+    RB: 'Rahang Bawah (RB)',
+    'RA+RB': 'Rahang Atas & Bawah (RA + RB)',
+};
 
 const defaultConsentModes: Record<string, string> = {
     general_consent: 'Cukup General Consent',
@@ -59,7 +71,8 @@ const defaultConsentModes: Record<string, string> = {
     written: 'Wajib tertulis (tanda tangan)',
 };
 
-export default function ClinicRooms({ clinic, consentModes = defaultConsentModes }: Props) {
+export default function ClinicRooms({ clinic, consentModes = defaultConsentModes, dentalRegionOptions = defaultDentalRegionOptions }: Props) {
+    const isDental = clinic.type === 'gigi';
     const url = usePage().url;
     const params = new URLSearchParams(url.split('?')[1]);
     const search = (params.get('search') ?? '').trim().toLocaleLowerCase('id-ID');
@@ -86,6 +99,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
         nama: '',
         can_delegate_to_nurse: true,
         consent_mode: 'general_consent' as 'general_consent' | 'oral' | 'written',
+        default_dental_region: 'general',
         is_active: true,
     });
     const [serviceOpen, setServiceOpen] = useState(false);
@@ -156,6 +170,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
             nama: item.name,
             can_delegate_to_nurse: item.canDelegateToNurse,
             consent_mode: item.consentMode,
+            default_dental_region: item.defaultDentalRegion ?? 'general',
             is_active: item.active,
         });
         setTreatmentOpen(true);
@@ -277,7 +292,12 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                             {pagedTreatments.items.length ? pagedTreatments.items.map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell className="text-xs font-semibold tabular-nums text-neutral-700">{item.code}</TableCell>
-                                    <TableCell className="font-medium text-neutral-950">{item.name}</TableCell>
+                                    <TableCell className="font-medium text-neutral-950">
+                                        <div>{item.name}</div>
+                                        {isDental && item.defaultDentalRegionLabel && (
+                                            <div className="mt-0.5 text-xs text-neutral-500">Lokasi default: {item.defaultDentalRegionLabel}</div>
+                                        )}
+                                    </TableCell>
                                     <TableCell className="text-xs tabular-nums text-neutral-600">{item.icd9Code || '—'}</TableCell>
                                     <TableCell>
                                         <Badge variant={item.canDelegateToNurse ? 'default' : 'warning'}>
@@ -285,9 +305,16 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                                         </Badge>
                                     </TableCell>
                                     <TableCell>
-                                        <Badge variant={item.consentMode === 'written' ? 'warning' : item.consentMode === 'oral' ? 'default' : 'complete'}>
-                                            {item.consentModeLabel}
-                                        </Badge>
+                                        <div className="flex flex-col items-start gap-1">
+                                            <Badge variant={item.consentMode === 'written' ? 'warning' : item.consentMode === 'oral' ? 'default' : 'complete'}>
+                                                {item.consentModeLabel}
+                                            </Badge>
+                                            {item.activeSopConsentMode && item.activeSopConsentMode !== item.consentMode && (
+                                                <span className="text-[11px] font-medium text-amber-700">
+                                                    SOP aktif: {item.activeSopConsentMode}
+                                                </span>
+                                            )}
+                                        </div>
                                     </TableCell>
                                     <TableCell><Badge variant={item.active ? 'success' : 'secondary'}>{item.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
                                     <TableCell className="text-center">
@@ -375,6 +402,19 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                         <Field error={treatmentForm.errors.nama} htmlFor="treatment-name" label="Nama tindakan" required>
                             <Input id="treatment-name" maxLength={180} required onChange={(event) => treatmentForm.setData('nama', event.target.value)} placeholder="Contoh: Perawatan Luka Steril" value={treatmentForm.data.nama} />
                         </Field>
+                        {isDental && (
+                            <Field error={treatmentForm.errors.default_dental_region} htmlFor="treatment-dental-region" label="Lokasi anatomis default (Poli Gigi)">
+                                <Select
+                                    id="treatment-dental-region"
+                                    value={treatmentForm.data.default_dental_region}
+                                    onChange={(event) => treatmentForm.setData('default_dental_region', event.target.value)}
+                                >
+                                    {Object.entries(dentalRegionOptions).map(([value, label]) => (
+                                        <option key={value} value={value}>{label}</option>
+                                    ))}
+                                </Select>
+                            </Field>
+                        )}
                         <Field error={treatmentForm.errors.consent_mode} htmlFor="treatment-consent-mode" label="Klasifikasi persetujuan tindakan" required>
                             <Select
                                 id="treatment-consent-mode"
