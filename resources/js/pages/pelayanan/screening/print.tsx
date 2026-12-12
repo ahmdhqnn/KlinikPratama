@@ -14,7 +14,17 @@ interface Props {
     document: {
         versions?: ScreeningVersionSummary[];
         clinic: ClinicProfile;
-        patient: { name: string | null; medicalRecordNumber: string | null; gender: string | null; age: number | null; address: string | null };
+        patient: {
+            name: string | null;
+            medicalRecordNumber: string | null;
+            gender: string | null;
+            age: number | null;
+            address: string | null;
+            nip?: string | null;
+            phone?: string | null;
+            workUnit?: string | null;
+            employeeStatusLabel?: string | null;
+        };
         visitNumber: string;
         clinicName: string;
         serviceName?: string;
@@ -45,14 +55,19 @@ interface Props {
 
 export default function ScreeningPrint({ document }: Props) {
     const { clinic, patient, sections } = document;
+    const isDental = document.clinicType === 'gigi';
     const patientDetails = [
         ['Jenis kelamin', patient.gender === 'L' ? 'Laki-laki' : patient.gender === 'P' ? 'Perempuan' : null],
         ['Umur', patient.age === null ? null : `${patient.age} tahun`],
         ['Alamat', patient.address?.trim() || 'Belum tercatat'],
+        ...(patient.nip ? [['NIP', patient.nip] as [string, string]] : []),
+        ...(patient.employeeStatusLabel ? [['Status pegawai', patient.employeeStatusLabel] as [string, string]] : []),
+        ...(patient.workUnit ? [['Satuan kerja / Deputi', patient.workUnit] as [string, string]] : []),
+        ...(patient.phone ? [['No. WA / Telepon', patient.phone] as [string, string]] : []),
     ] as Array<[string, string | null]>;
     const visitDetails = [
         ['Kunjungan', document.visitNumber], ['Poliklinik', document.clinicName], ['Jenis layanan', document.serviceName ?? 'Belum diisi'],
-        ['Petugas', document.nurseName], ['Dokter tujuan', document.doctorName],
+        [isDental ? 'Perawat Gigi / TGM' : 'Petugas', document.nurseName], ['Dokter tujuan', document.doctorName],
         ...(document.recordedBy ? [['Diinput oleh', document.recordedBy] as [string, string]] : []),
     ] as Array<[string, string | null]>;
 
@@ -121,7 +136,7 @@ export default function ScreeningPrint({ document }: Props) {
                 }} />}
 
                 <div className="screening-print-signatures mt-12 grid break-inside-avoid grid-cols-2 gap-8 border-t border-neutral-400 pt-4 text-center text-sm print:mt-8">
-                    <SignatureBlock clinicName={document.clinicName} date={document.printDate} heading="Petugas pengkajian awal," name={document.nurseName?.trim() || 'Petugas belum tercatat'} signature={document.signatureDataUrl} note={document.submittedAt ? `Dikirim: ${document.submittedAt}` : 'Petugas pengkaji'} />
+                    <SignatureBlock clinicName={document.clinicName} date={document.printDate} heading={isDental ? 'Perawat Gigi / TGM,' : 'Petugas pengkajian awal,'} name={document.nurseName?.trim() || 'Petugas belum tercatat'} signature={document.signatureDataUrl} note={document.submittedAt ? `Dikirim: ${document.submittedAt}` : (isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkaji')} />
                     <SignatureBlock date={document.printDate} heading="Dokter tujuan," name={document.doctorName?.trim() || 'Dokter tujuan belum tercatat'} note="Dokter tujuan; bukan bukti verifikasi atau tanda tangan" subheading="Serah terima dokter pemeriksa," />
                 </div>
 

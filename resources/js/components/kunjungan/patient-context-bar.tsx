@@ -7,6 +7,10 @@ export interface PatientContextBarProps {
     medicalRecordNumber: string;
     visitNumber?: string | null;
     serviceName?: string | null;
+    nip?: string | null;
+    phone?: string | null;
+    workUnit?: string | null;
+    employeeStatusLabel?: string | null;
     gender?: string | null;
     age?: number | null;
     weight?: number | string | null;
@@ -28,6 +32,10 @@ export function PatientContextBar({
     medicalRecordNumber,
     visitNumber,
     serviceName,
+    nip,
+    phone,
+    workUnit,
+    employeeStatusLabel,
     gender,
     age,
     weight,
@@ -58,6 +66,12 @@ export function PatientContextBar({
         age !== null && age !== undefined ? `${age} th` : null,
         weight !== null && weight !== undefined && String(weight).trim() !== '' ? `BB ${weight} kg` : null,
     ].filter(Boolean).join(' · ');
+    const employmentMeta = [
+        employeeStatusLabel,
+        workUnit,
+        nip ? `NIP ${nip}` : null,
+        phone ? `WA ${phone}` : null,
+    ].filter(Boolean).join(' · ');
 
     return (
         <aside
@@ -76,6 +90,7 @@ export function PatientContextBar({
                     {visitNumber && <span className="font-sans text-xs font-medium tabular-nums text-neutral-500">{visitNumber}</span>}
                     {serviceName && <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">{serviceName}</span>}
                     {demographics && <span className="text-xs font-medium text-neutral-600">{demographics}</span>}
+                    {employmentMeta && <span className="text-xs text-neutral-500">{employmentMeta}</span>}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">

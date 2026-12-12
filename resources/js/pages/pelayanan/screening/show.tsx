@@ -103,7 +103,18 @@ interface Visit {
     versions?: ScreeningVersionSummary[];
     id: number; number: string; status: string; examinationStarted: boolean; editable: boolean; submitted: boolean; clinic: string; serviceName?: string; serviceCode?: string | null; clinicType: 'umum' | 'gigi'; doctor: string;
     maternalApplicable?: boolean;
-    patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null; bloodType: string | null; allergyHistory: string | null };
+    patient: {
+        name: string;
+        medicalRecordNumber: string;
+        gender: string | null;
+        age: number | null;
+        bloodType: string | null;
+        allergyHistory: string | null;
+        nip?: string | null;
+        phone?: string | null;
+        workUnit?: string | null;
+        employeeStatusLabel?: string | null;
+    };
     screening: Record<string, string | number | boolean | string[] | Record<string, string> | null>;
     vitalsRecordedAt?: string | null; triageRecordedAt?: string | null;
     triage: string | null; priority: string | null; printUrl: string | null; startedAt: string | null;
@@ -575,13 +586,6 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         {dentalEmergency && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800 md:col-span-2">Perlu respons segera. Hubungi dokter gigi penanggung jawab atau petugas medis yang sedang bertugas. Dahulukan pertolongan awal sesuai SOP klinik.</p>}
     </div>;
 
-    const dentalDiseaseDetails = form.data.status_riwayat_penyakit === 'ada' && <div className="space-y-4">
-<ChoiceGroup error={form.errors.risiko_medis_gigi} label="Penyakit yang dilaporkan" name="risiko_medis_gigi" required options={[
-            ...dentalDiseaseOptions,
-            ...(form.data.risiko_medis_gigi.includes('antikoagulan') ? [['antikoagulan', 'Penggunaan antikoagulan (riwayat tersimpan)'] as Option] : []),
-        ]} selected={form.data.risiko_medis_gigi} onChange={(value) => setChoices('risiko_medis_gigi', value)} />{otherInput('risiko_medis_gigi')}
-        <div className="min-w-0 col-span-full">{text('riwayat_penyakit', 'Rincian riwayat penyakit', false, true, true)}</div>
-    </div>;
     const dentalHealth = <div className="space-y-4 border-t border-neutral-200 pt-4">
         {single('status_riwayat_obat', 'Penggunaan obat saat ini', [['ada', 'Ada obat yang digunakan'], ['tidak_ada', 'Tidak menggunakan obat'], ['belum_diketahui', 'Belum diketahui']])}
         {form.data.status_riwayat_obat === 'ada' && <>
@@ -691,7 +695,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         {isDental ? (!form.data.risiko_medis_gigi.includes('belum_diketahui') && text('catatan_medis_gigi', 'Hal yang perlu dikonfirmasi dokter gigi', false, true, true)) : narrativeField('pemeriksaan_fisik', 'Catatan temuan tambahan')}
         {generalExtra('conclusion')}
     </>;
-    const informationSource = <Field error={form.errors.sumber_informasi} htmlFor="sumber_informasi" label="Sumber informasi" required>
+    const informationSource = <Field error={form.errors.sumber_informasi} htmlFor="sumber_informasi" label="Sumber informasi" required={!isDental}>
         <Select id="sumber_informasi" value={form.data.sumber_informasi} onChange={event => update('sumber_informasi', event.target.value)}>
             <option value="">Pilih sumber informasi</option>
             <option value="pasien">Pasien sendiri</option>
@@ -704,7 +708,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         {text('keluhan', 'Keluhan utama / alasan kunjungan', true, true)}
         {associatedSymptoms}
         <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
-            {text('lama_keluhan', 'Sejak kapan / lama keluhan', true)}
+            {text('lama_keluhan', 'Sejak kapan / lama keluhan', !isDental)}
             {informationSource}
         </div>
         {(arrivalEnabled || Boolean(form.data.general_assessment.arrival || form.data.general_assessment.companion)) && generalExtra('visit')}
@@ -713,25 +717,159 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         {text('riwayat_kondisi_khusus', 'Kondisi khusus, operasi, atau rawat inap yang relevan', false, true, true)}
         <label className="flex items-start gap-2 text-sm leading-6"><Checkbox id="no-special-history" className="mt-1 shrink-0" checked={form.data.riwayat_kondisi_khusus === noSpecialHistory} disabled={Boolean(form.data.riwayat_kondisi_khusus.trim() && form.data.riwayat_kondisi_khusus !== noSpecialHistory) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.hospitalization_status ?? '')) || ['ada', 'belum_diketahui'].includes(String(form.data.general_assessment.surgery_status ?? ''))} onCheckedChange={checked => update('riwayat_kondisi_khusus', checked === true ? noSpecialHistory : '')} /><span>Tidak ada kondisi khusus, operasi, rawat inap yang relevan setelah dikonfirmasi</span></label>
     </>;
+    const dentalSupportivePregnant = form.data.status_kehamilan === 'hamil';
+    const dentalSupportiveLactating = form.data.status_menyusui === 'ya';
+    const dentalSupportiveBloodThinner = form.data.dental_medication_categories.some((item) => ['anticoagulant', 'antiplatelet'].includes(item));
+    const dentalSupportiveNone = !dentalSupportivePregnant && !dentalSupportiveLactating && !dentalSupportiveBloodThinner && (form.data.status_riwayat_obat === 'tidak_ada' || form.data.dental_medication_categories.includes('none'));
+
+    const toggleDentalDiseaseDirect = (next: string[]) => {
+        const cleaned = next.includes('tidak_ada') && !form.data.risiko_medis_gigi.includes('tidak_ada')
+            ? ['tidak_ada']
+            : next.includes('belum_diketahui') && !form.data.risiko_medis_gigi.includes('belum_diketahui')
+                ? ['belum_diketahui']
+                : next.filter((item) => !['tidak_ada', 'belum_diketahui'].includes(item));
+        const derivedStatus = cleaned.includes('tidak_ada')
+            ? 'tidak_ada'
+            : cleaned.includes('belum_diketahui')
+                ? 'belum_diketahui'
+                : cleaned.length > 0
+                    ? 'ada'
+                    : '';
+        form.setData((data) => ({
+            ...data,
+            status_riwayat_penyakit: derivedStatus,
+            risiko_medis_gigi: cleaned,
+            risiko_medis_gigi_lainnya: cleaned.includes('lainnya') ? data.risiko_medis_gigi_lainnya : '',
+        }));
+    };
+
+    const toggleDentalSupportive = (key: 'hamil' | 'menyusui' | 'pengencer' | 'tidak_ada', checked: boolean) => {
+        form.setData((data) => {
+            if (key === 'tidak_ada' && checked) {
+                return {
+                    ...data,
+                    status_kehamilan: visit.patient.gender === 'P' ? 'tidak_hamil' : data.status_kehamilan,
+                    usia_kehamilan_minggu: '',
+                    hpht: '',
+                    status_menyusui: visit.patient.gender === 'P' ? 'tidak' : data.status_menyusui,
+                    status_riwayat_obat: 'tidak_ada',
+                    dental_medication_categories: ['none'],
+                    dental_medication_categories_other: '',
+                    riwayat_obat: '',
+                };
+            }
+            if (key === 'hamil') {
+                return {
+                    ...data,
+                    status_kehamilan: checked ? 'hamil' : 'tidak_hamil',
+                    usia_kehamilan_minggu: checked ? data.usia_kehamilan_minggu : '',
+                    hpht: checked ? data.hpht : '',
+                };
+            }
+            if (key === 'menyusui') {
+                return { ...data, status_menyusui: checked ? 'ya' : 'tidak' };
+            }
+            if (key === 'pengencer') {
+                const withoutNone = data.dental_medication_categories.filter((item) => !['none', 'unknown', 'anticoagulant'].includes(item));
+                const nextCategories = checked ? [...withoutNone, 'anticoagulant'] : withoutNone;
+                return {
+                    ...data,
+                    dental_medication_categories: nextCategories,
+                    status_riwayat_obat: nextCategories.length > 0 ? 'ada' : (data.riwayat_obat.trim() ? 'ada' : 'tidak_ada'),
+                };
+            }
+            return data;
+        });
+    };
+
+    const dentalSupportiveCard = (
+        <div className="space-y-3 border-t border-neutral-100 pt-5">
+            <AssessmentHeading
+                title="Keterangan penunjang"
+                description="Status kehamilan, menyusui, dan konsumsi pengencer darah diteruskan otomatis sebagai peringatan keselamatan ke layar dokter gigi dan farmasi."
+            />
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {visit.patient.gender === 'P' && (
+                    <>
+                        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportivePregnant ? 'border-amber-300 bg-amber-50 font-medium text-amber-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                            <Checkbox checked={dentalSupportivePregnant} onCheckedChange={(checked) => toggleDentalSupportive('hamil', checked === true)} />
+                            <span>Hamil</span>
+                        </label>
+                        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveLactating ? 'border-amber-300 bg-amber-50 font-medium text-amber-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                            <Checkbox checked={dentalSupportiveLactating} onCheckedChange={(checked) => toggleDentalSupportive('menyusui', checked === true)} />
+                            <span>Menyusui</span>
+                        </label>
+                    </>
+                )}
+                <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveBloodThinner ? 'border-red-300 bg-red-50 font-medium text-red-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                    <Checkbox checked={dentalSupportiveBloodThinner} onCheckedChange={(checked) => toggleDentalSupportive('pengencer', checked === true)} />
+                    <span>Minum Pengencer Darah</span>
+                </label>
+                <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveNone ? 'border-emerald-300 bg-emerald-50 font-medium text-emerald-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                    <Checkbox checked={dentalSupportiveNone} onCheckedChange={(checked) => toggleDentalSupportive('tidak_ada', checked === true)} />
+                    <span>Tidak Ada</span>
+                </label>
+            </div>
+            {dentalSupportivePregnant && (
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <Field error={form.errors.usia_kehamilan_minggu} htmlFor="usia_kehamilan_minggu" label="Usia kehamilan (minggu, opsional)">
+                        <Input id="usia_kehamilan_minggu" min="1" max="45" type="number" placeholder="Contoh: 12" value={form.data.usia_kehamilan_minggu} onChange={(event) => update('usia_kehamilan_minggu', event.target.value)} />
+                    </Field>
+                    <Field error={form.errors.hpht} htmlFor="hpht" label="HPHT (opsional)">
+                        <Input id="hpht" type="date" value={form.data.hpht} onChange={(event) => update('hpht', event.target.value)} />
+                    </Field>
+                </div>
+            )}
+        </div>
+    );
+
     const historyFields = <>
         <div className="space-y-4">
             {text('alergi_verifikasi', 'Perbedaan alergi yang perlu diverifikasi', false, true)}{single('status_alergi', 'Konfirmasi alergi pada kunjungan ini', [['ada', 'Ada alergi'], ['tidak_ada', 'Tidak ada alergi'], ['belum_diketahui', 'Belum diketahui'], ['belum_dikonfirmasi', 'Belum dapat dikonfirmasi']])}
             {form.data.status_alergi === 'ada' && allergyDetails}
         </div>
         <div className="space-y-4 border-t border-neutral-100 pt-5">
-            {single('status_riwayat_penyakit', 'Riwayat penyakit yang pernah atau sedang dialami', historyOptions)}
-            {isDental && dentalDiseaseDetails}
-            {!isDental && form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4 md:grid-cols-2"><div className="min-w-0 md:col-span-2">{text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}</div>{text('riwayat_penyakit', 'Rincian penyakit yang dilaporkan', true, true)}{text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}</div>}
-            {isDental && <ChoiceGroup error={form.errors.riwayat_infeksi_gigi} label="Riwayat infeksi yang diketahui" name="riwayat_infeksi_gigi" options={dentalInfectionOptions} selected={form.data.riwayat_infeksi_gigi} onChange={(value) => setChoices('riwayat_infeksi_gigi', value)} />}{isDental && otherInput('riwayat_infeksi_gigi')}
-            {isDental && form.data.risiko_medis_gigi.includes('belum_diketahui') && text('catatan_medis_gigi', 'Kendala pengkajian riwayat penyakit untuk dokter gigi', true, true, true)}
+            {isDental ? (
+                <>
+                    <ChoiceGroup
+                        error={form.errors.risiko_medis_gigi || form.errors.status_riwayat_penyakit}
+                        label="Riwayat penyakit"
+                        name="risiko_medis_gigi"
+                        required
+                        options={[
+                            ...dentalDiseaseOptions,
+                            ['tidak_ada', 'Tidak Ada'] as Option,
+                            ['belum_diketahui', 'Belum diketahui'] as Option,
+                            ...(form.data.risiko_medis_gigi.includes('antikoagulan') ? [['antikoagulan', 'Penggunaan antikoagulan (riwayat tersimpan)'] as Option] : []),
+                        ]}
+                        selected={form.data.risiko_medis_gigi}
+                        onChange={toggleDentalDiseaseDirect}
+                    />
+                    {otherInput('risiko_medis_gigi')}
+                    {form.data.status_riwayat_penyakit === 'ada' && <div className="min-w-0 col-span-full">{text('riwayat_penyakit', 'Rincian riwayat penyakit (opsional)', false, true, true)}</div>}
+                    {(mode === 'lengkap' || form.data.riwayat_infeksi_gigi.length > 0) && (
+                        <>
+                            <ChoiceGroup error={form.errors.riwayat_infeksi_gigi} label="Riwayat infeksi tambahan (opsional)" name="riwayat_infeksi_gigi" options={dentalInfectionOptions} selected={form.data.riwayat_infeksi_gigi} onChange={(value) => setChoices('riwayat_infeksi_gigi', value)} />
+                            {otherInput('riwayat_infeksi_gigi')}
+                        </>
+                    )}
+                    {form.data.risiko_medis_gigi.includes('belum_diketahui') && text('catatan_medis_gigi', 'Kendala pengkajian riwayat penyakit untuk dokter gigi', true, true, true)}
+                </>
+            ) : (
+                <>
+                    {single('status_riwayat_penyakit', 'Riwayat penyakit yang pernah atau sedang dialami', historyOptions)}
+                    {form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4 md:grid-cols-2"><div className="min-w-0 md:col-span-2">{text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}</div>{text('riwayat_penyakit', 'Rincian penyakit yang dilaporkan', true, true)}{text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}</div>}
+                </>
+            )}
         </div>
         {!isDental && generalExtra('history')}
         {!isDental && (form.data.general_assessment.hospitalization_status === 'ada' || form.data.general_assessment.surgery_status === 'ada') && specialHistoryFields}
-        {visit.patient.gender === 'P' && !maternalRelevant && <label className="flex items-start gap-2 text-sm leading-6">
+        {isDental && dentalSupportiveCard}
+        {!isDental && visit.patient.gender === 'P' && !maternalRelevant && <label className="flex items-start gap-2 text-sm leading-6">
             <Checkbox className="mt-1 shrink-0" checked={maternalOpen} onCheckedChange={checked => setMaternalOpen(checked === true)} />
             <span>Catat status kehamilan dan menyusui bila relevan</span>
         </label>}
-        {(maternalRelevant || maternalOpen) && (
+        {!isDental && (maternalRelevant || maternalOpen) && (
             <div className="min-w-0 space-y-4 border-t border-neutral-100 pt-5">
                 <AssessmentHeading title="Status kehamilan dan menyusui (keamanan peresepan)" description="Informasi ini diteruskan otomatis ke layar peresepan dokter dan telaah klinis apoteker." />
                 <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -750,10 +888,14 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 )}
             </div>
         )}
-        {isDental && dentalHealth}
+        {isDental && (mode === 'lengkap' || Boolean(form.data.riwayat_obat.trim()) || form.data.dental_medication_categories.some((item) => !['none', 'unknown', 'anticoagulant'].includes(item))) && dentalHealth}
         {!isDental && <div className="space-y-4 border-t border-neutral-100 pt-5">{single('status_riwayat_obat', 'Status penggunaan obat', [['ada', 'Ada obat yang digunakan'], ['tidak_ada', 'Tidak menggunakan obat'], ['belum_diketahui', 'Belum diketahui']], false, false)}{form.data.status_riwayat_obat === 'ada' && text('riwayat_obat', 'Obat rutin / sedang digunakan', true, true, true)}</div>}
-        {text('riwayat_penyakit_keluarga', 'Riwayat penyakit keluarga yang relevan', false, true, true)}
-        <label className="flex items-start gap-2 text-sm leading-6"><Checkbox id="no-family-history" className="mt-1 shrink-0" checked={form.data.riwayat_penyakit_keluarga === noFamilyHistory} disabled={familyHistoryInherited || Boolean(form.data.riwayat_penyakit_keluarga.trim() && form.data.riwayat_penyakit_keluarga !== noFamilyHistory)} onCheckedChange={checked => update('riwayat_penyakit_keluarga', checked === true ? noFamilyHistory : '')} /><span>Tidak ada riwayat penyakit keluarga yang relevan setelah dikonfirmasi{familyHistoryInherited && ' · tersalin dari kunjungan sebelumnya; ubah rincian di atas bila ada perubahan'}</span></label>
+        {(!isDental || mode === 'lengkap' || Boolean(form.data.riwayat_penyakit_keluarga.trim())) && (
+            <>
+                {text('riwayat_penyakit_keluarga', 'Riwayat penyakit keluarga yang relevan', false, true, true)}
+                <label className="flex items-start gap-2 text-sm leading-6"><Checkbox id="no-family-history" className="mt-1 shrink-0" checked={form.data.riwayat_penyakit_keluarga === noFamilyHistory} disabled={familyHistoryInherited || Boolean(form.data.riwayat_penyakit_keluarga.trim() && form.data.riwayat_penyakit_keluarga !== noFamilyHistory)} onCheckedChange={checked => update('riwayat_penyakit_keluarga', checked === true ? noFamilyHistory : '')} /><span>Tidak ada riwayat penyakit keluarga yang relevan setelah dikonfirmasi{familyHistoryInherited && ' · tersalin dari kunjungan sebelumnya; ubah rincian di atas bila ada perubahan'}</span></label>
+            </>
+        )}
         {!visit.historyPrefill && historyConfirmation}
     </>;
     const vitalException = isDental ? 'dental_vitals_unmeasurable' : 'vitals_unmeasurable';
@@ -768,9 +910,9 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         </div>}
         <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {bloodPressure()}
-            {numeric('nadi', 'Denyut nadi', 'kali/menit', true)}
             {numeric('suhu', 'Suhu tubuh', '°C', true, '0.1', 45)}
-            {numeric('respirasi', 'Frekuensi napas', 'kali/menit', true, '1', 100)}
+            {numeric('nadi', isDental ? 'Denyut nadi (opsional)' : 'Denyut nadi', 'kali/menit', !isDental)}
+            {numeric('respirasi', isDental ? 'Frekuensi napas (opsional)' : 'Frekuensi napas', 'kali/menit', !isDental, '1', 100)}
             {numeric('spo2', 'SpO₂', '%', false, '1', 100, true)}
         </div>
         {numericTriage.alerts.length > 0 && (
@@ -817,13 +959,20 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             parts.push({ id: 'systems', title: 'Pengkajian sistem tubuh', description: 'Pilih hasil setelah dikaji dan jelaskan temuan abnormal.', content: generalExtra('systems') });
         }
     }
+    if (showDentalDiagnosis) parts.push({ id: 'diagnosis', title: 'Diagnosis asuhan kesehatan gigi dan mulut', description: 'Pilih diagnosis asuhan berdasarkan hasil pengkajian; dokter gigi menetapkan diagnosis medis.', content: <ChoiceGroup name="diagnosa_asuhan_gigi" label="Diagnosis asuhan kesehatan gigi dan mulut" options={dentalNursingDiagnoses} selected={form.data.diagnosa_asuhan_gigi} error={form.errors.diagnosa_asuhan_gigi} onChange={value => form.setData('diagnosa_asuhan_gigi', value)} /> });
     parts.push({
         id: 'triage',
         title: 'Kondisi awal dan triase',
-        description: 'Catat kondisi umum dan tanda bahaya yang sudah dinilai. Jawaban kosong berarti belum dinilai.',
-        content: generalSafety,
+        description: isDental ? 'Opsional untuk kunjungan gigi rutin; buka bila pasien memiliki tanda bahaya atau perlu prioritas khusus.' : 'Catat kondisi umum dan tanda bahaya yang sudah dinilai. Jawaban kosong berarti belum dinilai.',
+        content: isDental ? (
+            <details open={emergency || triage === 'merah' || triage === 'kuning' || mode === 'lengkap'} className="rounded-xl border border-neutral-200 bg-neutral-50/40 p-4">
+                <summary className="cursor-pointer text-sm font-medium text-neutral-800">
+                    Buka penilaian kondisi awal &amp; triase {triage ? `(Status: ${triage})` : '(Default rutin / hijau)'}
+                </summary>
+                <div className="mt-4">{generalSafety}</div>
+            </details>
+        ) : generalSafety,
     });
-    if (showDentalDiagnosis) parts.push({ id: 'diagnosis', title: 'Diagnosis asuhan kesehatan gigi dan mulut', description: 'Pilih diagnosis asuhan berdasarkan hasil pengkajian; dokter gigi menetapkan diagnosis medis.', content: <ChoiceGroup name="diagnosa_asuhan_gigi" label="Diagnosis asuhan kesehatan gigi dan mulut" options={dentalNursingDiagnoses} selected={form.data.diagnosa_asuhan_gigi} error={form.errors.diagnosa_asuhan_gigi} onChange={value => form.setData('diagnosa_asuhan_gigi', value)} /> });
     parts.push({
         id: 'assessment_note',
         title: 'Catatan pengkajian',
@@ -876,6 +1025,10 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                         <ProfileDetail label="Jenis kelamin">{visit.patient.gender === 'L' ? 'Laki-laki' : visit.patient.gender === 'P' ? 'Perempuan' : 'Belum dicatat'}</ProfileDetail>
                         <ProfileDetail label="Usia">{visit.patient.age == null ? 'Belum diketahui' : `${visit.patient.age} tahun`}</ProfileDetail>
                         <ProfileDetail label="Golongan darah">{visit.patient.bloodType || 'Belum diketahui'}</ProfileDetail>
+                        {visit.patient.nip && <ProfileDetail label="NIP">{visit.patient.nip}</ProfileDetail>}
+                        {visit.patient.employeeStatusLabel && <ProfileDetail label="Status pegawai">{visit.patient.employeeStatusLabel}</ProfileDetail>}
+                        {visit.patient.workUnit && <ProfileDetail label="Satuan kerja / Deputi">{visit.patient.workUnit}</ProfileDetail>}
+                        {visit.patient.phone && <ProfileDetail label="No. WA / Telepon">{visit.patient.phone}</ProfileDetail>}
                         <ProfileDetail label="No. kunjungan">{visit.number}</ProfileDetail>
                         <ProfileDetail label="Dokter">{visit.doctor || 'Belum ditentukan'}</ProfileDetail>
                         <ProfileDetail label="Mulai pengkajian">{visit.startedAt || 'Belum dimulai'}</ProfileDetail><ProfileDetail label="TTV terakhir dicatat">{visit.vitalsRecordedAt || 'Waktu belum tercatat'}</ProfileDetail><ProfileDetail label="Triase terakhir dicatat">{visit.triageRecordedAt || 'Waktu belum tercatat'}</ProfileDetail>
@@ -883,13 +1036,13 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     <div className="flex flex-col gap-4 border-t border-neutral-100 p-5 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-4">
                         <div className="min-w-0 sm:w-full sm:max-w-md">
                             {canSelectStaff
-                                ? <Field error={form.errors.petugas_id} htmlFor="petugas_id" label="Petugas pengkajian" required>
+                                ? <Field error={form.errors.petugas_id} htmlFor="petugas_id" label={isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkajian'} required>
                                     <Select disabled={!editable || starting || form.processing} id="petugas_id" value={form.data.petugas_id} onChange={(event) => update('petugas_id', event.target.value)}>
                                         <option value="">Pilih petugas</option>
                                         {staff.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.position}</option>)}
                                     </Select>
                                 </Field>
-                                : <dl><ProfileDetail label="Petugas pengkajian">{currentStaff ?? 'Mengikuti akun perawat'}</ProfileDetail></dl>}
+                                : <dl><ProfileDetail label={isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkajian'}>{currentStaff ?? 'Mengikuti akun perawat'}</ProfileDetail></dl>}
                         </div>
                         {!assessmentStarted && <Button className="w-full shrink-0 sm:w-auto" disabled={starting || form.processing} type="button" onClick={start}>
                             <Play className="size-4" />{starting ? 'Memulai…' : 'Mulai pengkajian'}
@@ -906,6 +1059,10 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             {assessmentStarted && (
                 <PatientContextBar
                     serviceName={visit.serviceName}
+                    nip={visit.patient.nip}
+                    phone={visit.patient.phone}
+                    workUnit={visit.patient.workUnit}
+                    employeeStatusLabel={visit.patient.employeeStatusLabel}
                     age={visit.patient.age}
                     allergyText={form.data.status_alergi === 'ada' ? (form.data.riwayat_alergi || visit.patient.allergyHistory) : form.data.status_alergi === 'tidak_ada' ? 'Tidak ada alergi' : visit.patient.allergyHistory}
                     bloodPressure={liveBloodPressure}
