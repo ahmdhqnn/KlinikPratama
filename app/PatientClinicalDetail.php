@@ -77,7 +77,13 @@ final class PatientClinicalDetail
             'tindakan' => collect($note['treatments'] ?? [])->map(fn ($item): array => [
                 'title' => $item['name'], 'text' => implode(' · ', array_filter([
                     $item['code'] ?? null, isset($item['quantity']) ? $item['quantity'].' kali' : null,
-                    ! empty($item['tooth_fdi']) ? 'Gigi '.$item['tooth_fdi'] : null, $item['note'] ?? null,
+                    DentalCatalog::formatLocation(
+                        $item['dental_region'] ?? null,
+                        $item['tooth_fdi'] ?? null,
+                        is_array($item['tooth_fdis'] ?? null) ? $item['tooth_fdis'] : null,
+                        $item['surfaces'] ?? null
+                    ),
+                    $item['note'] ?? null,
                 ])),
             ])->all(),
             'odontogram' => collect($note['odontogram'] ?? [])->map(fn ($item): array => [

@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\DateRangeFilter;
+use App\DentalCatalog;
 use App\DoctorActivityReportQuery;
 use App\Models\ResepObat;
 use App\Models\TindakanKunjungan;
@@ -37,7 +38,7 @@ class DoctorActivityExport extends SafeSpreadsheetValueBinder implements FromQue
     public function headings(): array
     {
         return $this->type === 'tindakan'
-            ? ['Tanggal', 'No. Kunjungan', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Tindakan', 'Kode ICD-9-CM', 'Jumlah', 'Pelaksana', 'Status', 'Waktu Pelaksanaan']
+            ? ['Tanggal', 'No. Kunjungan', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Tindakan', 'Kode ICD-9-CM', 'Lokasi Gigi / Rahang', 'Jumlah', 'Pelaksana', 'Status', 'Waktu Pelaksanaan']
             : ['Tanggal', 'No. Kunjungan', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Obat', 'Jumlah', 'Satuan', 'Aturan Pakai', 'Jenis Resep', 'Status Farmasi'];
     }
 
@@ -49,7 +50,9 @@ class DoctorActivityExport extends SafeSpreadsheetValueBinder implements FromQue
                 $visit?->tanggal?->format('d/m/Y'), $visit?->no_kunjungan, $visit?->pasien?->no_rm,
                 $visit?->pasien?->nama, $visit?->poliklinik?->nama,
                 $record->nama_tindakan ?: $record->nama_tindakan_manual ?: $record->tindakan?->nama,
-                $record->kode_icd9cm, $record->jumlah,
+                $record->kode_icd9cm,
+                DentalCatalog::formatLocation($record->dental_region, $record->tooth_fdi, $record->tooth_fdis, $record->surfaces),
+                $record->jumlah,
                 $record->execution_role === 'perawat' ? 'Perawat' : 'Dokter',
                 $record->execution_status === 'completed' ? 'Selesai' : ($record->execution_role === 'perawat' ? 'Menunggu tindakan perawat' : 'Belum difinalisasi'),
                 $record->performed_at?->format('d/m/Y H:i'),
