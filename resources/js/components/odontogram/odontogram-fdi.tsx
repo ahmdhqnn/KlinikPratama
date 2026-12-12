@@ -8,12 +8,29 @@ export interface DentalFinding {
     notes: string | null;
 }
 
+export const REGION_TEETH_MAP: Record<string, string[]> = {
+    Q1: ['18', '17', '16', '15', '14', '13', '12', '11', '55', '54', '53', '52', '51'],
+    Q2: ['21', '22', '23', '24', '25', '26', '27', '28', '61', '62', '63', '64', '65'],
+    Q3: ['31', '32', '33', '34', '35', '36', '37', '38', '71', '72', '73', '74', '75'],
+    Q4: ['48', '47', '46', '45', '44', '43', '42', '41', '85', '84', '83', '82', '81'],
+    RA: ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '55', '54', '53', '52', '51', '61', '62', '63', '64', '65'],
+    RB: ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38', '85', '84', '83', '82', '81', '71', '72', '73', '74', '75'],
+    'RA+RB': [
+        '18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28',
+        '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38',
+        '55', '54', '53', '52', '51', '61', '62', '63', '64', '65',
+        '85', '84', '83', '82', '81', '71', '72', '73', '74', '75',
+    ],
+};
+
 export interface OdontogramProps {
     recordView?: boolean;
     printView?: boolean;
     dentition: 'adult' | 'primary';
     findings: DentalFinding[];
     selectedTooth: string;
+    selectedTeeth?: string[];
+    highlightedRegion?: string | null;
     disabled?: boolean;
     onSelect: (tooth: string) => void;
     findingLabels?: Record<string, string>;
@@ -176,6 +193,8 @@ export function OdontogramFdi({
     dentition,
     findings,
     selectedTooth,
+    selectedTeeth = [],
+    highlightedRegion = null,
     disabled = false,
     onSelect,
     findingLabels = {},
@@ -200,15 +219,18 @@ export function OdontogramFdi({
             .sort((first, second) => (priority[second.findingCode] ?? 0) - (priority[first.findingCode] ?? 0))[0];
     }
 
+    const regionTeeth = highlightedRegion ? (REGION_TEETH_MAP[highlightedRegion] ?? []) : [];
+
     function getToothClass(fdi: string, type: ToothType): string {
         const finding = getToothFinding(fdi);
         const baseClass = finding ? FINDING_CLASSES[finding.findingCode] ?? 'tooth-unrecorded' : 'tooth-unrecorded';
-        const isSelected = selectedTooth === fdi;
+        const isSelected = selectedTooth === fdi || selectedTeeth.includes(fdi);
+        const isRegionMatch = regionTeeth.includes(fdi);
         const isHovered = hoveredTooth === fdi;
         const isTypeMatch = activeTypeFilter === type;
-        const isDimmed = activeTypeFilter !== null && !isTypeMatch;
+        const isDimmed = (activeTypeFilter !== null && !isTypeMatch) || (regionTeeth.length > 0 && !isRegionMatch && !isSelected);
 
-        return `${baseClass} ${isSelected ? 'is-selected' : ''} ${isHovered ? 'is-hovered' : ''} ${isTypeMatch ? 'is-type-match' : ''} ${isDimmed ? 'opacity-35' : 'opacity-100'}`;
+        return `${baseClass} ${isSelected || isRegionMatch ? 'is-selected' : ''} ${isHovered ? 'is-hovered' : ''} ${isTypeMatch ? 'is-type-match' : ''} ${isDimmed ? 'opacity-35' : 'opacity-100'}`;
     }
 
     function handleToothClick(fdi: string) {
