@@ -26,7 +26,7 @@ class Pemeriksaan extends Model
     ];
 
     protected $fillable = [
-        'supporting_exams', 'review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'kondisi_akhir', 'kondisi_akhir_snomed', 'disposisi', 'discharge_disposition_code',
+        'supporting_exams', 'review_of_systems', 'clinical_assessment', 'riwayat_sosial', 'kondisi_akhir', 'kondisi_akhir_snomed', 'disposisi', 'dental_follow_up', 'dental_follow_up_notes', 'discharge_disposition_code',
         'riwayat_perawatan_gigi', 'kebiasaan_gigi', 'riwayat_obat',
         'kunjungan_id', 'dokter_id', 'anamnesis',
         'pemeriksaan_fisik', 'td_sistole_ulang', 'td_diastole_ulang', 'nadi_ulang', 'suhu_ulang',

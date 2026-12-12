@@ -20,7 +20,7 @@ class Tindakan extends Model
     protected $table = 'tindakan';
 
     protected $fillable = [
-        'kode', 'kode_icd9', 'nama', 'snomed_code', 'snomed_display', 'kategori', 'can_delegate_to_nurse', 'consent_mode', 'poliklinik_id',
+        'kode', 'kode_icd9', 'nama', 'snomed_code', 'snomed_display', 'kategori', 'can_delegate_to_nurse', 'consent_mode', 'default_dental_region', 'poliklinik_id',
         'is_active',
     ];
 

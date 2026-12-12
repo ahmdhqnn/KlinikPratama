@@ -429,8 +429,9 @@ class KemenparPreReleaseSeeder extends Seeder
         );
         Tindakan::query()->updateOrCreate(
             ['kode' => 'TDK-KP-04'],
-            ['kode_icd9' => '23.2', 'nama' => 'Restorasi Komposit Sinar (Light-Cured)', 'kategori' => 'medis', 'can_delegate_to_nurse' => false, 'consent_mode' => 'written', 'poliklinik_id' => $poliGigi->id, 'is_active' => true]
+            ['kode_icd9' => '23.2', 'nama' => 'Restorasi Komposit Sinar (Light-Cured)', 'kategori' => 'medis', 'can_delegate_to_nurse' => false, 'consent_mode' => 'oral', 'default_dental_region' => 'tooth', 'poliklinik_id' => $poliGigi->id, 'is_active' => true]
         );
+        $this->call(DentalCatalogSeeder::class);
 
         // 6b. SOP Persetujuan Tindakan Standar Klinik Pratama (terpadu dengan Master Tindakan & ICD-9-CM)
         $sopSpecs = [

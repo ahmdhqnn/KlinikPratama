@@ -1,0 +1,213 @@
+<?php
+
+namespace App;
+
+final class DentalCatalog
+{
+    public const REGIONS = ['RA', 'RB', 'RA+RB', 'Q1', 'Q2', 'Q3', 'Q4'];
+
+    public const REGION_LABELS = [
+        'RA' => 'Rahang Atas (RA)',
+        'RB' => 'Rahang Bawah (RB)',
+        'RA+RB' => 'Rahang Atas & Bawah (RA + RB)',
+        'Q1' => 'Kuadran 1 — Kanan Atas (Q1)',
+        'Q2' => 'Kuadran 2 — Kiri Atas (Q2)',
+        'Q3' => 'Kuadran 3 — Kiri Bawah (Q3)',
+        'Q4' => 'Kuadran 4 — Kanan Bawah (Q4)',
+    ];
+
+    public const DEFAULT_REGION_OPTIONS = [
+        'general' => 'Umum / Opsional',
+        'tooth' => 'Per Gigi (FDI)',
+        'RA' => 'Rahang Atas (RA)',
+        'RB' => 'Rahang Bawah (RB)',
+        'RA+RB' => 'Rahang Atas & Bawah (RA + RB)',
+    ];
+
+    public const FOLLOW_UP_OPTIONS = [
+        'selesai' => 'Selesai',
+        'kontrol' => 'Kontrol / Lanjutan',
+        'rujuk_foto' => 'Rujuk Foto',
+    ];
+
+    public const REGION_TEETH = [
+        'Q1' => ['18', '17', '16', '15', '14', '13', '12', '11'],
+        'Q2' => ['21', '22', '23', '24', '25', '26', '27', '28'],
+        'Q3' => ['31', '32', '33', '34', '35', '36', '37', '38'],
+        'Q4' => ['48', '47', '46', '45', '44', '43', '42', '41'],
+        'RA' => ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'],
+        'RB' => ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'],
+        'RA+RB' => [
+            '18', '17', '16', '15', '14', '13', '12', '11',
+            '21', '22', '23', '24', '25', '26', '27', '28',
+            '48', '47', '46', '45', '44', '43', '42', '41',
+            '31', '32', '33', '34', '35', '36', '37', '38',
+        ],
+    ];
+
+    /**
+     * 22 Diagnosa Kedokteran Gigi (RME Poli Gigi) dengan rekomendasi default ICD-10 yang selalu bisa disesuaikan.
+     *
+     * @return list<array{key: string, label: string, default_icd10: string, icd10_display: string, group: string}>
+     */
+    public static function diagnoses(): array
+    {
+        return [
+            ['key' => 'ip', 'label' => 'IP (Iritasi Pulpa / Karies Email)', 'default_icd10' => 'K02.0', 'icd10_display' => 'Caries limited to enamel', 'group' => 'Karies & Pulpa'],
+            ['key' => 'hp', 'label' => 'HP (Hiperemia Pulpa / Karies Dentin)', 'default_icd10' => 'K02.1', 'icd10_display' => 'Caries of dentine', 'group' => 'Karies & Pulpa'],
+            ['key' => 'pulpitis_akut', 'label' => 'Pulpitis Akut', 'default_icd10' => 'K04.0', 'icd10_display' => 'Pulpitis', 'group' => 'Karies & Pulpa'],
+            ['key' => 'pulpitis_kronis', 'label' => 'Pulpitis Kronis', 'default_icd10' => 'K04.0', 'icd10_display' => 'Pulpitis', 'group' => 'Karies & Pulpa'],
+            ['key' => 'gangren_pulpa', 'label' => 'Gangren Pulpa', 'default_icd10' => 'K04.1', 'icd10_display' => 'Necrosis of pulp', 'group' => 'Karies & Pulpa'],
+            ['key' => 'gangren_radiks', 'label' => 'Gangren Radiks', 'default_icd10' => 'K08.3', 'icd10_display' => 'Retained dental root', 'group' => 'Karies & Pulpa'],
+            ['key' => 'caries_sekunder', 'label' => 'Caries Sekunder', 'default_icd10' => 'K02.9', 'icd10_display' => 'Dental caries, unspecified', 'group' => 'Karies & Pulpa'],
+            ['key' => 'fraktur_gigi', 'label' => 'Fraktur Gigi', 'default_icd10' => 'S02.5', 'icd10_display' => 'Fracture of tooth', 'group' => 'Struktur & Posisi Gigi'],
+            ['key' => 'abrasi', 'label' => 'Abrasi', 'default_icd10' => 'K03.1', 'icd10_display' => 'Abrasion of teeth', 'group' => 'Struktur & Posisi Gigi'],
+            ['key' => 'kegoyangan_gigi', 'label' => 'Kegoyangan Gigi', 'default_icd10' => 'K05.3', 'icd10_display' => 'Chronic periodontitis', 'group' => 'Periodontal'],
+            ['key' => 'kehilangan_gigi', 'label' => 'Kehilangan Gigi', 'default_icd10' => 'K08.1', 'icd10_display' => 'Loss of teeth due to accident, extraction or local periodontal disease', 'group' => 'Struktur & Posisi Gigi'],
+            ['key' => 'calculus', 'label' => 'Calculus', 'default_icd10' => 'K03.6', 'icd10_display' => 'Deposits [accretions] on teeth', 'group' => 'Periodontal'],
+            ['key' => 'periodontitis', 'label' => 'Periodontitis', 'default_icd10' => 'K05.3', 'icd10_display' => 'Chronic periodontitis', 'group' => 'Periodontal'],
+            ['key' => 'pericoronitis_operculitis', 'label' => 'Pericoronitis, Operculitis', 'default_icd10' => 'K05.2', 'icd10_display' => 'Acute periodontitis', 'group' => 'Periodontal'],
+            ['key' => 'impaksi_gigi', 'label' => 'Impaksi Gigi', 'default_icd10' => 'K01.1', 'icd10_display' => 'Impacted teeth', 'group' => 'Struktur & Posisi Gigi'],
+            ['key' => 'gingivitis', 'label' => 'Gingivitis', 'default_icd10' => 'K05.1', 'icd10_display' => 'Chronic gingivitis', 'group' => 'Periodontal'],
+            ['key' => 'abses_periapikal_gingival', 'label' => 'Abses Periapikal, Abses Gingival', 'default_icd10' => 'K04.7', 'icd10_display' => 'Periapical abscess without sinus', 'group' => 'Infeksi & Abses'],
+            ['key' => 'fistel_granuloma', 'label' => 'Fistel, Granuloma', 'default_icd10' => 'K04.6', 'icd10_display' => 'Periapical abscess with sinus', 'group' => 'Infeksi & Abses'],
+            ['key' => 'abses_mandibula_maxilla', 'label' => 'Abses Mandibula, Maxilla', 'default_icd10' => 'K12.2', 'icd10_display' => 'Cellulitis and abscess of mouth', 'group' => 'Infeksi & Abses'],
+            ['key' => 'sariawan_ulcer_stomatitis', 'label' => 'Sariawan, Ulcer, Stomatitis', 'default_icd10' => 'K12.0', 'icd10_display' => 'Recurrent oral aphthae', 'group' => 'Mukosa & Sendi Rahang'],
+            ['key' => 'kelainan_mukosa_lidah_palatum', 'label' => 'Kelainan Gigi, Mukosa Pipi, Lidah & Langit-langit', 'default_icd10' => 'K13.7', 'icd10_display' => 'Other and unspecified lesions of oral mucosa', 'group' => 'Mukosa & Sendi Rahang'],
+            ['key' => 'tmj', 'label' => 'TMJ (Kelainan Sendi Rahang)', 'default_icd10' => 'K07.6', 'icd10_display' => 'Temporomandibular joint disorders', 'group' => 'Mukosa & Sendi Rahang'],
+        ];
+    }
+
+    /**
+     * 16 Tindakan / Layanan Poli Gigi (RME Poli Gigi) dengan rekomendasi default ICD-9-CM, lokasi, consent, dan delegasi TGM.
+     *
+     * @return list<array{
+     *     code: string,
+     *     label: string,
+     *     default_icd9cm: string,
+     *     icd9cm_display: string,
+     *     default_dental_region: string,
+     *     consent_mode: string,
+     *     can_delegate_to_nurse: bool,
+     *     service_tags: list<string>
+     * }>
+     */
+    public static function procedures(): array
+    {
+        return [
+            ['code' => 'PG-TDK-01', 'label' => 'Konsultasi', 'default_icd9cm' => '89.03', 'icd9cm_display' => 'Interview and evaluation, described as comprehensive', 'default_dental_region' => 'general', 'consent_mode' => 'general_consent', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-PERIKSA', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-02', 'label' => 'Medikasi', 'default_icd9cm' => '99.29', 'icd9cm_display' => 'Injection or infusion of other therapeutic or prophylactic substance', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-PERIKSA', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-03', 'label' => 'Pembersihan Karang Gigi RA', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RA', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
+            ['code' => 'PG-TDK-04', 'label' => 'Pembersihan Karang Gigi RB', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RB', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
+            ['code' => 'PG-TDK-05', 'label' => 'Penambalan Tetap (Composite, GIC)', 'default_icd9cm' => '23.2', 'icd9cm_display' => 'Restoration of tooth by filling', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
+            ['code' => 'PG-TDK-06', 'label' => 'Penambalan Sementara (TS, Cavit, Fletcher, Clip)', 'default_icd9cm' => '23.2', 'icd9cm_display' => 'Restoration of tooth by filling', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
+            ['code' => 'PG-TDK-07', 'label' => 'Perawatan Saluran Akar Gigi (PSA)', 'default_icd9cm' => '23.70', 'icd9cm_display' => 'Root canal, not otherwise specified', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-08', 'label' => 'Trepanasi (Open Bor), Irigasi', 'default_icd9cm' => '23.71', 'icd9cm_display' => 'Root canal therapy with irrigation', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-09', 'label' => 'Pengisian Saluran Akar Gigi', 'default_icd9cm' => '23.72', 'icd9cm_display' => 'Root canal therapy with apicoectomy', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-10', 'label' => 'Pemasangan Pin Crown', 'default_icd9cm' => '23.41', 'icd9cm_display' => 'Application of crown', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
+            ['code' => 'PG-TDK-11', 'label' => 'Pencabutan Gigi Tetap (Anesthesi Topical / Injeksi)', 'default_icd9cm' => '23.09', 'icd9cm_display' => 'Extraction of other tooth', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-CABUT']],
+            ['code' => 'PG-TDK-12', 'label' => 'Pencetakan Gigi', 'default_icd9cm' => '24.99', 'icd9cm_display' => 'Other dental operations', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-13', 'label' => 'Pemasangan Gigi Palsu / Cementing GTC', 'default_icd9cm' => '23.42', 'icd9cm_display' => 'Insertion of fixed bridge', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-14', 'label' => 'Prophylaxis', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RA+RB', 'consent_mode' => 'general_consent', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
+            ['code' => 'PG-TDK-15', 'label' => 'Polishing, Splinting', 'default_icd9cm' => '24.7', 'icd9cm_display' => 'Application of orthodontic appliance', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
+            ['code' => 'PG-TDK-16', 'label' => 'Curretage', 'default_icd9cm' => '24.31', 'icd9cm_display' => 'Excision of lesion or tissue of gum', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-SCALING', 'PG-CABUT']],
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function teethForRegion(?string $region): array
+    {
+        if (! is_string($region) || ! isset(self::REGION_TEETH[$region])) {
+            return [];
+        }
+
+        return self::REGION_TEETH[$region];
+    }
+
+    public static function regionLabel(?string $region): ?string
+    {
+        if (! is_string($region) || $region === '') {
+            return null;
+        }
+
+        return self::REGION_LABELS[$region] ?? $region;
+    }
+
+    public static function followUpLabel(?string $followUp): ?string
+    {
+        if (! is_string($followUp) || $followUp === '') {
+            return null;
+        }
+
+        return self::FOLLOW_UP_OPTIONS[$followUp] ?? $followUp;
+    }
+
+    /**
+     * @param  list<string>|null  $toothFdis
+     * @param  list<string>|string|null  $surfaces
+     */
+    public static function formatLocation(?string $region, ?string $toothFdi, ?array $toothFdis = null, array|string|null $surfaces = null): ?string
+    {
+        $parts = [];
+
+        $regionLabel = self::regionLabel($region);
+        if ($regionLabel !== null) {
+            $parts[] = $regionLabel;
+        }
+
+        $teeth = collect($toothFdis ?? [])
+            ->filter(fn ($value): bool => is_string($value) && trim($value) !== '')
+            ->map(fn (string $value): string => trim($value))
+            ->values();
+
+        if ($teeth->isEmpty() && is_string($toothFdi) && trim($toothFdi) !== '') {
+            $teeth = collect([trim($toothFdi)]);
+        }
+
+        if ($teeth->isNotEmpty()) {
+            $toothText = 'Gigi '.$teeth->unique()->implode(', ');
+            $surfaceList = is_array($surfaces)
+                ? collect($surfaces)
+                : collect(is_string($surfaces) ? explode(',', $surfaces) : []);
+            $surfaceText = $surfaceList
+                ->map(fn ($value): string => strtoupper(trim((string) $value)))
+                ->filter(fn (string $value): bool => $value !== '' && $value !== 'W')
+                ->unique()
+                ->implode(', ');
+
+            if ($surfaceText !== '') {
+                $toothText .= " ({$surfaceText})";
+            }
+
+            $parts[] = $toothText;
+        }
+
+        return $parts !== [] ? implode(' · ', $parts) : null;
+    }
+
+    public static function frontendPayload(): array
+    {
+        return [
+            'regions' => collect(self::REGION_LABELS)
+                ->map(fn (string $label, string $code): array => [
+                    'code' => $code,
+                    'label' => $label,
+                    'teeth' => self::REGION_TEETH[$code] ?? [],
+                ])
+                ->values()
+                ->all(),
+            'default_region_options' => collect(self::DEFAULT_REGION_OPTIONS)
+                ->map(fn (string $label, string $code): array => ['code' => $code, 'label' => $label])
+                ->values()
+                ->all(),
+            'follow_up_options' => collect(self::FOLLOW_UP_OPTIONS)
+                ->map(fn (string $label, string $code): array => ['code' => $code, 'label' => $label])
+                ->values()
+                ->all(),
+            'diagnoses' => self::diagnoses(),
+            'procedures' => self::procedures(),
+        ];
+    }
+}

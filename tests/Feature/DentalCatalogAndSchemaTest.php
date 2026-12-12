@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\DentalCatalog;
+use App\Models\ClinicalTerminology;
+use App\Models\Diagnosa;
+use App\Models\Kunjungan;
+use App\Models\Nakes;
+use App\Models\Pasien;
+use App\Models\Pemeriksaan;
+use App\Models\Poliklinik;
+use App\Models\Tindakan;
+use App\Models\TindakanKunjungan;
+use Database\Seeders\DentalCatalogSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class DentalCatalogAndSchemaTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dental_catalog_exposes_22_diagnoses_16_procedures_and_location_formatting(): void
+    {
+        $diagnoses = DentalCatalog::diagnoses();
+        $procedures = DentalCatalog::procedures();
+
+        $this->assertCount(22, $diagnoses);
+        $this->assertCount(16, $procedures);
+
+        $diagnosisLabels = array_column($diagnoses, 'label');
+        $this->assertContains('IP (Iritasi Pulpa / Karies Email)', $diagnosisLabels);
+        $this->assertContains('HP (Hiperemia Pulpa / Karies Dentin)', $diagnosisLabels);
+        $this->assertContains('Pulpitis Akut', $diagnosisLabels);
+        $this->assertContains('Pulpitis Kronis', $diagnosisLabels);
+        $this->assertContains('Calculus', $diagnosisLabels);
+        $this->assertContains('TMJ (Kelainan Sendi Rahang)', $diagnosisLabels);
+
+        $scalingRa = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RA');
+        $scalingRb = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RB');
+        $extraction = collect($procedures)->firstWhere('label', 'Pencabutan Gigi Tetap (Anesthesi Topical / Injeksi)');
+
+        $this->assertNotNull($scalingRa);
+        $this->assertSame('RA', $scalingRa['default_dental_region']);
+        $this->assertSame('oral', $scalingRa['consent_mode']);
+        $this->assertTrue($scalingRa['can_delegate_to_nurse']);
+
+        $this->assertNotNull($scalingRb);
+        $this->assertSame('RB', $scalingRb['default_dental_region']);
+
+        $this->assertNotNull($extraction);
+        $this->assertSame('written', $extraction['consent_mode']);
+        $this->assertFalse($extraction['can_delegate_to_nurse']);
+
+        $this->assertSame('Rahang Atas (RA)', DentalCatalog::formatLocation('RA', null, null, null));
+        $this->assertSame('Rahang Bawah (RB)', DentalCatalog::formatLocation('RB', null, null, null));
+        $this->assertSame('Gigi 16 (O, M)', DentalCatalog::formatLocation(null, '16', ['16'], ['O', 'M']));
+        $this->assertSame('Gigi 16, 17', DentalCatalog::formatLocation(null, null, ['16', '17'], null));
+    }
+
+    public function test_dental_catalog_seeder_is_idempotent_and_preserves_admin_customizations(): void
+    {
+        $poliGigi = Poliklinik::query()->create([
+            'kode' => 'PG',
+            'nama' => 'Poli Gigi',
+            'jenis' => 'gigi',
+            'is_active' => true,
+        ]);
+
+        $this->seed(DentalCatalogSeeder::class);
+
+        $this->assertSame(16, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertTrue(
+            ClinicalTerminology::query()
+                ->where('code_system', 'icd10_who')
+                ->where('code', 'K03.6')
+                ->where('is_active', true)
+                ->exists()
+        );
+        $this->assertTrue(
+            ClinicalTerminology::query()
+                ->where('code_system', 'icd9cm_procedure')
+                ->where('code', '96.54')
+                ->where('is_active', true)
+                ->exists()
+        );
+
+        $scalingRa = Tindakan::query()
+            ->where('poliklinik_id', $poliGigi->id)
+            ->where('nama', 'Pembersihan Karang Gigi RA')
+            ->firstOrFail();
+        $scalingRa->update(['consent_mode' => 'written', 'can_delegate_to_nurse' => false]);
+
+        $this->seed(DentalCatalogSeeder::class);
+
+        $scalingRa->refresh();
+        $this->assertSame(16, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertSame('written', $scalingRa->consent_mode);
+        $this->assertFalse($scalingRa->can_delegate_to_nurse);
+    }
+
+    public function test_new_dental_revamp_schema_columns_persist_and_cast_properly(): void
+    {
+        $poliGigi = Poliklinik::query()->create([
+            'kode' => 'PG',
+            'nama' => 'Poli Gigi',
+            'jenis' => 'gigi',
+            'is_active' => true,
+        ]);
+
+        $dokter = Nakes::query()->create([
+            'kode' => 'DRG-01',
+            'nama' => 'Drg. Tan Jane Veronica',
+            'kategori' => 'dokter',
+            'jabatan' => 'dokter_gigi',
+            'poliklinik_id' => $poliGigi->id,
+            'is_active' => true,
+        ]);
+
+        $pasien = Pasien::query()->create([
+            'no_rm' => 'RM-GIGI-001',
+            'nama' => 'Budi Santoso',
+            'jenis_kelamin' => 'L',
+            'tanggal_lahir' => '1990-01-10',
+        ]);
+
+        $kunjungan = Kunjungan::query()->create([
+            'no_kunjungan' => 'KJ-GIGI-001',
+            'pasien_id' => $pasien->id,
+            'poliklinik_id' => $poliGigi->id,
+            'dokter_id' => $dokter->id,
+            'tanggal' => now()->toDateString(),
+            'status' => 'diperiksa',
+        ]);
+
+        $pemeriksaan = Pemeriksaan::query()->create([
+            'kunjungan_id' => $kunjungan->id,
+            'dokter_id' => $dokter->id,
+            'anamnesis' => 'Karang gigi rahang atas',
+            'dental_follow_up' => 'rujuk_foto',
+            'dental_follow_up_notes' => 'Foto panoramik',
+            'status' => 'draft',
+        ]);
+
+        $diagnosa = Diagnosa::query()->create([
+            'pemeriksaan_id' => $pemeriksaan->id,
+            'kode_icd10' => 'K03.6',
+            'nama_diagnosa' => 'Calculus',
+            'coding_display' => 'Deposits [accretions] on teeth',
+            'dental_region' => 'RA',
+            'jenis' => 'primer',
+        ]);
+
+        $masterTindakan = Tindakan::query()->create([
+            'kode' => 'PG-TDK-03',
+            'kode_icd9' => '96.54',
+            'nama' => 'Pembersihan Karang Gigi RA',
+            'kategori' => 'medis',
+            'poliklinik_id' => $poliGigi->id,
+            'default_dental_region' => 'RA',
+            'consent_mode' => 'oral',
+            'can_delegate_to_nurse' => true,
+            'is_active' => true,
+        ]);
+
+        $tindakanKunjungan = TindakanKunjungan::query()->create([
+            'kunjungan_id' => $kunjungan->id,
+            'tindakan_id' => $masterTindakan->id,
+            'dokter_id' => $dokter->id,
+            'nama_tindakan' => 'Pembersihan Karang Gigi RA',
+            'kode_icd9cm' => '96.54',
+            'jumlah' => 1,
+            'dental_region' => 'RA',
+            'tooth_fdis' => ['16', '17'],
+            'execution_role' => 'dokter',
+        ]);
+
+        $this->assertSame('rujuk_foto', $pemeriksaan->fresh()->dental_follow_up);
+        $this->assertSame('Foto panoramik', $pemeriksaan->fresh()->dental_follow_up_notes);
+        $this->assertSame('RA', $diagnosa->fresh()->dental_region);
+        $this->assertSame('Deposits [accretions] on teeth', $diagnosa->fresh()->coding_display);
+        $this->assertSame('RA', $masterTindakan->fresh()->default_dental_region);
+        $this->assertSame('RA', $tindakanKunjungan->fresh()->dental_region);
+        $this->assertSame(['16', '17'], $tindakanKunjungan->fresh()->tooth_fdis);
+    }
+}
