@@ -2,9 +2,11 @@ import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty } from '@/components/ui/empty';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { DentalLocationPicker, type DentalLocationValue } from '@/components/pemeriksaan/dental-location-picker';
 import { cn } from '@/lib/utils';
 import { router, useForm } from '@inertiajs/react';
@@ -47,7 +49,8 @@ interface Props {
     editable: boolean;
     catalogDiagnoses: DentalCatalogDiagnosis[];
     recordedDiagnoses: RecordedDentalDiagnosis[];
-    activeLocation: DentalLocationValue;
+    selectedTooth?: string;
+    selectedSurfaces?: string[];
     allowedTeeth: string[];
     allowManualCoding: boolean;
 }
@@ -57,7 +60,8 @@ export function DentalQuickDiagnosis({
     editable,
     catalogDiagnoses,
     recordedDiagnoses,
-    activeLocation,
+    selectedTooth = '',
+    selectedSurfaces = [],
     allowedTeeth,
     allowManualCoding,
 }: Props) {
@@ -168,10 +172,11 @@ export function DentalQuickDiagnosis({
     };
 
     const syncFromOdontogram = () => {
+        if (!selectedTooth) return;
         setLocation({
-            region: activeLocation.region,
-            toothFdis: activeLocation.toothFdis.slice(0, 1),
-            surfaces: activeLocation.surfaces,
+            region: null,
+            toothFdis: [selectedTooth],
+            surfaces: selectedSurfaces.length > 0 ? selectedSurfaces : ['W'],
         });
     };
 
@@ -197,29 +202,29 @@ export function DentalQuickDiagnosis({
         });
     };
 
-    const hasActiveOdontogramLocation = Boolean(activeLocation.region || activeLocation.toothFdis.length > 0);
+    const hasActiveOdontogramTooth = Boolean(selectedTooth);
 
     return (
-        <Card id="section-diagnosa" className="scroll-mt-36">
-            <CardHeader className="border-b border-neutral-100">
+        <Card id="section-diagnosa" className="scroll-mt-32">
+            <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
-                            <ClipboardPlus className="size-5" />
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-600">
+                            <ClipboardPlus aria-hidden="true" className="size-5" />
                         </span>
-                        <div>
-                            <CardTitle>Diagnosa Kedokteran Gigi</CardTitle>
-                            <CardDescription className="mt-1">
-                                Pilih cepat dari 22 diagnosa RME Poli Gigi (default ICD-10 selalu dapat disesuaikan) atau gunakan input manual.
+                        <div className="min-w-0 space-y-1">
+                            <CardTitle>Diagnosis</CardTitle>
+                            <CardDescription>
+                                Pilih cepat dari daftar diagnosis Poli Gigi (kode ICD-10 dapat disesuaikan) atau ketik manual.
                             </CardDescription>
                         </div>
                     </div>
                     <Badge variant={hasPrimary ? 'complete' : 'warning'}>
-                        {recordedDiagnoses.length} tercatat {hasPrimary ? '· Utama siap' : '· Belum ada diagnosis utama'}
+                        {recordedDiagnoses.length} tercatat {hasPrimary ? '· Utama siap' : '· Belum ada utama'}
                     </Badge>
                 </div>
             </CardHeader>
-            <CardContent className="space-y-5 p-5 sm:p-6">
+            <CardContent className="space-y-5">
                 {editable && (
                     <div className="space-y-4">
                         <div className="space-y-2.5">
@@ -280,9 +285,9 @@ export function DentalQuickDiagnosis({
                                         Input manual {!allowManualCoding && '(perlu review)'}
                                     </Button>
                                 </div>
-                                {hasActiveOdontogramLocation && (
+                                {hasActiveOdontogramTooth && (
                                     <Button onClick={syncFromOdontogram} size="sm" type="button" variant="secondary">
-                                        Ambil lokasi dari Odontogram
+                                        Gunakan Gigi {selectedTooth}
                                     </Button>
                                 )}
                             </div>
@@ -380,64 +385,81 @@ export function DentalQuickDiagnosis({
                     </div>
                 )}
 
-                <div className="space-y-2">
-                    {recordedDiagnoses.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50/60 px-4 py-3 text-sm text-neutral-500">
-                            Belum ada diagnosa tercatat pada kunjungan ini.
-                        </p>
-                    ) : (
-                        recordedDiagnoses.map((item) => (
-                            <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3"
-                            >
-                                <div className="min-w-0 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Badge variant={item.type === 'utama' ? 'default' : 'secondary'}>
-                                            {item.type === 'utama' ? 'Utama' : 'Tambahan'}
-                                        </Badge>
-                                        <span className="font-semibold text-neutral-950">{item.name}</span>
-                                        {item.code ? (
-                                            <Badge variant="complete" className="font-mono text-[11px]">
-                                                {item.code}
-                                            </Badge>
-                                        ) : (
-                                            <Badge variant="warning">Manual</Badge>
-                                        )}
-                                        {item.locationLabel && (
-                                            <Badge variant="secondary">{item.locationLabel}</Badge>
-                                        )}
-                                    </div>
-                                    {(item.codingDisplay && item.codingDisplay !== item.name) && (
-                                        <p className="text-xs text-neutral-500">ICD-10 WHO: {item.codingDisplay}</p>
+                <section className="space-y-3" aria-labelledby="dental-recorded-diagnoses-title">
+                    <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-diagnoses-title">Diagnosis tercatat</h4>
+                    <div className="overflow-hidden rounded-xl border border-neutral-200">
+                        <TableScroll className="overflow-x-auto">
+                            <Table aria-label="Tabel diagnosis tercatat" className="min-w-[42rem] table-fixed">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[14%] text-center">Kode</TableHead>
+                                        <TableHead className="w-[38%] text-left">Diagnosis</TableHead>
+                                        <TableHead className="w-[18%] text-left">Lokasi</TableHead>
+                                        <TableHead className="w-[14%] text-center">Jenis</TableHead>
+                                        <TableHead className="w-[16%] text-center">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {recordedDiagnoses.length > 0 ? recordedDiagnoses.map((item) => (
+                                        <TableRow key={item.id}>
+                                            <TableCell className="align-top text-center font-mono text-xs">
+                                                {item.code ? (
+                                                    <Badge variant="complete" className="font-mono text-[11px]">{item.code}</Badge>
+                                                ) : (
+                                                    <Badge variant="warning">Manual</Badge>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="align-top whitespace-normal text-left [overflow-wrap:anywhere]">
+                                                <p className="font-medium text-neutral-950">{item.name}</p>
+                                                {item.codingDisplay && item.codingDisplay !== item.name && (
+                                                    <p className="mt-0.5 text-xs text-neutral-500">ICD-10 WHO: {item.codingDisplay}</p>
+                                                )}
+                                                {item.note && <p className="mt-0.5 text-xs text-neutral-600">{item.note}</p>}
+                                            </TableCell>
+                                            <TableCell className="align-top text-left text-xs text-neutral-700">
+                                                {item.locationLabel || 'Umum'}
+                                            </TableCell>
+                                            <TableCell className="align-top text-center">
+                                                <Badge variant={item.type === 'utama' ? 'default' : 'secondary'}>
+                                                    {item.type === 'utama' ? 'Utama' : 'Tambahan'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="px-2 align-top text-center">
+                                                {editable && (
+                                                    <div className="inline-flex items-center justify-center gap-1">
+                                                        {item.type !== 'utama' && (
+                                                            <Button
+                                                                onClick={() => router.patch(`/pelayanan/pemeriksaan/diagnosa/${item.id}/utama`, {}, { preserveScroll: true })}
+                                                                size="sm"
+                                                                title="Jadikan diagnosis utama"
+                                                                type="button"
+                                                                variant="ghost"
+                                                            >
+                                                                <Star className="size-3.5" />
+                                                            </Button>
+                                                        )}
+                                                        <ActionButton
+                                                            action="delete"
+                                                            label={`Hapus diagnosis ${item.name}`}
+                                                            onClick={() => router.delete(`/pelayanan/pemeriksaan/diagnosa/${item.id}`, { preserveScroll: true })}
+                                                            type="button"
+                                                        />
+                                                    </div>
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    )) : (
+                                        <TableRow className="hover:bg-transparent">
+                                            <TableCell colSpan={5}>
+                                                <Empty size="compact" title="Belum ada diagnosis tercatat pada kunjungan ini." />
+                                            </TableCell>
+                                        </TableRow>
                                     )}
-                                    {item.note && <p className="text-xs text-neutral-600">{item.note}</p>}
-                                </div>
-                                {editable && (
-                                    <div className="flex items-center gap-1.5">
-                                        {item.type !== 'utama' && (
-                                            <Button
-                                                onClick={() => router.patch(`/pelayanan/pemeriksaan/diagnosa/${item.id}/utama`, {}, { preserveScroll: true })}
-                                                size="sm"
-                                                type="button"
-                                                variant="ghost"
-                                            >
-                                                <Star className="size-3.5" />
-                                                Jadikan utama
-                                            </Button>
-                                        )}
-                                        <ActionButton
-                                            action="delete"
-                                            label={`Hapus diagnosa ${item.name}`}
-                                            onClick={() => router.delete(`/pelayanan/pemeriksaan/diagnosa/${item.id}`, { preserveScroll: true })}
-                                            type="button"
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        ))
-                    )}
-                </div>
+                                </TableBody>
+                            </Table>
+                        </TableScroll>
+                    </div>
+                </section>
             </CardContent>
         </Card>
     );

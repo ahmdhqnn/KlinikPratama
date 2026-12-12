@@ -788,24 +788,24 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                 title="Keterangan penunjang"
                 description="Status kehamilan, menyusui, dan konsumsi pengencer darah diteruskan otomatis sebagai peringatan keselamatan ke layar dokter gigi dan farmasi."
             />
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {visit.patient.gender === 'P' && (
                     <>
-                        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportivePregnant ? 'border-amber-300 bg-amber-50 font-medium text-amber-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-800 hover:bg-neutral-50">
                             <Checkbox checked={dentalSupportivePregnant} onCheckedChange={(checked) => toggleDentalSupportive('hamil', checked === true)} />
                             <span>Hamil</span>
                         </label>
-                        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveLactating ? 'border-amber-300 bg-amber-50 font-medium text-amber-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-800 hover:bg-neutral-50">
                             <Checkbox checked={dentalSupportiveLactating} onCheckedChange={(checked) => toggleDentalSupportive('menyusui', checked === true)} />
                             <span>Menyusui</span>
                         </label>
                     </>
                 )}
-                <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveBloodThinner ? 'border-red-300 bg-red-50 font-medium text-red-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-800 hover:bg-neutral-50">
                     <Checkbox checked={dentalSupportiveBloodThinner} onCheckedChange={(checked) => toggleDentalSupportive('pengencer', checked === true)} />
                     <span>Minum Pengencer Darah</span>
                 </label>
-                <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors ${dentalSupportiveNone ? 'border-emerald-300 bg-emerald-50 font-medium text-emerald-950' : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`}>
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-800 hover:bg-neutral-50">
                     <Checkbox checked={dentalSupportiveNone} onCheckedChange={(checked) => toggleDentalSupportive('tidak_ada', checked === true)} />
                     <span>Tidak Ada</span>
                 </label>
@@ -1025,10 +1025,6 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                         <ProfileDetail label="Jenis kelamin">{visit.patient.gender === 'L' ? 'Laki-laki' : visit.patient.gender === 'P' ? 'Perempuan' : 'Belum dicatat'}</ProfileDetail>
                         <ProfileDetail label="Usia">{visit.patient.age == null ? 'Belum diketahui' : `${visit.patient.age} tahun`}</ProfileDetail>
                         <ProfileDetail label="Golongan darah">{visit.patient.bloodType || 'Belum diketahui'}</ProfileDetail>
-                        {visit.patient.nip && <ProfileDetail label="NIP">{visit.patient.nip}</ProfileDetail>}
-                        {visit.patient.employeeStatusLabel && <ProfileDetail label="Status pegawai">{visit.patient.employeeStatusLabel}</ProfileDetail>}
-                        {visit.patient.workUnit && <ProfileDetail label="Satuan kerja / Deputi">{visit.patient.workUnit}</ProfileDetail>}
-                        {visit.patient.phone && <ProfileDetail label="No. WA / Telepon">{visit.patient.phone}</ProfileDetail>}
                         <ProfileDetail label="No. kunjungan">{visit.number}</ProfileDetail>
                         <ProfileDetail label="Dokter">{visit.doctor || 'Belum ditentukan'}</ProfileDetail>
                         <ProfileDetail label="Mulai pengkajian">{visit.startedAt || 'Belum dimulai'}</ProfileDetail><ProfileDetail label="TTV terakhir dicatat">{visit.vitalsRecordedAt || 'Waktu belum tercatat'}</ProfileDetail><ProfileDetail label="Triase terakhir dicatat">{visit.triageRecordedAt || 'Waktu belum tercatat'}</ProfileDetail>
@@ -1059,10 +1055,6 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             {assessmentStarted && (
                 <PatientContextBar
                     serviceName={visit.serviceName}
-                    nip={visit.patient.nip}
-                    phone={visit.patient.phone}
-                    workUnit={visit.patient.workUnit}
-                    employeeStatusLabel={visit.patient.employeeStatusLabel}
                     age={visit.patient.age}
                     allergyText={form.data.status_alergi === 'ada' ? (form.data.riwayat_alergi || visit.patient.allergyHistory) : form.data.status_alergi === 'tidak_ada' ? 'Tidak ada alergi' : visit.patient.allergyHistory}
                     bloodPressure={liveBloodPressure}

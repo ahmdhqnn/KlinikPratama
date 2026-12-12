@@ -26,6 +26,7 @@ export const REGION_TEETH_MAP: Record<string, string[]> = {
 export interface OdontogramProps {
     recordView?: boolean;
     printView?: boolean;
+    compact?: boolean;
     dentition: 'adult' | 'primary';
     findings: DentalFinding[];
     selectedTooth: string;
@@ -190,6 +191,7 @@ export const FINDING_CLASSES: Record<string, string> = {
 export function OdontogramFdi({
     recordView = false,
     printView = false,
+    compact = false,
     dentition,
     findings,
     selectedTooth,
@@ -247,7 +249,7 @@ export function OdontogramFdi({
             {!printView && (<div role="group" aria-label="Model peta gigi" className="flex flex-wrap items-center gap-2"><Button type="button" size="sm" variant={model === 'arch' ? 'default' : 'secondary'} aria-pressed={model === 'arch'} onClick={() => setModel('arch')}>Peta FDI</Button><Button type="button" size="sm" variant={model === 'front' ? 'default' : 'secondary'} aria-pressed={model === 'front'} onClick={() => setModel('front')}>Gigi & gusi</Button>{!recordView && <Button type="button" size="sm" className="ml-auto" variant="ghost" disabled={disabled || !selectedTooth} onClick={() => onSelect('')}>Lepas pilihan</Button>}</div>)}
             <div className={printView ? 'min-w-0' : 'flex min-w-0 flex-1 flex-col'}>
                 {/* Panel Kiri: Peta Lengkung Gigi FDI (Dental Arch) - 7 Kolom */}
-                <div hidden={model !== 'arch'} className={model === 'arch' || printView ? 'flex min-w-0 flex-1 flex-col rounded-xl border border-neutral-200 bg-surface p-4 transition-colors sm:p-5' : 'hidden'}>
+                <div hidden={model !== 'arch'} className={model === 'arch' || printView ? `flex min-w-0 flex-1 flex-col rounded-xl border border-neutral-200 bg-surface transition-colors ${compact ? 'p-3.5' : 'p-4 sm:p-5'}` : 'hidden'}>
                     <div className={printView ? 'rme-print-map-heading' : 'mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3'}>
                         <div>
                             <div className="flex items-center gap-2">
@@ -277,7 +279,7 @@ export function OdontogramFdi({
                     <div className={printView ? 'rme-print-map-stage' : 'relative mx-auto my-auto flex flex-1 items-center justify-center overflow-hidden py-2'}>
                         <svg
                             aria-label={`Peta odontogram FDI ${dentition === 'adult' ? 'permanen 32 gigi' : 'desidui 20 gigi'}`}
-                            className="odontogram-fdi-map h-auto w-[440px] max-w-full shrink-0 select-none"
+                            className={`odontogram-fdi-map h-auto max-w-full shrink-0 select-none ${compact ? 'w-[300px] sm:w-[320px]' : 'w-[440px]'}`}
                             role="group"
                             viewBox="0 -24 520 768"
                         >
@@ -448,7 +450,7 @@ export function OdontogramFdi({
                         <div className="relative mx-auto flex w-full flex-1 items-center justify-center overflow-hidden py-1">
                             <svg
                                 aria-label="Visual oklusi gigi dan gingiva rahang tampak anterior"
-                                className="h-auto w-[440px] max-w-full select-none"
+                                className={`h-auto max-w-full select-none ${compact ? 'w-[340px]' : 'w-[440px]'}`}
                                 viewBox="0 0 540 330"
                             >
                                 {/* Gingiva Rahang Atas (Gusi Atas) */}

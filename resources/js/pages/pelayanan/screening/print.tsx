@@ -63,7 +63,6 @@ export default function ScreeningPrint({ document }: Props) {
         ...(patient.nip ? [['NIP', patient.nip] as [string, string]] : []),
         ...(patient.employeeStatusLabel ? [['Status pegawai', patient.employeeStatusLabel] as [string, string]] : []),
         ...(patient.workUnit ? [['Satuan kerja / Deputi', patient.workUnit] as [string, string]] : []),
-        ...(patient.phone ? [['No. WA / Telepon', patient.phone] as [string, string]] : []),
     ] as Array<[string, string | null]>;
     const visitDetails = [
         ['Kunjungan', document.visitNumber], ['Poliklinik', document.clinicName], ['Jenis layanan', document.serviceName ?? 'Belum diisi'],

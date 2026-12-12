@@ -2,9 +2,11 @@ import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty } from '@/components/ui/empty';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { DentalLocationPicker, type DentalLocationValue } from '@/components/pemeriksaan/dental-location-picker';
 import { cn } from '@/lib/utils';
 import { Link, router, useForm } from '@inertiajs/react';
@@ -76,10 +78,12 @@ interface Props {
     masterTreatments: MasterDentalTreatment[];
     catalogProcedures: DentalCatalogProcedureMeta[];
     recordedProcedures: RecordedDentalProcedure[];
-    activeLocation: DentalLocationValue;
+    selectedTooth?: string;
+    selectedSurfaces?: string[];
     allowedTeeth: string[];
     inlineConsentEnabled: boolean;
     procedureSearchUrl: string;
+    onOpenConsent?: (url: string) => void;
 }
 
 const consentDecisionLabels: Record<string, string> = {
@@ -98,10 +102,12 @@ export function DentalQuickProcedure({
     masterTreatments,
     catalogProcedures,
     recordedProcedures,
-    activeLocation,
+    selectedTooth = '',
+    selectedSurfaces = [],
     allowedTeeth,
     inlineConsentEnabled,
     procedureSearchUrl,
+    onOpenConsent,
 }: Props) {
     const [filter, setFilter] = useState('');
     const [mode, setMode] = useState<'catalog' | 'manual'>('catalog');
@@ -194,10 +200,8 @@ export function DentalQuickProcedure({
 
         if (item.defaultDentalRegion && ['RA', 'RB', 'RA+RB', 'Q1', 'Q2', 'Q3', 'Q4'].includes(item.defaultDentalRegion)) {
             setLocation({ region: item.defaultDentalRegion, toothFdis: [], surfaces: [] });
-        } else if (item.defaultDentalRegion === 'tooth' && activeLocation.toothFdis.length > 0) {
-            setLocation({ region: null, toothFdis: activeLocation.toothFdis, surfaces: activeLocation.surfaces });
-        } else if (activeLocation.region || activeLocation.toothFdis.length > 0) {
-            setLocation(activeLocation);
+        } else if (selectedTooth) {
+            setLocation({ region: null, toothFdis: [selectedTooth], surfaces: selectedSurfaces });
         } else {
             setLocation({ region: null, toothFdis: [], surfaces: [] });
         }
@@ -252,20 +256,20 @@ export function DentalQuickProcedure({
         );
     };
 
-    const hasActiveOdontogramLocation = Boolean(activeLocation.region || activeLocation.toothFdis.length > 0);
+    const hasActiveOdontogramTooth = Boolean(selectedTooth);
 
     return (
-        <Card id="section-tindakan" className="scroll-mt-36">
-            <CardHeader className="border-b border-neutral-100">
+        <Card id="section-tindakan" className="scroll-mt-32">
+            <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
-                            <HeartPulse className="size-5" />
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-600">
+                            <HeartPulse aria-hidden="true" className="size-5" />
                         </span>
-                        <div>
-                            <CardTitle>Tindakan &amp; Layanan Poli Gigi</CardTitle>
-                            <CardDescription className="mt-1">
-                                Pilih cepat tindakan (Scaling RA/RB langsung memilih seluruh rahang dalam 1 baris), atur pelaksana Dokter/TGM, atau input manual.
+                        <div className="min-w-0 space-y-1">
+                            <CardTitle>Tindakan medis</CardTitle>
+                            <CardDescription>
+                                Pilih tindakan Poli Gigi (Scaling RA/RB langsung memilih seluruh rahang dalam 1 baris), atur pelaksana Dokter/TGM, atau ketik manual.
                             </CardDescription>
                         </div>
                     </div>
@@ -274,7 +278,7 @@ export function DentalQuickProcedure({
                     </Badge>
                 </div>
             </CardHeader>
-            <CardContent className="space-y-5 p-5 sm:p-6">
+            <CardContent className="space-y-5">
                 {editable && (
                     <div className="space-y-4">
                         <div className="space-y-2.5">
@@ -348,9 +352,14 @@ export function DentalQuickProcedure({
                                         Input manual
                                     </Button>
                                 </div>
-                                {hasActiveOdontogramLocation && (
-                                    <Button onClick={() => setLocation(activeLocation)} size="sm" type="button" variant="secondary">
-                                        Ambil lokasi dari Odontogram
+                                {hasActiveOdontogramTooth && (
+                                    <Button
+                                        onClick={() => setLocation({ region: null, toothFdis: [selectedTooth], surfaces: selectedSurfaces })}
+                                        size="sm"
+                                        type="button"
+                                        variant="secondary"
+                                    >
+                                        Gunakan Gigi {selectedTooth}
                                     </Button>
                                 )}
                             </div>
@@ -486,116 +495,147 @@ export function DentalQuickProcedure({
                     </div>
                 )}
 
-                <div className="space-y-2.5">
-                    {recordedProcedures.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50/60 px-4 py-3 text-sm text-neutral-500">
-                            Belum ada tindakan tercatat pada kunjungan ini.
-                        </p>
-                    ) : (
-                        recordedProcedures.map((item) => {
-                            const effectiveMode = item.consent?.effectiveMode ?? 'general_consent';
-                            const consentRecorded = Boolean(
-                                item.consent?.planMatches &&
-                                ['accepted', 'oral', 'not_required', 'emergency'].includes(item.consent?.decision ?? ''),
-                            );
-                            const canInlineConfirm =
-                                editable &&
-                                inlineConsentEnabled &&
-                                !consentRecorded &&
-                                effectiveMode !== 'written' &&
-                                Boolean(item.inlineConsentUrl);
-                            const needsDoctorStart =
-                                editable &&
-                                consentRecorded &&
-                                item.consent?.doctorStartRequired &&
-                                !item.consent?.doctorStartedAt;
+                <section className="space-y-3" aria-labelledby="dental-recorded-procedures-title">
+                    <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-procedures-title">Tindakan tercatat</h4>
+                    <div className="overflow-hidden rounded-xl border border-neutral-200">
+                        <TableScroll className="overflow-x-auto">
+                            <Table aria-label="Tabel tindakan tercatat" className="min-w-[46rem] table-fixed">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[30%] text-left">Tindakan</TableHead>
+                                        <TableHead className="w-[16%] text-left">Lokasi</TableHead>
+                                        <TableHead className="w-[14%] text-center">Pelaksana</TableHead>
+                                        <TableHead className="w-[22%] text-left">Persetujuan</TableHead>
+                                        <TableHead className="w-[18%] text-center">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {recordedProcedures.length > 0 ? recordedProcedures.map((item) => {
+                                        const effectiveMode = item.consent?.effectiveMode ?? 'general_consent';
+                                        const consentRecorded = Boolean(
+                                            item.consent?.planMatches &&
+                                            ['accepted', 'oral', 'not_required', 'emergency'].includes(item.consent?.decision ?? ''),
+                                        );
+                                        const canInlineConfirm =
+                                            editable &&
+                                            inlineConsentEnabled &&
+                                            !consentRecorded &&
+                                            effectiveMode !== 'written' &&
+                                            Boolean(item.inlineConsentUrl);
+                                        const needsDoctorStart =
+                                            editable &&
+                                            consentRecorded &&
+                                            item.consent?.doctorStartRequired &&
+                                            !item.consent?.doctorStartedAt;
 
-                            return (
-                                <div
-                                    key={item.id}
-                                    className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                                >
-                                    <div className="min-w-0 space-y-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-semibold text-neutral-950">{item.name}</span>
-                                            <Badge variant="secondary">×{item.quantity}</Badge>
-                                            {item.locationLabel && <Badge variant="default">{item.locationLabel}</Badge>}
-                                            <Badge variant={item.executionRole === 'perawat' ? 'warning' : 'secondary'}>
-                                                {item.executionRole === 'perawat' ? 'Perawat Gigi / TGM' : 'Dokter Gigi'}
-                                            </Badge>
-                                            {item.code ? (
-                                                <Badge className="font-mono text-[11px]" variant="complete">
-                                                    ICD-9: {item.code}
-                                                </Badge>
-                                            ) : (
-                                                <Badge variant="warning">Manual</Badge>
-                                            )}
-                                        </div>
-                                        {item.note && <p className="text-xs text-neutral-600">{item.note}</p>}
-                                        {item.consent && (
-                                            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-                                                <Badge variant={consentRecorded ? 'success' : effectiveMode === 'written' ? 'warning' : 'secondary'}>
-                                                    {consentRecorded
-                                                        ? consentDecisionLabels[item.consent.decision] ?? 'Persetujuan tercatat'
-                                                        : item.consent.effectiveModeLabel ?? 'Perlu konfirmasi persetujuan'}
-                                                </Badge>
-                                                {item.consent.doctorStartedAt && (
-                                                    <span className="text-emerald-700">Mulai tindakan: {item.consent.doctorStartedAt}</span>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {canInlineConfirm && (
-                                            <Button
-                                                disabled={busyActionId === item.id}
-                                                onClick={() => confirmInlineConsent(item)}
-                                                size="sm"
-                                                type="button"
-                                                variant="default"
-                                            >
-                                                <CheckCircle2 className="size-3.5" />
-                                                {effectiveMode === 'general_consent' ? 'Konfirmasi General Consent' : 'Konfirmasi Oral Consent'}
-                                            </Button>
-                                        )}
-
-                                        {editable && !consentRecorded && (effectiveMode === 'written' || !inlineConsentEnabled) && item.consent?.url && (
-                                            <Button asChild size="sm" variant="secondary">
-                                                <Link href={item.consent.url}>
-                                                    <FileSignature className="size-3.5" />
-                                                    Persetujuan Tertulis
-                                                </Link>
-                                            </Button>
-                                        )}
-
-                                        {needsDoctorStart && (
-                                            <Button
-                                                disabled={busyActionId === item.id}
-                                                onClick={() => startDoctorProcedure(item)}
-                                                size="sm"
-                                                type="button"
-                                                variant="secondary"
-                                            >
-                                                <Play className="size-3.5" />
-                                                Mulai tindakan
-                                            </Button>
-                                        )}
-
-                                        {editable && !item.completed && (
-                                            <ActionButton
-                                                action="delete"
-                                                label={`Hapus tindakan ${item.name}`}
-                                                onClick={() => router.delete(`/pelayanan/pemeriksaan/tindakan/${item.id}`, { preserveScroll: true })}
-                                                type="button"
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </div>
+                                        return (
+                                            <TableRow key={item.id}>
+                                                <TableCell className="align-top whitespace-normal text-left [overflow-wrap:anywhere]">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="font-medium text-neutral-950">{item.name}</span>
+                                                        <span className="text-xs text-neutral-500">×{item.quantity}</span>
+                                                        {item.code ? (
+                                                            <Badge className="font-mono text-[10px]" variant="complete">{item.code}</Badge>
+                                                        ) : (
+                                                            <Badge variant="warning">Manual</Badge>
+                                                        )}
+                                                    </div>
+                                                    {item.note && <p className="mt-1 text-xs text-neutral-600">{item.note}</p>}
+                                                </TableCell>
+                                                <TableCell className="align-top text-left text-xs text-neutral-700">
+                                                    {item.locationLabel || 'Umum'}
+                                                </TableCell>
+                                                <TableCell className="align-top text-center">
+                                                    <Badge variant={item.executionRole === 'perawat' ? 'warning' : 'secondary'}>
+                                                        {item.executionRole === 'perawat' ? 'Perawat / TGM' : 'Dokter'}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="align-top text-left text-xs">
+                                                    {item.consent ? (
+                                                        <div className="space-y-1">
+                                                            <Badge variant={consentRecorded ? 'success' : effectiveMode === 'written' ? 'warning' : 'secondary'}>
+                                                                {consentRecorded
+                                                                    ? consentDecisionLabels[item.consent.decision] ?? 'Persetujuan tercatat'
+                                                                    : item.consent.effectiveModeLabel ?? 'Perlu persetujuan'}
+                                                            </Badge>
+                                                            {item.consent.doctorStartedAt && (
+                                                                <p className="text-[11px] text-emerald-700">Mulai: {item.consent.doctorStartedAt}</p>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-neutral-400">—</span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="px-2 align-top text-center">
+                                                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                                        {canInlineConfirm && (
+                                                            <Button
+                                                                disabled={busyActionId === item.id}
+                                                                onClick={() => confirmInlineConsent(item)}
+                                                                size="sm"
+                                                                type="button"
+                                                                variant="default"
+                                                            >
+                                                                <CheckCircle2 className="size-3.5" />
+                                                                {effectiveMode === 'general_consent' ? 'Konfirmasi' : 'Setuju lisan'}
+                                                            </Button>
+                                                        )}
+                                                        {editable && !consentRecorded && (effectiveMode === 'written' || !inlineConsentEnabled) && item.consent?.url && (
+                                                            onOpenConsent ? (
+                                                                <Button
+                                                                    onClick={() => item.consent?.url && onOpenConsent(item.consent.url)}
+                                                                    size="sm"
+                                                                    type="button"
+                                                                    variant="secondary"
+                                                                >
+                                                                    <FileSignature className="size-3.5" />
+                                                                    Persetujuan
+                                                                </Button>
+                                                            ) : (
+                                                                <Button asChild size="sm" variant="secondary">
+                                                                    <Link href={item.consent.url}>
+                                                                        <FileSignature className="size-3.5" />
+                                                                        Persetujuan
+                                                                    </Link>
+                                                                </Button>
+                                                            )
+                                                        )}
+                                                        {needsDoctorStart && (
+                                                            <Button
+                                                                disabled={busyActionId === item.id}
+                                                                onClick={() => startDoctorProcedure(item)}
+                                                                size="sm"
+                                                                type="button"
+                                                                variant="secondary"
+                                                            >
+                                                                <Play className="size-3.5" />
+                                                                Mulai
+                                                            </Button>
+                                                        )}
+                                                        {editable && !item.completed && (
+                                                            <ActionButton
+                                                                action="delete"
+                                                                label={`Hapus tindakan ${item.name}`}
+                                                                onClick={() => router.delete(`/pelayanan/pemeriksaan/tindakan/${item.id}`, { preserveScroll: true })}
+                                                                type="button"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    }) : (
+                                        <TableRow className="hover:bg-transparent">
+                                            <TableCell colSpan={5}>
+                                                <Empty size="compact" title="Belum ada tindakan tercatat pada kunjungan ini." />
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </TableScroll>
+                    </div>
+                </section>
             </CardContent>
         </Card>
     );
