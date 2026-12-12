@@ -29,6 +29,29 @@ class StoreScreeningRequest extends FormRequest
             $this->merge(['general_assessment' => $general]);
         }
         if ($this->route('kunjungan')?->poliklinik?->jenis === 'gigi') {
+            if (! $this->filled('sumber_informasi') && $this->input('tindakan', 'kirim') === 'kirim') {
+                $this->merge(['sumber_informasi' => 'pasien']);
+            }
+            $risks = $this->input('risiko_medis_gigi');
+            if (! $this->filled('status_riwayat_penyakit') && is_array($risks) && $risks !== []) {
+                if ($risks === ['tidak_ada']) {
+                    $this->merge(['status_riwayat_penyakit' => 'tidak_ada']);
+                } elseif ($risks === ['belum_diketahui']) {
+                    $this->merge(['status_riwayat_penyakit' => 'belum_diketahui']);
+                } elseif (! array_intersect(['tidak_ada', 'belum_diketahui'], $risks)) {
+                    $this->merge(['status_riwayat_penyakit' => 'ada']);
+                }
+            }
+            $medCategories = $this->input('dental_medication_categories');
+            if (! $this->filled('status_riwayat_obat') && is_array($medCategories) && $medCategories !== []) {
+                if ($medCategories === ['none']) {
+                    $this->merge(['status_riwayat_obat' => 'tidak_ada']);
+                } elseif ($medCategories === ['unknown']) {
+                    $this->merge(['status_riwayat_obat' => 'belum_diketahui']);
+                } elseif (! array_intersect(['none', 'unknown'], $medCategories)) {
+                    $this->merge(['status_riwayat_obat' => 'ada']);
+                }
+            }
             if (in_array($this->input('status_riwayat_penyakit'), ['tidak_ada', 'belum_diketahui'], true) && in_array($this->input('risiko_medis_gigi'), [null, []], true)) {
                 $this->merge(['risiko_medis_gigi' => [$this->input('status_riwayat_penyakit')], 'risiko_medis_gigi_lainnya' => null]);
             }
@@ -74,8 +97,8 @@ class StoreScreeningRequest extends FormRequest
             'petugas_id' => [Rule::excludeIf($this->user()->role === 'perawat'), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('poliklinik_id', $this->route('kunjungan')->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
             'keluhan' => [$required, 'string', 'max:5000'],
             'keluhan_tambahan' => ['nullable', 'string', 'max:5000'],
-            'lama_keluhan' => [$required, 'string', 'max:255'],
-            'sumber_informasi' => [$required, 'in:pasien,keluarga,pendamping,tidak_dapat_diperoleh'],
+            'lama_keluhan' => [$isDental ? 'nullable' : $required, 'string', 'max:255'],
+            'sumber_informasi' => [$isDental ? 'nullable' : $required, 'in:pasien,keluarga,pendamping,tidak_dapat_diperoleh'],
             'screening_revision' => ['sometimes', 'required', 'regex:/^(new|[a-f0-9]{64})$/D'],
             'dental_medication_categories' => [Rule::excludeIf(! $isDental), 'nullable', 'array', 'max:5'],
             'dental_medication_categories.*' => ['required', 'string', 'distinct', Rule::in(array_keys(Screening::dentalMedicationCategories()))],
@@ -188,11 +211,15 @@ class StoreScreeningRequest extends FormRequest
                         $validator->errors()->add($detail, 'Jelaskan riwayat yang ditemukan sebelum meneruskan pasien.');
                     }
                 }
-                $unmeasurable = $this->route('kunjungan')->poliklinik?->jenis === 'gigi' ? $this->boolean('dental_vitals_unmeasurable') : $this->boolean('vitals_unmeasurable');
+                $isDentalVisit = $this->route('kunjungan')->poliklinik?->jenis === 'gigi';
+                $unmeasurable = $isDentalVisit ? $this->boolean('dental_vitals_unmeasurable') : $this->boolean('vitals_unmeasurable');
                 if ($unmeasurable && ! $this->hasNarrativeDetail('alasan_pengukuran_tidak_lengkap')) {
                     $validator->errors()->add('alasan_pengukuran_tidak_lengkap', 'Catat alasan TTV tidak dapat diukur, observasi cepat, dan serah terima ke dokter.');
                 }
-                foreach ($unmeasurable ? ['kesadaran', 'pola_pernapasan'] : ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi'] as $field) {
+                $requiredVitals = $unmeasurable
+                    ? ['kesadaran', 'pola_pernapasan']
+                    : ($isDentalVisit ? ['td_sistole', 'td_diastole', 'suhu'] : ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi']);
+                foreach ($requiredVitals as $field) {
                     if (! $this->filled($field)) {
                         $validator->errors()->add($field, $unmeasurable ? 'Catat hasil penilaian sebelum meneruskan pasien.' : 'Isi hasil pengukuran sebelum meneruskan pasien.');
                     }
@@ -201,7 +228,9 @@ class StoreScreeningRequest extends FormRequest
             if ($this->filled('td_sistole') && $this->filled('td_diastole') && $this->integer('td_sistole') <= $this->integer('td_diastole')) {
                 $validator->errors()->add('td_diastole', 'Tekanan diastole harus lebih rendah daripada sistole. Periksa kembali pengukuran.');
             }
-            if ($final && $this->input('status_riwayat_obat') === 'ada' && ! $this->filled('riwayat_obat')) {
+            $hasDentalMedCategories = $this->route('kunjungan')->poliklinik?->jenis === 'gigi'
+                && array_diff($this->input('dental_medication_categories', []) ?? [], ['none', 'unknown']) !== [];
+            if ($final && $this->input('status_riwayat_obat') === 'ada' && ! $this->filled('riwayat_obat') && ! $hasDentalMedCategories) {
                 $validator->errors()->add('riwayat_obat', 'Catat obat yang digunakan atau jelaskan bila rinciannya belum diketahui.');
             }
             if ($this->route('kunjungan')->poliklinik?->jenis !== 'gigi') {

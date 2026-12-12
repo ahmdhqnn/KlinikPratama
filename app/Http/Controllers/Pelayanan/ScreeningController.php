@@ -278,7 +278,7 @@ class ScreeningController extends Controller
 
     public function print(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, CorrespondenceService $correspondence): HttpResponse
     {
-        $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas.user', 'screening.recordedBy']);
+        $kunjungan->load(['pasien.kepesertaan', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas.user', 'screening.recordedBy']);
         if ($request->user()->role === 'dokter') {
             $doctorId = app(DoctorAccessService::class)->doctorId($request->user());
             abort_unless(Kunjungan::query()->whereKey($kunjungan->id)->where(function ($query) use ($doctorId): void {
@@ -333,6 +333,7 @@ class ScreeningController extends Controller
                     'gender' => $kunjungan->pasien?->jenis_kelamin,
                     'age' => $kunjungan->pasien?->umur,
                     'address' => $kunjungan->pasien?->alamat,
+                    ...$this->patientEmploymentContext($kunjungan),
                 ],
                 'visitNumber' => $kunjungan->no_kunjungan,
                 'clinicName' => $kunjungan->poliklinik?->nama ?? 'Poliklinik',
@@ -568,6 +569,7 @@ class ScreeningController extends Controller
                     'age' => $kunjungan->pasien?->umur,
                     'bloodType' => $kunjungan->pasien?->golongan_darah,
                     'allergyHistory' => $this->allergies->recordedBeforeVisit($kunjungan)['riwayat_alergi'] ?? $screeningValues['riwayat_alergi'],
+                    ...$this->patientEmploymentContext($kunjungan),
                 ],
                 'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $kunjungan->layananPoli?->kode,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
@@ -936,5 +938,31 @@ class ScreeningController extends Controller
     public function update(StoreScreeningRequest $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
     {
         return $this->store($request, $kunjungan, $auditRecorder);
+    }
+
+    /**
+     * @return array{nip: ?string, phone: ?string, workUnit: ?string, employeeStatusLabel: ?string}
+     */
+    private function patientEmploymentContext(Kunjungan $visit): array
+    {
+        $visit->loadMissing('pasien.kepesertaan');
+        $patient = $visit->pasien;
+        $membership = $patient?->kepesertaan;
+        $category = $visit->kategori_peserta ?? $membership?->kategori;
+        $otherType = $membership?->jenis_lainnya;
+
+        $statusLabel = match (true) {
+            in_array($category, ['asn', 'pppk'], true) => 'ASN (PNS / PPPK)',
+            in_array($otherType, ['staf', 'tenaga_penunjang', 'magang'], true) || $category === 'non_asn' => 'NON ASN',
+            filled($category) => 'Lainnya',
+            default => null,
+        };
+
+        return [
+            'nip' => $patient?->nip ?? $membership?->nip,
+            'phone' => $patient?->telepon,
+            'workUnit' => $visit->unit_kerja ?? $patient?->unit_kerja ?? $membership?->unit_kerja,
+            'employeeStatusLabel' => $statusLabel,
+        ];
     }
 }

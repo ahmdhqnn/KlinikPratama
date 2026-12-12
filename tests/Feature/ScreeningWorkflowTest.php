@@ -60,7 +60,7 @@ class ScreeningWorkflowTest extends TestCase
         [$nurse, $visit] = $this->context('gigi');
 
         $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), ['revision_reason' => 'Koreksi setelah konfirmasi ulang', 'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new'])
-            ->assertSessionHasErrors(['keluhan', 'lama_keluhan', 'sumber_informasi', 'status_alergi', 'status_riwayat_penyakit', 'konfirmasi_riwayat', 'risiko_medis_gigi']);
+            ->assertSessionHasErrors(['keluhan', 'status_alergi', 'status_riwayat_penyakit', 'konfirmasi_riwayat', 'risiko_medis_gigi']);
 
         $this->assertNull($visit->fresh()->screening?->submitted_at);
         $this->assertSame('screening', $visit->fresh()->status);
