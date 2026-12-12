@@ -1,3 +1,4 @@
+import { DentalExamWorkspace, type DentalWorkspaceProps } from '@/components/pemeriksaan/dental-exam-workspace';
 import { ExaminationScopeFields } from '@/components/anatomy/examination-scope-fields';
 import { visitServiceContext } from '@/lib/visit-service-context';
 import { SearchSelect } from '@/components/ui/search-select';
@@ -188,7 +189,15 @@ const commonTabs: { id: Tab; label: string; icon: typeof Stethoscope; optional?:
     { id: 'rujukan', label: 'Rujukan internal', icon: ArrowLeft, optional: true },
 ];
 
-export default function ExaminationDetail({ assistanceReview, assistance, visit, initialTab, examinerName, treatments, medicines, clinics, diagnosisCodeSystems, codingDowntimeActive, procedureCatalogAvailable, procedureSearchUrl, dentalOptions, today, correspondenceTemplates, workflowSettings }: Props) {
+export default function ExaminationDetail(props: Props) {
+    if (props.visit.clinicType === 'gigi') {
+        return <DentalExamWorkspace {...(props as unknown as DentalWorkspaceProps)} />;
+    }
+
+    return <GeneralExaminationDetail {...props} />;
+}
+
+function GeneralExaminationDetail({ assistanceReview, assistance, visit, initialTab, examinerName, treatments, medicines, clinics, diagnosisCodeSystems, codingDowntimeActive, procedureCatalogAvailable, procedureSearchUrl, dentalOptions, today, correspondenceTemplates, workflowSettings }: Props) {
     const workflow = resolveClinicalWorkflow(workflowSettings, legacyClinicalWorkflow);
     const assistanceForm = useForm({ reason: '' });
     const isAdminAssistance = assistance?.isAdmin === true;
