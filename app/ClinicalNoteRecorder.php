@@ -93,6 +93,7 @@ class ClinicalNoteRecorder
                     'dental_region' => $treatment->dental_region,
                     'tooth_fdis' => $treatment->tooth_fdis ?? [],
                     'surfaces' => $treatment->surfaces,
+                    'tooth_surfaces' => $treatment->tooth_surfaces,
                     'note' => $treatment->catatan,
                     'execution_role' => $treatment->execution_role,
                     'execution_status' => $treatment->execution_status,

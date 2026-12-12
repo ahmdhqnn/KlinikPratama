@@ -77,7 +77,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
                         <AlertDialogTitle>{request?.title ?? 'Konfirmasi tindakan'}</AlertDialogTitle>
                         <AlertDialogDescription>{request?.description}</AlertDialogDescription>
                     </AlertDialogHeader>
-                    {request?.reasonAction && <Field htmlFor="confirmation-reason" label="Alasan" required><Textarea autoFocus id="confirmation-reason" value={reason} onChange={(event) => setReason(event.target.value)} minLength={request.minimumReasonLength ?? 5} maxLength={1000} placeholder={`Tuliskan alasan pembatalan, minimal ${request.minimumReasonLength ?? 5} karakter.`} /></Field>}
+                    {request?.reasonAction && <Field htmlFor="confirmation-reason" label="Alasan" required><Textarea autoFocus id="confirmation-reason" value={reason} onChange={(event) => setReason(event.target.value)} minLength={request.minimumReasonLength ?? 5} maxLength={1000} placeholder={(request.minimumReasonLength ?? 5) > 1 ? `Tuliskan alasan pembatalan, minimal ${request.minimumReasonLength ?? 5} karakter.` : 'Tuliskan alasan pembatalan.'} /></Field>}
                     <AlertDialogFooter>
                         <AlertDialogCancel asChild onClick={close}>
                             <Button variant="secondary">Batal</Button>

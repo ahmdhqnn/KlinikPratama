@@ -6,6 +6,7 @@ use App\ClinicalNoteRecorder;
 use App\Models\ClinicalNoteVersion;
 use App\Models\ClinicalTerminology;
 use App\Models\Diagnosa;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\OdontogramFinding;
@@ -80,7 +81,8 @@ class OdontogramFlowTest extends TestCase
             'nama_diagnosa' => 'Karies gigi', 'jenis' => 'utama',
         ]);
 
-        $this->actingAs($doctorUser)->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertUnprocessable();
+        $this->assertNull($examination->fresh()->signed_at);
+        $this->actingAs($doctorUser);
         $this->post(route('pelayanan.pemeriksaan.odontogram.store', $visit), [
             'tooth_fdi' => '19', 'surface' => 'O', 'finding_code' => 'caries', 'details' => $this->cariesDetails(),
         ])->assertSessionHasErrors('tooth_fdi');
@@ -114,20 +116,19 @@ class OdontogramFlowTest extends TestCase
         $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
             'tindakan_id' => $treatment->id, 'jumlah' => 1, 'tooth_fdis' => ['46', '36'],
         ])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('tindakan_kunjungan', ['kunjungan_id' => $visit->id, 'tooth_fdi' => '46']);
-        $this->assertDatabaseHas('tindakan_kunjungan', ['kunjungan_id' => $visit->id, 'tooth_fdi' => '36']);
-        $this->assertDatabaseCount('tindakan_kunjungan', 2);
+        $this->assertSame(['46', '36'], $visit->tindakanKunjungan()->sole()->tooth_fdis);
+        $this->assertDatabaseCount('tindakan_kunjungan', 1);
         $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
-            'tindakan_id' => $treatment->id, 'jumlah' => 1, 'tooth_fdis' => ['48'],
-        ])->assertSessionHasErrors('tooth_fdis');
-        $this->assertDatabaseCount('tindakan_kunjungan', 2);
+            'tindakan_id' => $treatment->id, 'jumlah' => 1, 'tooth_fdis' => ['49'],
+        ])->assertSessionHasErrors('tooth_fdis.0');
+        $this->assertDatabaseCount('tindakan_kunjungan', 1);
 
         $this->classifySyntheticProceduresAsNotRequiringConsent($visit, $doctorUser);
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertRedirect();
         $final = ClinicalNoteVersion::where('pemeriksaan_id', $examination->id)->sole();
         $this->assertSame('46', $final->payload['odontogram'][1]['tooth_fdi']);
         $this->assertSame('caries', $final->payload['odontogram'][1]['finding_code']);
-        $this->assertSame('46', $final->payload['treatments'][0]['tooth_fdi']);
+        $this->assertSame(['46', '36'], $final->payload['treatments'][0]['tooth_fdis']);
 
         $this->post(route('pelayanan.pemeriksaan.odontogram.store', $visit), [
             'tooth_fdi' => '46', 'surface' => 'O', 'finding_code' => 'restored',
@@ -174,14 +175,14 @@ class OdontogramFlowTest extends TestCase
             ->where('visits.0.clinicType', 'gigi')
             ->where('visits.0.odontogram.1.findingCode', 'restored')
             ->where('visits.0.examination.versions.0.odontogram.0.findingCode', 'caries')
-            ->where('visits.0.treatments.0.toothFdi', '46')
+            ->where('visits.0.treatments.0.toothFdis', ['46', '36'])
         );
 
         $this->delete(route('pelayanan.pemeriksaan.odontogram.destroy', $visit), [
-            'tooth_fdi' => '46', 'surface' => 'O', 'reason' => 'salah',
+            'tooth_fdi' => '46', 'surface' => 'O', 'reason' => '   ',
         ])->assertSessionHasErrors('reason');
         $this->delete(route('pelayanan.pemeriksaan.odontogram.destroy', $visit), [
-            'tooth_fdi' => '46', 'surface' => 'O', 'reason' => 'Dokter keliru mencatat permukaan ini',
+            'tooth_fdi' => '46', 'surface' => 'O', 'reason' => '-',
         ])->assertSessionHasNoErrors();
         $correctedVersion = ClinicalNoteVersion::where('pemeriksaan_id', $examination->id)->latest('version')->firstOrFail();
         $this->assertCount(1, $correctedVersion->payload['odontogram']);
@@ -310,11 +311,12 @@ class OdontogramFlowTest extends TestCase
      */
     public function test_dental_signing_requires_full_oral_examination_review_and_complete_lesion_details(): void
     {
+        KlinikSetting::query()->create(['nama_klinik' => 'Klinik Uji', 'clinical_workflow' => ['gigi_caries_details_required' => true]]);
         [$user, $visit, $examination] = $this->dentalExamination();
         Diagnosa::create(['pemeriksaan_id' => $examination->id, 'kode_icd10' => 'K02.9', 'nama_diagnosa' => 'Karies', 'jenis' => 'utama']);
         $this->actingAs($user)->post(route('pelayanan.pemeriksaan.odontogram.store', $visit), ['tooth_fdi' => '46', 'surface' => 'O', 'finding_code' => 'caries'])->assertSessionHasNoErrors();
         $examination->update(['pemeriksaan_ekstraoral' => null]);
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertUnprocessable();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertSessionHasErrors('dental_findings');
         $examination->update(['pemeriksaan_ekstraoral' => 'Simetris, tanpa pembengkakan, bukaan mulut baik']);
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password'])->assertSessionHasErrors('review_dental_assessment');
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertSessionHasErrors('dental_findings');
@@ -395,6 +397,7 @@ class OdontogramFlowTest extends TestCase
 
     public function test_dental_signing_identifies_the_tooth_and_missing_fields_without_signing(): void
     {
+        KlinikSetting::query()->create(['nama_klinik' => 'Klinik Uji', 'clinical_workflow' => ['gigi_caries_details_required' => true]]);
         [$user, $visit, $examination] = $this->dentalExamination();
         Diagnosa::create(['pemeriksaan_id' => $examination->id, 'kode_icd10' => 'K02.9', 'nama_diagnosa' => 'Karies', 'jenis' => 'utama']);
         $this->actingAs($user)->post(route('pelayanan.pemeriksaan.odontogram.store', $visit), ['tooth_fdi' => '28', 'surface' => 'W', 'finding_code' => 'caries'])->assertSessionHasNoErrors();
@@ -515,8 +518,8 @@ class OdontogramFlowTest extends TestCase
     {
         ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => 'WHO 2016', 'code' => 'K02.1', 'display' => 'Caries of dentine', 'code_type' => 'diagnosis', 'is_active' => true]);
         [$user, $visit, $examination] = $this->dentalExamination();
-        $payload = ['kode_icd10' => 'K02.1', 'nama_diagnosa' => 'Caries of dentine', 'jenis' => 'utama', 'tooth_fdi' => '46', 'surfaces' => ['D']];
-        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), $payload)->assertSessionHasErrors('tooth_fdi');
+        $payload = ['kode_icd10' => 'K02.1', 'nama_diagnosa' => 'Caries of dentine', 'jenis' => 'utama', 'tooth_fdi' => '46', 'surfaces' => ['D'], 'source_finding_code' => 'caries'];
+        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), $payload)->assertSessionHasErrors('source_finding_code');
         $finding = OdontogramFinding::factory()->create(['kunjungan_id' => $visit->id, 'tooth_fdi' => '46', 'surface' => 'O', 'details' => $this->cariesDetails()]);
         $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), $payload)->assertSessionHasErrors('surfaces');
         $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [...$payload, 'surfaces' => ['O']])->assertSessionHasNoErrors();
@@ -547,7 +550,7 @@ class OdontogramFlowTest extends TestCase
     {
         [$user, $visit] = $this->dentalExamination();
         $payload = ['nama_tindakan_manual' => 'Tindakan dokter sesuai pemeriksaan', 'jumlah' => 1, 'tooth_fdi' => '46'];
-        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), $payload)->assertSessionHasErrors('tooth_fdis');
+        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [...$payload, 'tooth_fdi' => '19'])->assertSessionHasErrors('tooth_fdi');
         OdontogramFinding::factory()->create(['kunjungan_id' => $visit->id, 'tooth_fdi' => '46', 'surface' => 'O', 'details' => $this->cariesDetails()]);
         $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), $payload)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tindakan_kunjungan', ['kunjungan_id' => $visit->id, 'tooth_fdi' => '46', 'execution_role' => 'dokter']);

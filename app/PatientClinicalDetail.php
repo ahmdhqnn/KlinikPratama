@@ -81,7 +81,8 @@ final class PatientClinicalDetail
                         $item['dental_region'] ?? null,
                         $item['tooth_fdi'] ?? null,
                         is_array($item['tooth_fdis'] ?? null) ? $item['tooth_fdis'] : null,
-                        $item['surfaces'] ?? null
+                        $item['surfaces'] ?? null,
+                        $item['tooth_surfaces'] ?? null
                     ),
                     $item['note'] ?? null,
                 ])),

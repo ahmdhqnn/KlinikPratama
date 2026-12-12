@@ -24,7 +24,7 @@ interface ActionRow {
     name: string;
     code: string | null;
     toothFdi?: string | null;
-    surfaces?: string[] | null;
+    locationLabel?: string | null;
     quantity: number;
     executionRole: string | null;
     status: string | null;
@@ -119,9 +119,9 @@ export default function DoctorTreatments({ filters, stats, actions }: Props) {
                                             <TableCell className="text-center">{action.clinic}</TableCell>
                                             <TableCell className="max-w-56 text-center">
                                                 <span className="line-clamp-2 font-medium text-neutral-900">{action.name}</span>
-                                                {(action.code || action.toothFdi) && (
+                                                {(action.code || action.locationLabel) && (
                                                     <span className="mt-1 block text-xs tabular-nums text-neutral-500">
-                                                        {[action.code, action.toothFdi ? `Gigi ${action.toothFdi}${action.surfaces?.length ? ` (${action.surfaces.join('')})` : ''}` : null].filter(Boolean).join(' · ')}
+                                                        {[action.code, action.locationLabel].filter(Boolean).join(' · ')}
                                                     </span>
                                                 )}
                                                 {action.result && <span className="mt-1 line-clamp-1 block text-xs text-neutral-600">Hasil: {action.result}</span>}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\ClinicalNoteRecorder;
 use App\DateRangeFilter;
+use App\DentalCatalog;
 use App\DoctorAccessService;
 use App\DoctorActivityReportQuery;
 use App\Models\Kunjungan;
@@ -56,6 +57,7 @@ class DokterTindakanController extends Controller
                     'quantity' => $item->jumlah,
                     'toothFdi' => $item->tooth_fdi,
                     'surfaces' => $item->surfaces,
+                    'locationLabel' => DentalCatalog::formatLocation($item->dental_region, $item->tooth_fdi, $item->tooth_fdis, $item->surfaces, $item->tooth_surfaces),
                     'result' => $item->execution_result,
                     'executionRole' => $item->execution_role,
                     'status' => $item->execution_status,

@@ -421,7 +421,7 @@ class ScreeningController extends Controller
                         ...$screening->dentalObservationSummary(),
                         ...array_filter($handover, fn ($value, $key): bool => str_starts_with($key, 'Observasi mukosa') || in_array($key, ['Kelainan mukosa yang ditemukan', 'Kebiasaan gigi dan mulut yang dilaporkan'], true), ARRAY_FILTER_USE_BOTH),
                         ...array_intersect_key($handover, array_flip(['Keterangan tanda bahaya lainnya', 'Keterangan kondisi sistemik lainnya', 'Keterangan pemicu lainnya', 'Keterangan infeksi lainnya', 'Keterangan obat lainnya', 'Karakter dan penjalaran nyeri', 'Hal yang mengurangi nyeri', 'Dampak nyeri pada aktivitas atau tidur', 'Observasi awal mulut dan rahang', 'Perawatan mulut dan kebiasaan sehari-hari'])),
-                        'Riwayat perawatan gigi' => $screening->riwayat_perawatan_gigi,
+                        'Riwayat perawatan gigi di luar klinik ini' => $screening->riwayat_perawatan_gigi,
                         'Kebiasaan terkait gigi dan mulut' => $handover['Kebiasaan terkait gigi dan mulut'] ?? null,
                         'Lokasi keluhan / nyeri' => $screening->lokasi_nyeri_gigi,
                         'Pemicu keluhan' => $screening->pemicu_nyeri_gigi ? implode(', ', array_map(fn (string $value): string => $value === 'lainnya' && filled($screening->pemicu_nyeri_gigi_lainnya) ? $screening->pemicu_nyeri_gigi_lainnya : $choice($value), $screening->pemicu_nyeri_gigi)) : null,

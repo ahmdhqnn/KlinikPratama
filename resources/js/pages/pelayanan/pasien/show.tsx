@@ -1306,18 +1306,25 @@ function resolveVisitActionIcon(action: Action): 'consent' | 'detail' | 'examina
 }
 
 function VisitActions({ actions }: { actions: Action[] }) {
+    const seenIcons = new Set<string>();
     return (
         <div className="flex flex-wrap items-center justify-center gap-1.5">
             {actions.map((action, index) => (
                 action.url ? (
-                    <ActionButton
-                        action={resolveVisitActionIcon(action)}
-                        asChild
-                        key={`${action.url}-${index}`}
-                        label={action.label}
-                    >
-                        {action.native ? <a href={action.url} /> : <Link href={action.url} />}
-                    </ActionButton>
+                    (() => {
+                        const icon = resolveVisitActionIcon(action);
+                        const duplicate = seenIcons.has(icon);
+                        seenIcons.add(icon);
+                        return duplicate ? (
+                            <Button asChild key={`${action.url}-${index}`} size="sm" variant="secondary">
+                                {action.native ? <a href={action.url}>{action.label}</a> : <Link href={action.url}>{action.label}</Link>}
+                            </Button>
+                        ) : (
+                            <ActionButton action={icon} asChild key={`${action.url}-${index}`} label={action.label}>
+                                {action.native ? <a href={action.url} /> : <Link href={action.url} />}
+                            </ActionButton>
+                        );
+                    })()
                 ) : (
                     <Badge className="whitespace-nowrap" key={index} variant="secondary">{action.label}</Badge>
                 )

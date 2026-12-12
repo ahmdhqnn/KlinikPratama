@@ -53,7 +53,7 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
             <DocumentRows title="Anamnesis dan riwayat kesehatan" rows={[
                 ['Keluhan utama', exam.anamnesis], ['Riwayat penyakit sekarang', exam.currentHistory], ['Keluhan lokal', exam.localComplaint],
                 ['Riwayat penyakit dahulu', exam.pastHistory], ['Riwayat keluarga', exam.familyHistory], ['Riwayat alergi', exam.allergyHistory],
-                ['Obat yang sedang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi', exam.riwayat_perawatan_gigi], ['Kebiasaan terkait gigi dan mulut', exam.kebiasaan_gigi],
+                ['Obat yang sedang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi di luar klinik ini', exam.riwayat_perawatan_gigi], ['Kebiasaan terkait gigi dan mulut', exam.kebiasaan_gigi],
                 ...summary.filter(([label]) => label === 'Riwayat sosial'),
             ]} />
             <DocumentRows title={visit.clinicType === 'gigi' ? 'Pemeriksaan gigi dan mulut' : 'Pemeriksaan fisik'} rows={[

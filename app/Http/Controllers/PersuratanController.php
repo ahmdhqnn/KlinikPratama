@@ -282,7 +282,8 @@ class PersuratanController extends Controller
         abort_unless($kunjungan->resep && $kunjungan->resep->resepObat->isNotEmpty(), 404);
         $auditRecorder->record($request, 'prescription.print', $kunjungan->pasien_id, $kunjungan->id);
 
-        $items = $kunjungan->resep->resepObat->filter(fn ($item): bool => $item->is_resep_luar || $item->farmasiResepLuar !== null)->values();
+        $allItems = ! $request->routeIs('farmasi.resep-luar.cetak') && $kunjungan->poliklinik?->jenis === 'gigi' && $request->query('cakupan') === 'semua';
+        $items = $allItems ? $kunjungan->resep->resepObat : $kunjungan->resep->resepObat->filter(fn ($item): bool => $item->is_resep_luar || $item->farmasiResepLuar !== null)->values();
         abort_unless($items->isNotEmpty(), 404, 'Resep luar belum tersedia untuk dicetak.');
 
         $document = $this->baseDocument($kunjungan, 'resep_luar', $kunjungan->resep->dokter_id ? $kunjungan->resep->dokter : $kunjungan->dokter);
@@ -292,6 +293,7 @@ class PersuratanController extends Controller
 
         return Inertia::render('persuratan/cetak', [
             'document' => $document + [
+                'prescriptionScope' => $allItems ? 'semua' : 'luar',
                 'number' => $kunjungan->resep->no_resep,
                 'date' => $kunjungan->tanggal?->locale('id')->isoFormat('D MMMM Y'),
                 'items' => $items->map(fn ($item): array => [
@@ -302,7 +304,7 @@ class PersuratanController extends Controller
                     'instructions' => $item->aturan_pakai,
                     'note' => collect([$item->catatan, $item->farmasiResepLuar ? 'Dialihkan oleh farmasi karena stok klinik kosong.' : null])->filter()->implode(' · '),
                 ])->all(),
-            ] + $this->documentReturn($request, $kunjungan, 'resep-luar', 'Kembali ke resep luar'),
+            ] + $this->documentReturn($request, $kunjungan, $allItems ? 'resep' : 'resep-luar', $allItems ? 'Kembali ke resep obat' : 'Kembali ke resep luar'),
         ]);
     }
 

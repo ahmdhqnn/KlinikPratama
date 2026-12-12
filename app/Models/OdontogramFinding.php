@@ -66,7 +66,7 @@ class OdontogramFinding extends Model
         return [
             'W' => 'Seluruh gigi',
             'M' => 'Mesial',
-            'O' => 'Oklusal',
+            'O' => 'Oklusal / insisal',
             'D' => 'Distal',
             'V' => 'Vestibular/bukal/labial',
             'L' => 'Lingual/palatal',
@@ -81,6 +81,9 @@ class OdontogramFinding extends Model
         return [
             'sound' => 'Sehat',
             'caries' => 'Karies',
+            'calculus' => 'Kalkulus / karang gigi',
+            'sensitive' => 'Gigi sensitif',
+            'extracted' => 'Sudah dicabut',
             'missing' => 'Hilang',
             'unerupted' => 'Belum erupsi',
             'fractured_crown' => 'Fraktur mahkota',
@@ -107,8 +110,8 @@ class OdontogramFinding extends Model
     public static function findingGroups(): array
     {
         return [
-            'Kondisi fisik, erupsi & posisi' => ['sound', 'missing', 'unerupted', 'partial_erupted', 'impacted', 'retained_primary', 'malposition', 'anomaly'],
-            'Kerusakan & kondisi pulpa' => ['caries', 'fractured_crown', 'root_remnant', 'non_vital'],
+            'Kondisi fisik, erupsi & posisi' => ['sound', 'missing', 'extracted', 'unerupted', 'partial_erupted', 'impacted', 'retained_primary', 'malposition', 'anomaly'],
+            'Kerusakan & kondisi pulpa' => ['calculus', 'sensitive', 'caries', 'fractured_crown', 'root_remnant', 'non_vital'],
             'Restorasi & riwayat perawatan' => ['restored', 'temporary_restoration', 'sealant', 'root_canal', 'crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'],
         ];
     }
@@ -116,6 +119,6 @@ class OdontogramFinding extends Model
     /** @return list<string> */
     public static function wholeToothFindings(): array
     {
-        return ['missing', 'unerupted', 'partial_erupted', 'impacted', 'retained_primary', 'malposition', 'anomaly', 'non_vital', 'root_canal', 'crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'];
+        return ['missing', 'extracted', 'unerupted', 'partial_erupted', 'impacted', 'retained_primary', 'malposition', 'anomaly', 'non_vital', 'root_canal', 'crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'];
     }
 }

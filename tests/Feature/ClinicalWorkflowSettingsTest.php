@@ -137,6 +137,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
                 'gigi_associated_symptoms' => 'nonaktif',
                 'gigi_arrival_condition' => 'perawat',
                 'gigi_mucosa_observation' => 'dokter',
+                'gigi_extra_fields' => 'perawat',
                 'gigi_additional_assessment' => 'nonaktif',
                 'gigi_nursing_diagnosis' => 'nonaktif',
                 'gigi_dhe' => 'nonaktif',
@@ -158,6 +159,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('nonaktif', $saved['umum_arrival_condition']);
         $this->assertSame('nonaktif', $saved['umum_nutrition_needs']);
         $this->assertSame('lengkap', $saved['umum_anthropometry_mode']);
+        $this->assertSame('perawat', $saved['gigi_extra_fields']);
         $this->assertSame('perawat', $saved['gigi_pain_details']);
         $this->assertSame('nonaktif', $saved['gigi_associated_symptoms']);
         $this->assertSame('perawat', $saved['gigi_arrival_condition']);

@@ -111,6 +111,17 @@ class DentalAssessment
                 $parts[] = ($key === 'icdas' ? 'ICDAS ' : '').$options[$details[$key]];
             }
         }
+        $tests = [];
+        foreach (['vitality' => 'Termal / sensibilitas pulpa', 'percussion' => 'Perkusi', 'palpation' => 'Palpasi', 'mobility' => 'Mobilitas'] as $key => $label) {
+            $value = $details[$key] ?? null;
+            if (in_array($value, ['positive', 'negative', 'M0', 'M1', 'M2', 'M3'], true)) {
+                $tests[] = $label.' ('.($key === 'mobility' ? $value : ($value === 'positive' ? '+' : '−')).')';
+            }
+        }
+        $testSummary = $tests ? 'Tes klinis: '.implode(', ', $tests).'.' : null;
+        if ($testSummary && ! str_contains($details['assessment'] ?? '', $testSummary)) {
+            $parts[] = $testSummary;
+        }
         if (filled($details['assessment'] ?? null)) {
             $parts[] = $details['assessment'];
         }

@@ -162,6 +162,10 @@ class ProcedureConsentService
             $plan['tooth_fdis'] = array_values($procedure->tooth_fdis);
         }
 
+        if (! empty($procedure->tooth_surfaces)) {
+            $plan['tooth_surfaces'] = $procedure->tooth_surfaces;
+        }
+
         return $plan;
     }
 

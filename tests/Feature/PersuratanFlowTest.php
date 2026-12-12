@@ -221,6 +221,23 @@ class PersuratanFlowTest extends TestCase
         $this->get(route('persuratan.index'))->assertInertia(fn (Assert $page) => $page->where('referrals.data.0.status', 'selesai'));
     }
 
+    public function test_dental_doctor_can_print_all_prescribed_items_without_expanding_external_prescription_scope(): void
+    {
+        [$doctorUser, , $visit] = $this->visitFixture();
+        $visit->poliklinik->update(['jenis' => 'gigi']);
+        $prescription = Resep::create(['kunjungan_id' => $visit->id, 'dokter_id' => $visit->dokter_id, 'no_resep' => 'RX-DENTAL-ALL', 'status' => 'menunggu']);
+        foreach ([false, true] as $external) {
+            ResepObat::create(['resep_id' => $prescription->id, 'nama_obat' => $external ? 'Obat luar' : 'Obat klinik', 'jumlah' => 3, 'satuan' => 'tablet', 'aturan_pakai' => 'Sesuai resep uji', 'jenis' => 'jadi', 'is_resep_luar' => $external, 'stok_dikurangi' => false]);
+        }
+        $url = route('persuratan.resep.cetak', $visit);
+        $this->actingAs($doctorUser)->get($url.'?asal=pemeriksaan&cakupan=semua')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('document.prescriptionScope', 'semua')->has('document.items', 2));
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('document.prescriptionScope', 'luar')->has('document.items', 1)->where('document.items.0.name', 'Obat luar'));
+        $otherDoctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
+        $this->createDoctor($otherDoctor, 'DOK-DENTAL-OTHER');
+        $this->actingAs($otherDoctor)->get($url.'?cakupan=semua')->assertNotFound();
+    }
+
     public function test_doctor_can_print_external_prescription_but_cannot_read_another_doctors_documents(): void
     {
         [$doctorUser, , $visit] = $this->visitFixture();

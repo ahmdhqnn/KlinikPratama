@@ -502,7 +502,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
 
                                     <WorkflowSettingRow
                                         badge="Default: Perawat"
-                                        description="Riwayat perawatan gigi dan kebiasaan pasien. Riwayat infeksi berada di bagian riwayat kesehatan inti dan tidak dipengaruhi pilihan ini."
+                                        description="Riwayat perawatan gigi di luar klinik ini dan kebiasaan pasien."
                                         error={wfErrors['clinical_workflow.gigi_dental_history']}
                                         htmlFor="wf-gigi-dental-history"
                                         title="Riwayat perawatan & kebiasaan gigi mulut"
@@ -532,6 +532,12 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         </Select>
                                     </WorkflowSettingRow>
 
+                                    <WorkflowSettingRow badge="Default: Nonaktif" description="Tampilkan rincian tambahan pada formulir perawat gigi. Isian yang sudah tersimpan tetap ditampilkan untuk ditinjau." error={wfErrors['clinical_workflow.gigi_extra_fields']} htmlFor="wf-gigi-extra-fields" title="Isian tambahan pengkajian gigi">
+                                        <Select id="wf-gigi-extra-fields" value={workflowForm.data.clinical_workflow.gigi_extra_fields} onChange={event => updateWorkflowKey('gigi_extra_fields', event.target.value as NurseOptionalAssignment)}>
+                                            {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        </Select>
+                                    </WorkflowSettingRow>
+
                                     <WorkflowSettingRow badge="Default: Perawat" description="Pilihan diagnosis asuhan kesehatan gigi dan mulut berdasarkan hasil pengkajian perawat." error={wfErrors['clinical_workflow.gigi_nursing_diagnosis']} htmlFor="wf-gigi-nursing-diagnosis" title="Diagnosis asuhan kesehatan gigi dan mulut">
                                         <Select id="wf-gigi-nursing-diagnosis" value={workflowForm.data.clinical_workflow.gigi_nursing_diagnosis} onChange={event => updateWorkflowKey('gigi_nursing_diagnosis', event.target.value as NurseOptionalAssignment)}>
                                             {nurseOptionalOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -546,7 +552,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
 
                                     <WorkflowSettingRow
                                         badge="Default: Hanya Lengkap"
-                                        description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis pada pengkajian perawat gigi."
+                                        description="Berat badan, tinggi badan, dan perhitungan Indeks Massa Tubuh (IMT) pada pengkajian perawat gigi."
                                         error={wfErrors['clinical_workflow.gigi_anthropometry_mode']}
                                         htmlFor="wf-gigi-anthropometry"
                                         title="Tampilan antropometri perawat"
@@ -578,7 +584,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        badge="Default: Opsional"
+                                        badge="Default: Sesuai kebutuhan"
                                         description="Menentukan apakah 6 rincian karies (aktivitas, lokasi, kedalaman, pulpa, periapikal, penilaian) wajib diisi sebelum finalisasi."
                                         error={wfErrors['clinical_workflow.gigi_caries_details_required']}
                                         htmlFor="wf-gigi-caries-details"
@@ -589,7 +595,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                             onChange={(event) => updateWorkflowKey('gigi_caries_details_required', event.target.value === '1')}
                                             value={workflowForm.data.clinical_workflow.gigi_caries_details_required ? '1' : '0'}
                                         >
-                                            <option value="0">Opsional (dapat dibuka bila diperlukan)</option>
+                                            <option value="0">Sesuai kebutuhan pemeriksaan</option>
                                             <option value="1">Wajib lengkap pada setiap temuan karies</option>
                                         </Select>
                                     </WorkflowSettingRow>
@@ -616,7 +622,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                         description="Mengizinkan dokter gigi memfinalisasi kunjungan meski ada diagnosa atau tindakan manual tanpa kode ICD-10/ICD-9-CM (ditandai sebagai manual di audit/RME)."
                                         error={wfErrors['clinical_workflow.gigi_allow_manual_coding']}
                                         htmlFor="wf-gigi-manual-coding"
-                                        title="Keluwesan finalisasi diagnosa/tindakan manual"
+                                        title="Finalisasi diagnosis dan tindakan manual"
                                     >
                                         <Select
                                             id="wf-gigi-manual-coding"

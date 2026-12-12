@@ -1,3 +1,4 @@
+import { procedurePlanLocation, type DentalProcedurePlanLocation } from '@/lib/dental-procedure-location';
 import { FilePreviewButton } from '@/components/ui/file-preview';
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
 
@@ -49,7 +50,7 @@ type Explanation = {
 export interface ProcedureConsentProps {
     onSaved?: () => void;
     visit: { id: number; patient: string; medicalRecordNumber: string };
-    procedure: {
+    procedure: DentalProcedurePlanLocation & {
         id: number;
         name: string;
         code: string | null;
@@ -357,9 +358,7 @@ export default function ProcedureConsent({
                                     Lokasi / jumlah
                                 </dt>
                                 <dd className="mt-1 text-sm text-neutral-900">
-                                    {procedure.tooth
-                                        ? `Gigi ${procedure.tooth} · `
-                                        : ""}
+                                    {procedurePlanLocation(procedure) ? `${procedurePlanLocation(procedure)} · ` : ''}
                                     {procedure.quantity} kali
                                 </dd>
                             </div>
@@ -553,7 +552,7 @@ export default function ProcedureConsent({
                                                     explanation: {
                                                         ...data.explanation,
                                                         indication: data.explanation.indication || (diagnosisSuggestion ? `Diagnosis utama: ${diagnosisSuggestion}\n` : ""),
-                                                        method: data.explanation.method || [procedure.name, procedure.tooth ? `Gigi ${procedure.tooth}` : null].filter(Boolean).join(" · "),
+                                                        method: data.explanation.method || [procedure.name, procedurePlanLocation(procedure)].filter(Boolean).join(" · "),
                                                     },
                                                 }))}>Ambil diagnosis dan rencana tercatat</Button>
                                             </div>

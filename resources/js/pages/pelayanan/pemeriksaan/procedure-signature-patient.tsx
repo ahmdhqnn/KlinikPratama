@@ -1,3 +1,4 @@
+import { procedurePlanLocation, type DentalProcedurePlanLocation } from '@/lib/dental-procedure-location';
 import { clinicBrand } from '@/components/clinic-brand';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,7 +21,7 @@ export interface SnapshotData {
     representative_verification?: string | null;
     decision: 'accepted' | 'refused' | 'withdrawn';
     reason?: string | null;
-    plan: {
+    plan: DentalProcedurePlanLocation & {
         name: string;
         tooth?: string | null;
         quantity: number;
@@ -209,7 +210,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
                         <>
                             <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5">
                                 <p className="text-base font-semibold text-neutral-950">
-                                    {snapshot.plan.name} {snapshot.plan.tooth ? `· Gigi ${snapshot.plan.tooth}` : ''}
+                                    {snapshot.plan.name} {procedurePlanLocation(snapshot.plan) ? `· ${procedurePlanLocation(snapshot.plan)}` : ''}
                                 </p>
                                 <p className="mt-1 text-sm text-neutral-600">
                                     Jumlah {snapshot.plan.quantity}{snapshot.plan.code ? ` · Kode ${snapshot.plan.code}` : ''}

@@ -10,6 +10,121 @@ import { createServer } from 'vite';
 
 let server;
 
+test('dental audit: stepper starts on SOAP and shows only one panel after starting the visit', async () => {
+    const waiting = await renderPage('pelayanan/pemeriksaan/show', examinationProps('gigi', { examination: null }));
+    assert.match(waiting, /Mulai pemeriksaan/);
+    assert.doesNotMatch(waiting, /id="dental-steps"/);
+    const props = examinationProps('gigi');
+    const html = await renderPage('pelayanan/pemeriksaan/show', props);
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(new Set(ids).size, ids.length);
+    const panels = ['section-anamnesis', 'section-odontogram', 'section-treatment-medication', 'section-confirmation'];
+    for (const id of panels) {
+        assert.ok(html.includes(`aria-controls="${id}"`));
+        const tag = html.match(new RegExp(`<section[^>]*id="${id}"[^>]*>`))?.[0];
+        assert.ok(tag, id);
+        assert.equal(tag.includes('hidden=""'), id !== panels[0]);
+    }
+    assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /Pemeriksaan dimulai|Gol\. |Ambil kunjungan/);
+    assert.match(html, /Catatan Klinis \(SOAP\)/);
+    for (const field of ['dental-anamnesis', 'dental-objective', 'dental-assessment', 'dental-notes', 'dental-diagnosis-preset']) assert.ok(ids.includes(field));
+    assert.match(html, /Input manual/);
+    assert.match(html, /dental-rx-signa[^>]*><\/textarea>|id="dental-rx-signa"[^>]*value=""/);
+    props.visit.examination.findingDraft = { tooth_fdi: '46', surfaces: ['O'], finding_code: 'caries', notes: 'Draf belum dikonfirmasi' };
+    const restored = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(restored, /aria-current="step" aria-controls="section-odontogram"/);
+    assert.match(restored, /id="section-anamnesis" hidden=""/);
+    assert.match(restored, /Peta Gigi/);
+});
+
+test('dental audit: SOAP has five sections and never copies the nurse objective', async () => {
+    const props = examinationProps('gigi');
+    props.visit.examination.physicalExam = null;
+    props.visit.examination.extraoralExam = null;
+    props.visit.examinationFormDefaults.pemeriksaan_ekstraoral = 'Temuan perawat tidak disalin';
+    const html = await renderPage('pelayanan/pemeriksaan/show', props);
+    const soap = html.slice(html.indexOf('id="section-anamnesis"'), html.indexOf('id="section-odontogram"'));
+    for (const label of ['Subjektif (S)', 'Objektif (O)', 'Asesmen (A)', 'Rencana (P)', 'Diagnosis']) assert.ok(soap.includes(label), label);
+    assert.doesNotMatch(soap, /Tindakan perawatan selanjutnya|Cakupan kunjungan|Normal setelah diperiksa|Keterangan tambahan|Edukasi kesehatan|Temuan perawat tidak disalin|Skor OHI/);
+    assert.match(soap, /id="dental-objective"[^>]*><\/textarea>/);
+    assert.doesNotMatch(html, /max-w-6xl/);
+    assert.match(html, /Ringkasan pengkajian/);
+    assert.doesNotMatch(html, /Lokasi gigi \/ rahang|Gunakan Gigi/);
+});
+
+test('dental audit: surface chart uses all 52 FDI teeth and colors each recorded surface', async () => {
+    const { DentalSurfaceChart, toothSurfaces } = await server.ssrLoadModule('/resources/js/components/odontogram/dental-surface-chart.tsx');
+    const html = renderToString(createElement(DentalSurfaceChart, {
+        findings: [{ toothFdi: '46', surface: 'O', findingCode: 'caries', notes: null }],
+        findingLabels: { caries: 'Karies', sound: 'Sehat' }, surfaceLabels: { O: 'Oklusal' }, selectedTooth: '46', onSelect() {},
+    }));
+    assert.equal((html.match(/aria-label="Pilih seluruh gigi /g) ?? []).length, 52);
+    assert.equal((html.match(/<polygon /g) ?? []).length, 260);
+    assert.match(html, /fill="#ef4444"/);
+    assert.match(html, /Pilih Oklusal gigi 46 · Karies/);
+    assert.equal(toothSurfaces('16')[0].code, 'D');
+    assert.equal(toothSurfaces('26')[0].code, 'M');
+    assert.equal(toothSurfaces('36')[2].code, 'L');
+    assert.equal(toothSurfaces('46')[3].code, 'V');
+    assert.equal(toothSurfaces('11')[4].label, 'Insisal');
+    assert.equal(toothSurfaces('51')[4].label, 'Insisal');
+    assert.equal(toothSurfaces('16')[4].label, 'Oklusal');
+    assert.notEqual(toothSurfaces('11')[0].points, toothSurfaces('16')[0].points);
+    assert.equal(toothSurfaces('11')[2].label, 'Labial');
+    assert.equal(toothSurfaces('16')[2].label, 'Bukal');
+    assert.equal(toothSurfaces('31')[2].label, 'Lingual');
+    assert.equal(toothSurfaces('11')[3].label, 'Palatal');
+    assert.match(html, /Pilih Insisal gigi 11/);
+    assert.doesNotMatch(html, /Pilih Oklusal gigi 11/);
+});
+
+test('dental audit: nurse assessment keeps core sections open and separates medication from maternal status', async () => {
+    const html = await renderPage('pelayanan/screening/show', {
+        visit: { id: 11, number: 'UJI-11', status: 'screening', clinicType: 'gigi', clinic: 'Poli Gigi', startedAt: '12/12/2026 09:00',
+            patient: { name: 'Pasien Sintetis', gender: 'P', medicalRecordNumber: 'UJI-11', age: 30 },
+            screening: { status_riwayat_obat: 'ada', riwayat_obat: 'Obat rutin sintetis', dental_medication_categories: ['antiplatelet'], status_kehamilan: 'belum_diketahui' },
+        }, staff: [], canSelectStaff: false, currentStaff: 'TGM Uji',
+        workflowSettings: { gigi_nursing_diagnosis: 'perawat', gigi_dental_history: 'perawat', gigi_dhe: 'perawat', gigi_pain_details: 'dokter' },
+    });
+    assert.doesNotMatch(html, /role="tablist"|Pengkajian sistem tubuh/);
+    assert.match(html, /Lokasi keluhan gigi \/ gusi/);
+    assert.match(html, /Skala nyeri/);
+    assert.match(html, /Obat rutin sintetis/);
+    assert.match(html, /Status kehamilan/);
+    assert.match(html, /Diagnosis asuhan kesehatan gigi dan mulut/);
+    assert.doesNotMatch(html, /Kondisi awal dan triase|Isian tambahan<\/button>/);
+    assert.ok(html.indexOf('Pelaksanaan DHE') < html.indexOf('Ringkasan dan serah terima'));
+    assert.match(html, /id="dhe_status-ya"/, 'DHE fields are open on initial render');
+    assert.ok(html.indexOf('id="dental-nurse-vitals"') < html.indexOf('id="dental-nurse-history"'));
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(ids.length, new Set(ids).size, 'No duplicate input IDs in the nurse form');
+});
+
+test('dental audit: odontogram can select multiple procedure targets without presenting them as recorded findings', async () => {
+    const { DentalSurfaceChart } = await server.ssrLoadModule('/resources/js/components/odontogram/dental-surface-chart.tsx');
+    const html = renderToString(createElement(DentalSurfaceChart, {
+        findings: [], findingLabels: { caries: 'Karies', sound: 'Sehat' }, surfaceLabels: {}, selectedTooth: '',
+        selectionMode: true, selectedTeeth: ['11', '46'], onSelect() {}, onToggleTooth() {},
+    }));
+    assert.match(html, /aria-pressed="true"[^>]*aria-label="Pilih elemen gigi 11"/);
+    assert.match(html, /aria-pressed="true"[^>]*aria-label="Pilih elemen gigi 46"/);
+    assert.match(html, /aria-pressed="false"[^>]*aria-label="Pilih elemen gigi 21"/);
+    assert.match(html, /tanpa mengubah kondisi odontogram/);
+    assert.doesNotMatch(html, /fill="#ef4444"/);
+});
+
+test('dental audit: procedure targets expose diagram selection without shared surface or text entry controls', async () => {
+    const { DentalLocationPicker } = await server.ssrLoadModule('/resources/js/components/pemeriksaan/dental-location-picker.tsx');
+    const html = renderToString(createElement(DentalLocationPicker, { mode: 'teeth', value: { region: null, toothFdis: ['12', '51'], surfaces: [] }, onChange() {} }));
+    assert.match(html, /Pilih dari diagram/);
+    assert.match(html, /Gigi <!-- -->12/);
+    assert.match(html, /Gigi <!-- -->51/);
+    assert.doesNotMatch(html, /<input|O \/ I|Terpilih:|Permukaan/);
+    const page = await renderPage('pelayanan/pemeriksaan/show', examinationProps('gigi'));
+    assert.doesNotMatch(page, /\(opsional\)|dental-treatment-heading|Catat tindakan berdasarkan pemeriksaan dan odontogram/);
+});
+
 test('password fields expose one accessible visibility control, including login', async () => {
     const { Input } = await server.ssrLoadModule('/resources/js/components/ui/input.tsx');
     const html = renderToString(createElement(Input, { id: 'password-test', type: 'password', value: 'synthetic', onChange() {} }));
@@ -19,6 +134,7 @@ test('password fields expose one accessible visibility control, including login'
     assert.match(html, /aria-pressed="false"/);
     const login = await renderPage('auth/login', {});
     assert.equal((login.match(/aria-label="Tampilkan kata sandi atau PIN"/g) ?? []).length, 1);
+    assert.match(login, /aria-label="Tampilkan kata sandi atau PIN"[^>]*aria-pressed="false"/);
     assert.doesNotMatch(login, /data-password-toggle/);
 });
 
@@ -448,6 +564,15 @@ for (const service of ['umum', 'gigi']) {
         props.initialTab = service === 'gigi' ? 'odontogram' : 'pemeriksaan';
         props.visit.screening = { dentalPainTriggers: [], dentalMedicalRisks: [], dentalInfectionHistory: [], ...props.visit.screening, summary: { 'Masalah / kebutuhan teridentifikasi': 'Perlu evaluasi nyeri', 'Tindakan awal sesuai kewenangan': 'Posisi pasien dibuat nyaman' } };
         const html = await renderPage('pelayanan/pemeriksaan/show', props);
+        if (service === 'gigi') {
+            assert.match(html, /Ringkasan pengkajian awal perawat/);
+            assert.match(html, /Perlu evaluasi nyeri/);
+            assert.match(html, /<textarea[^>]*id="dental-notes"/);
+            assert.equal((html.match(/id="dental-notes"/g) ?? []).length, 1);
+            assert.match(html, /Konfirmasi &amp; Simpan/);
+            assert.doesNotMatch(html, /role="tablist"/);
+            return;
+        }
         assert.match(html, /Tampilkan acuan perawat/);
         assert.match(html, /Perlu evaluasi nyeri/);
         assert.match(html, /<textarea[^>]*id="catatan"/);
@@ -591,7 +716,7 @@ test('general screening keeps inherited family history clear and separates optio
     assert.match(html, /rounded-xl border border-neutral-200 bg-neutral-50\/60 p-4 sm:p-5/);
 });
 
-test('dental stored history follows dental fields without repeating general hospitalization history', async () => {
+test('dental stored history follows current dental fields and hides obsolete infection history', async () => {
     const html = await renderPage('pelayanan/screening/show', {
         visit: {
             id: 12, number: 'K-GIGI', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji',
@@ -603,9 +728,12 @@ test('dental stored history follows dental fields without repeating general hosp
     });
     const history = html.slice(html.indexOf('Riwayat tersimpan'), html.indexOf('Tingkat detail pengkajian'));
     assert.match(history, /Riwayat penyakit:.*Diabetes/);
-    assert.match(history, /Riwayat infeksi:/);
+    assert.doesNotMatch(history, /Riwayat infeksi:/);
     assert.match(history, /Penggunaan obat:/);
-    assert.match(history, /Riwayat perawatan gigi:.*Pencabutan gigi/);
+    assert.match(history, /Riwayat perawatan gigi di luar klinik ini:.*Pencabutan gigi/);
+    assert.match(history, /border-t border-neutral-200/);
+    assert.doesNotMatch(history, /\[&gt;p\]:border-b/);
+    assert.match(history, /Keterangan penunjang/);
     assert.match(history, /Kebiasaan:.*Merokok/);
     assert.doesNotMatch(history, /Rawat inap:|Pernah menjalani operasi:|Kondisi khusus:/);
     assert.doesNotMatch(html, /Ringkasan observasi mukosa mulut/);
@@ -643,6 +771,21 @@ for (const clinicType of ['umum', 'gigi']) {
             visit: { id: 1, number: 'K-001', status: 'menunggu', clinic: `Poli ${clinicType}`, clinicType, doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-001', gender: 'P', age: 35, bloodType: null, allergyHistory: 'Penisilin' }, screening: { riwayat_alergi: 'Penisilin', status_riwayat_penyakit: 'ada', riwayat_penyakit: 'Hipertensi' }, triage: null, priority: null, printUrl: null, startedAt: null },
             staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
         });
+        if (clinicType === 'gigi') {
+            for (const id of ['dental-nurse-complaint', 'dental-nurse-vitals', 'dental-nurse-history', 'dental-nurse-diagnosis', 'section-handover', 'section-dhe', 'section-attachments']) assert.match(html, new RegExp(`id="${id}"`));
+            assert.ok(html.indexOf('id="dental-nurse-vitals"') < html.indexOf('id="dental-nurse-history"'));
+            assert.match(html, /Penisilin/);
+            assert.match(html, /id="risiko_medis_gigi-hipertensi"/);
+            assert.match(html, /id="status_kehamilan-hamil"/);
+            assert.match(html, /id="status_menyusui-ya"/);
+            assert.match(html, /Simpan &amp; kirim ke dokter/);
+            assert.match(html, />Simpan draf</);
+            assert.match(html, /Tampilkan isian tambahan/);
+            assert.doesNotMatch(html, /role="tablist"|Pengkajian sistem tubuh|value="120"|value="80"|value="36.5"/);
+            const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+            assert.equal(new Set(ids).size, ids.length);
+            return;
+        }
         assert.match(html, /id="section-ringkas"/);
         const assessment = html.slice(html.indexOf('id="section-ringkas"'));
         assert.ok(assessment.indexOf('Keluhan dan informasi pasien') < assessment.indexOf('Riwayat kesehatan umum'));
@@ -762,10 +905,10 @@ test('compact screening retains saved answers and requires clarification of unkn
     assert.match(html, /0 tahun/);
     assert.match(html, /id="keluhan_tambahan"[^>]*>Nyeri saat mengunyah</);
     assert.match(html, /id="spo2"[^>]*value="98"/);
-    assert.match(html, /id="section-ringkas"/);
-    assert.match(html, /id="status_riwayat_penyakit-belum_diketahui"/);
+    assert.match(html, /id="dental-nurse-history"/);
+    assert.match(html, /id="risiko_medis_gigi-belum_diketahui"/);
     assert.match(html, /id="triase_perawat"/);
-    assert.match(html, /Riwayat penyakit yang pernah atau sedang dialami/);
+    assert.match(html, /Riwayat penyakit/);
     assert.match(html, /id="catatan_medis_gigi"[^>]*required=""/);
     assert.match(html, /id="lokasi_nyeri_gigi"[^>]*value="Geraham kiri bawah"/);
     assert.match(html, /<textarea[^>]*id="durasi_keluhan_gigi"[^>]*>Saat mengunyah<\/textarea>/);
@@ -2100,9 +2243,11 @@ test('dental nurse observation exposes explicit unknown answers and an immediate
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
     assert.match(html, /Observasi wajah dan mukosa mulut/);
-    assert.match(html, /Kondisi awal dan triase/, 'dental triage is available in compact mode');
-    assert.equal((html.match(/id="kesadaran-sadar"/g) ?? []).length, 1);
-    assert.match(html, /id="triase_perawat"/);
+    assert.doesNotMatch(html, /Kondisi awal dan triase|id="kesadaran-sadar"|id="triase_perawat"/);
+    assert.doesNotMatch(html, /id="lingkar_perut"/);
+    assert.match(html, /Lokasi keluhan gigi/);
+    assert.match(html, /Skala nyeri/);
+    assert.match(html, /Sumber informasi/);
     assert.match(html, /Simetri wajah/);
     assert.match(html, /Belum dapat dinilai/);
     assert.match(html, /role="alert"[^>]*>Perlu respons segera/);
@@ -5854,4 +5999,56 @@ test('doctor examination keeps patient navigation and action defaults clear in b
     const unclaimed = await renderPage('pelayanan/pemeriksaan/show', examinationProps('umum', { canClaim: true }));
     assert.doesNotMatch(unclaimed, /href="\/pelayanan\/pasien\/1"/);
     assert.match(unclaimed, /Ambil kunjungan terlebih dahulu untuk membuka profil pasien/);
+});
+
+
+test('odontogram action sync keeps every target and never reapplies cleared prefill', async () => {
+    const { syncProcedureTeeth, safeDentalFindings } = await server.ssrLoadModule('/resources/js/lib/dental-procedure-location.ts');
+    const findings = [null, { toothFdi: '16', surface: 'M', findingCode: 'caries' }, { toothFdi: '64', surface: 'O', findingCode: 'caries' }];
+    assert.deepEqual(syncProcedureTeeth(['16', '64', '23', '16'], {}, findings), { 16: ['M'], 64: ['O'], 23: [] });
+    assert.deepEqual(syncProcedureTeeth(['16', '64'], { 16: [], 23: ['D'] }, findings), { 16: [], 64: ['O'] });
+    assert.deepEqual(syncProcedureTeeth([], { 16: ['M'] }, findings), {});
+    assert.deepEqual(safeDentalFindings(null), []);
+    assert.deepEqual(safeDentalFindings(undefined), []);
+    const props = examinationProps('gigi');
+    props.visit.odontogram = null;
+    const html = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(html, /Tindakan medis/);
+});
+
+
+test('odontogram procedure events synchronize chips, editable per-tooth prefill and submitted payload', async () => {
+    const ts = await import('typescript');
+    const source = readFileSync(new URL('../resources/js/components/pemeriksaan/dental-quick-procedure.tsx', import.meta.url), 'utf8');
+    const ast = ts.createSourceFile('procedure.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const component = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'DentalQuickProcedure');
+    const code = ts.transpileModule(component.getText(ast).replace(/^export /, ''), { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ESNext } }).outputText;
+    const helpers = await server.ssrLoadModule('/resources/js/lib/dental-procedure-location.ts');
+    const { toothSurfaceLabel } = await server.ssrLoadModule('/resources/js/components/odontogram/dental-surface-chart.tsx');
+    let state = [], cursor = 0, payload;
+    const form = { data: null, errors: {}, setData(key, value) { this.data = typeof key === 'function' ? key(this.data) : { ...this.data, [key]: value }; }, transform(fn) { this.transformer = fn; }, post() { payload = this.transformer(this.data); } };
+    const scope = { ...helpers, toothSurfaceLabel, React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat(Infinity).filter(Boolean) } }) }, useState(initial) { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; }, useEffect() {}, useMemo: fn => fn(), useForm(initial) { form.data ??= initial; return form; } };
+    for (const node of ast.statements.filter(ts.isImportDeclaration)) for (const item of node.importClause?.namedBindings?.elements ?? []) if (!(item.name.text in scope)) scope[item.name.text] = item.name.text;
+    const Component = runInNewContext(code + '; DentalQuickProcedure;', scope);
+    const props = { selectedTeeth: ['16', '64'], findings: [{ toothFdi: '16', surface: 'M', findingCode: 'caries' }, { toothFdi: '64', surface: 'O', findingCode: 'caries' }], findingLabels: { caries: 'Karies' }, visitId: 1, editable: true, masterTreatments: [{ id: 1, name: 'Tambal', defaultDentalRegion: 'tooth' }], catalogProcedures: [], recordedProcedures: [] };
+    const render = () => { cursor = 0; return Component(props); };
+    const nodes = tree => tree && typeof tree === 'object' ? [tree, ...(tree.props?.children ?? []).flatMap(nodes)] : [];
+    const find = predicate => { const value = nodes(render()).find(predicate); assert.ok(value); return value; };
+    const button = label => find(node => node.type === 'Button' && node.props.children.join('').includes(label));
+    find(node => node.type === 'SearchSelect').props.onChange('1');
+    assert.deepEqual(JSON.parse(JSON.stringify(form.data.tooth_fdis)), ['16', '64']);
+    assert.deepEqual(JSON.parse(JSON.stringify(form.data.tooth_surfaces)), { 16: ['M'], 64: ['O'] });
+    button('Kosongkan permukaan 16').props.onClick();
+    props.selectedTeeth = ['16', '64', '23'];
+    button('Ambil elemen').props.onClick();
+    assert.deepEqual(JSON.parse(JSON.stringify(form.data.tooth_surfaces)), { 16: [], 64: ['O'], 23: [] });
+    find(node => node.props?.['aria-label'] === 'Gigi 23: Distal').props.onClick();
+    find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(JSON.parse(JSON.stringify(payload.tooth_surfaces)), { 16: [], 64: ['O'], 23: ['D'] });
+    assert.equal(payload.surfaces, null);
+    assert.deepEqual(JSON.parse(JSON.stringify(payload.tooth_fdis)), ['16', '64', '23']);
+    props.selectedTeeth = [];
+    button('Ambil elemen').props.onClick();
+    assert.deepEqual(JSON.parse(JSON.stringify(form.data.tooth_fdis)), []);
+    assert.deepEqual(JSON.parse(JSON.stringify(form.data.tooth_surfaces)), {});
 });

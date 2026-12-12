@@ -51,7 +51,7 @@ class DoctorActivityExport extends SafeSpreadsheetValueBinder implements FromQue
                 $visit?->pasien?->nama, $visit?->poliklinik?->nama,
                 $record->nama_tindakan ?: $record->nama_tindakan_manual ?: $record->tindakan?->nama,
                 $record->kode_icd9cm,
-                DentalCatalog::formatLocation($record->dental_region, $record->tooth_fdi, $record->tooth_fdis, $record->surfaces),
+                DentalCatalog::formatLocation($record->dental_region, $record->tooth_fdi, $record->tooth_fdis, $record->surfaces, $record->tooth_surfaces),
                 $record->jumlah,
                 $record->execution_role === 'perawat' ? 'Perawat' : 'Dokter',
                 $record->execution_status === 'completed' ? 'Selesai' : ($record->execution_role === 'perawat' ? 'Menunggu tindakan perawat' : 'Belum difinalisasi'),

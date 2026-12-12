@@ -37,6 +37,7 @@ class ClinicalWorkflowSettings
             'gigi_arrival_condition' => 'nonaktif',
             'gigi_mucosa_observation' => 'dokter',
             'gigi_dental_history' => 'perawat',
+            'gigi_extra_fields' => 'nonaktif',
             'gigi_additional_assessment' => 'nonaktif',
             'gigi_nursing_diagnosis' => 'perawat',
             'gigi_dhe' => 'perawat',
@@ -75,6 +76,7 @@ class ClinicalWorkflowSettings
             'gigi_arrival_condition' => ['nonaktif', 'perawat'],
             'gigi_mucosa_observation' => ['perawat', 'dokter', 'keduanya', 'nonaktif'],
             'gigi_dental_history' => ['perawat', 'nonaktif'],
+            'gigi_extra_fields' => ['perawat', 'nonaktif'],
             'gigi_additional_assessment' => ['perawat', 'nonaktif'],
             'gigi_nursing_diagnosis' => ['perawat', 'nonaktif'],
             'gigi_dhe' => ['perawat', 'nonaktif'],
@@ -163,7 +165,7 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
-        $optionalKeys = ['gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent', 'umum_associated_symptoms', 'gigi_associated_symptoms', 'umum_arrival_condition', 'gigi_arrival_condition'];
+        $optionalKeys = ['gigi_extra_fields', 'gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent', 'umum_associated_symptoms', 'gigi_associated_symptoms', 'umum_arrival_condition', 'gigi_arrival_condition'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],

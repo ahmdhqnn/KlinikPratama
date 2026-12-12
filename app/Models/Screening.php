@@ -238,6 +238,10 @@ class Screening extends Model
         if ($this->dental_vitals_unmeasurable || $this->vitals_unmeasurable) {
             return $recorded > 0 ? 'Sebagian TTV tidak dapat diukur' : 'TTV tidak dapat diukur';
         }
+        if ($this->td_sistole !== null && $this->td_diastole !== null && $this->suhu !== null
+            && $this->kunjungan?->poliklinik?->jenis === 'gigi') {
+            return 'Tekanan darah dan suhu tercatat';
+        }
 
         return $recorded > 0 ? 'Pengukuran TTV belum lengkap' : null;
     }
@@ -345,7 +349,7 @@ class Screening extends Model
                 : null,
             'Observasi awal' => $this->pemeriksaan_fisik,
             ...$this->dentalObservationSummary(),
-            'Riwayat perawatan gigi' => $this->riwayat_perawatan_gigi,
+            'Riwayat perawatan gigi di luar klinik ini' => $this->riwayat_perawatan_gigi,
             'Kebiasaan terkait gigi dan mulut' => $this->kebiasaan_gigi_opsi ? implode(', ', array_map(fn (string $value): string => self::ORAL_HABITS[$value] ?? $value, $this->kebiasaan_gigi_opsi)).(filled($this->kebiasaan_gigi) ? ' — '.$this->kebiasaan_gigi : '') : $this->kebiasaan_gigi,
             'Lokasi keluhan / nyeri' => $this->lokasi_nyeri_gigi,
             'Pemicu keluhan' => $choices($this->pemicu_nyeri_gigi),
@@ -355,7 +359,9 @@ class Screening extends Model
             'Catatan untuk dokter gigi' => $this->catatan_medis_gigi,
             'Diagnosis asuhan kesehatan gigi dan mulut' => $this->diagnosa_asuhan_gigi
                 ? implode('; ', array_map(fn (string $value): string => self::DENTAL_NURSING_DIAGNOSES[$value] ?? $value, $this->diagnosa_asuhan_gigi)) : null,
-            'Pelaksanaan DHE' => match ($this->dhe_status) { 'ya' => 'Ya', 'tidak' => 'Tidak', default => null },
+            'Pelaksanaan DHE' => match ($this->dhe_status) {
+                'ya' => 'Ya', 'tidak' => 'Tidak', default => null
+            },
             'Catatan DHE' => $this->dhe_catatan,
         ];
     }

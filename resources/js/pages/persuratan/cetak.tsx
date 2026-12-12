@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 
 export interface DocumentData {
     replacementNumber?: string | null;
+    prescriptionScope?: 'semua' | 'luar';
     kind: 'resep_luar' | 'surat' | 'rujukan_internal';
     clinic: ClinicProfile;
     patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null; weight?: string | number | null; address: string | null; birthDate?: string | null; bloodType?: string | null; phone?: string | null; nip?: string | null; department?: string | null; allergy?: string | null };
@@ -46,6 +47,7 @@ function titleOf(doc: DocumentData) {
 }
 function eyebrowOf(doc: DocumentData) {
     if (doc.kind === 'resep_luar') {
+        if (doc.prescriptionScope === 'semua') return 'Persuratan medis · Resep obat';
         return doc.backUrl?.includes('farmasi') ? 'Pelayanan farmasi · Resep luar' : 'Persuratan medis · Resep luar';
     }
     if (doc.kind === 'rujukan_internal') {
@@ -201,7 +203,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
             {doc.doctor.str && <p className="letter-small">STR: {doc.doctor.str}</p>}
         </section>
         {doc.verification && <div className="mt-6 flex break-inside-avoid items-center gap-3 border-t border-neutral-300 pt-3"><QrCodePreview alt="QR verifikasi arsip dokumen" dialogDescription="Pindai untuk memeriksa status dan keaslian arsip penerbitan dokumen medis." dialogTitle="QR verifikasi arsip dokumen" sizeClassName="size-24" src={doc.verification.qrDataUrl} /><p className="text-xs leading-5">Pindai untuk memeriksa status arsip penerbitan.<br />QR tidak memuat identitas atau isi medis pasien.<br />Bukan tanda tangan elektronik tersertifikasi.</p></div>}
-        <ClinicalDocumentFooter reference={doc.number ?? doc.visitNumber} description={doc.kind === 'resep_luar' ? 'Dokumen ini memuat resep luar yang diterbitkan pada kunjungan ini.' : doc.kind === 'rujukan_internal' ? 'Dokumen ini memuat rujukan internal yang diterbitkan pada kunjungan ini.' : 'Dokumen ini memuat surat medis yang diterbitkan pada kunjungan ini.'} />
+        <ClinicalDocumentFooter reference={doc.number ?? doc.visitNumber} description={doc.kind === 'resep_luar' ? (doc.prescriptionScope === 'semua' ? 'Dokumen ini memuat resep obat yang tercatat pada kunjungan ini.' : 'Dokumen ini memuat resep luar yang diterbitkan pada kunjungan ini.') : doc.kind === 'rujukan_internal' ? 'Dokumen ini memuat rujukan internal yang diterbitkan pada kunjungan ini.' : 'Dokumen ini memuat surat medis yang diterbitkan pada kunjungan ini.'} />
     </article>;
 }
 

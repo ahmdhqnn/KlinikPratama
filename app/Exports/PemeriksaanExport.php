@@ -42,14 +42,14 @@ class PemeriksaanExport extends SafeSpreadsheetValueBinder implements FromQuery,
         $exam = $visit->pemeriksaan;
         $locations = collect()
             ->merge($exam->diagnosa->map(fn ($d) => DentalCatalog::formatLocation($d->dental_region, $d->tooth_fdi, null, $d->surfaces)))
-            ->merge(($visit->tindakanKunjungan ?? collect())->map(fn ($t) => DentalCatalog::formatLocation($t->dental_region, $t->tooth_fdi, $t->tooth_fdis, $t->surfaces)))
+            ->merge(($visit->tindakanKunjungan ?? collect())->map(fn ($t) => DentalCatalog::formatLocation($t->dental_region, $t->tooth_fdi, $t->tooth_fdis, $t->surfaces, $t->tooth_surfaces)))
             ->filter()
             ->unique()
             ->implode('; ');
         $procedures = ($visit->tindakanKunjungan ?? collect())
             ->map(function ($t): string {
                 $name = $t->nama_tindakan ?: $t->nama_tindakan_manual ?: $t->tindakan?->nama ?: 'Tindakan';
-                $loc = DentalCatalog::formatLocation($t->dental_region, $t->tooth_fdi, $t->tooth_fdis, $t->surfaces);
+                $loc = DentalCatalog::formatLocation($t->dental_region, $t->tooth_fdi, $t->tooth_fdis, $t->surfaces, $t->tooth_surfaces);
 
                 return $loc ? "{$name} ({$loc})" : $name;
             })

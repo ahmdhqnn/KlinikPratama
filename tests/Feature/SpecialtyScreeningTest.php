@@ -417,7 +417,7 @@ class SpecialtyScreeningTest extends TestCase
             ->where('visit.examination', null)
             ->where('visit.screening.summary.Catatan visual ekstraoral awal perawat', $payload['extraoral_notes'])
             ->where('visit.screening.summary.Obat yang digunakan', $payload['riwayat_obat'])
-            ->where('visit.screening.summary.Riwayat perawatan gigi', $payload['riwayat_perawatan_gigi'])
+            ->where('visit.screening.summary.Riwayat perawatan gigi di luar klinik ini', $payload['riwayat_perawatan_gigi'])
             ->where('visit.screening.summary.Kebiasaan terkait gigi dan mulut', $payload['kebiasaan_gigi'])
             ->where('visit.screening.summary.Kategori obat yang dilaporkan', 'Antiplatelet, Antihipertensi')
             ->where('visit.examinationFormDefaults.riwayat_obat', "Antiplatelet, Antihipertensi\nObat rutin menurut pasien")

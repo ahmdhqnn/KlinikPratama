@@ -12,6 +12,7 @@ use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\DateRangeFilter;
 use App\DentalAssessment;
+use App\DentalCatalog;
 use App\DoctorAccessService;
 use App\Exports\PasienExport;
 use App\GeneralAssessment;
@@ -1026,6 +1027,8 @@ class PasienController extends Controller
                             'note' => is_array($diagnosis) ? ($diagnosis['note'] ?? null) : $diagnosis->keterangan,
                             'type' => is_array($diagnosis) ? $diagnosis['type'] : $diagnosis->jenis,
                             'toothFdi' => is_array($diagnosis) ? ($diagnosis['tooth_fdi'] ?? null) : $diagnosis->tooth_fdi,
+                            'dentalRegion' => data_get($diagnosis, 'dental_region'),
+                            'locationLabel' => DentalCatalog::formatLocation(data_get($diagnosis, 'dental_region'), data_get($diagnosis, 'tooth_fdi'), null, data_get($diagnosis, 'surfaces')),
                             'sourceFindingCode' => is_array($diagnosis) ? ($diagnosis['source_finding_code'] ?? null) : $diagnosis->source_finding_code,
                             'surfaces' => is_array($diagnosis) ? ($diagnosis['surfaces'] ?? []) : ($diagnosis->surfaces ?? []),
                         ])->all(),
@@ -1076,6 +1079,9 @@ class PasienController extends Controller
                         'codeRelease' => is_array($item) ? ($item['code_release'] ?? null) : $item->code_release,
                         'quantity' => is_array($item) ? $item['quantity'] : $item->jumlah,
                         'toothFdi' => is_array($item) ? ($item['tooth_fdi'] ?? null) : $item->tooth_fdi,
+                        'toothFdis' => data_get($item, 'tooth_fdis') ?? [],
+                        'dentalRegion' => data_get($item, 'dental_region'),
+                        'locationLabel' => DentalCatalog::formatLocation(data_get($item, 'dental_region'), data_get($item, 'tooth_fdi'), data_get($item, 'tooth_fdis'), data_get($item, 'surfaces'), data_get($item, 'tooth_surfaces')),
                         'surfaces' => is_array($item) ? ($item['surfaces'] ?? null) : $item->surfaces,
                         'note' => is_array($item) ? ($item['note'] ?? null) : $item->catatan,
                     ])->all(),

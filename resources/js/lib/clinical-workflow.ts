@@ -20,6 +20,7 @@ export interface ClinicalWorkflowConfig {
     gigi_arrival_condition: NurseOptionalAssignment;
     gigi_mucosa_observation: RoleAssignment;
     gigi_dental_history: NurseOptionalAssignment;
+    gigi_extra_fields: NurseOptionalAssignment;
     gigi_additional_assessment: NurseOptionalAssignment;
     gigi_nursing_diagnosis: NurseOptionalAssignment;
     gigi_dhe: NurseOptionalAssignment;
@@ -51,6 +52,7 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_arrival_condition: 'nonaktif',
     gigi_mucosa_observation: 'dokter',
     gigi_dental_history: 'perawat',
+    gigi_extra_fields: 'nonaktif',
     gigi_additional_assessment: 'nonaktif',
     gigi_nursing_diagnosis: 'perawat',
     gigi_dhe: 'perawat',
@@ -77,6 +79,7 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_arrival_condition: 'perawat',
     gigi_mucosa_observation: 'perawat',
     gigi_dental_history: 'perawat',
+    gigi_extra_fields: 'nonaktif',
     gigi_additional_assessment: 'perawat',
     gigi_nursing_diagnosis: 'perawat',
     gigi_dhe: 'perawat',
@@ -121,6 +124,7 @@ export function resolveClinicalWorkflow(
         gigi_arrival_condition: normalizeNurseHelper(config.gigi_arrival_condition, fallback.gigi_arrival_condition),
         gigi_mucosa_observation: (config.gigi_mucosa_observation as RoleAssignment | undefined) ?? fallback.gigi_mucosa_observation,
         gigi_dental_history: (config.gigi_dental_history as NurseOptionalAssignment | undefined) ?? fallback.gigi_dental_history,
+        gigi_extra_fields: normalizeNurseHelper(config.gigi_extra_fields, fallback.gigi_extra_fields),
         gigi_additional_assessment: (config.gigi_additional_assessment as NurseOptionalAssignment | undefined) ?? fallback.gigi_additional_assessment,
         gigi_nursing_diagnosis: (config.gigi_nursing_diagnosis as NurseOptionalAssignment | undefined) ?? fallback.gigi_nursing_diagnosis,
         gigi_dhe: (config.gigi_dhe as NurseOptionalAssignment | undefined) ?? fallback.gigi_dhe,

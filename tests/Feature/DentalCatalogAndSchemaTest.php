@@ -20,6 +20,23 @@ class DentalCatalogAndSchemaTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_catalog_code_correction_preserves_customized_and_unrelated_services(): void
+    {
+        $dental = Poliklinik::create(['kode' => 'PG', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $general = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+        $preset = Tindakan::create(['kode' => 'PG-TDK-02', 'nama' => 'Medikasi', 'kode_icd9' => '99.29', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        $custom = Tindakan::create(['kode' => 'PG-TDK-09', 'nama' => 'Layanan khusus klinik', 'kode_icd9' => '23.72', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        $unrelated = Tindakan::create(['kode' => 'PG-TDK-13', 'nama' => 'Pemasangan Gigi Palsu / Cementing GTC', 'kode_icd9' => '23.42', 'poliklinik_id' => $general->id, 'is_active' => true]);
+
+        $migration = require database_path('migrations/2026_12_12_153041_correct_ambiguous_dental_catalog_defaults.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertNull($preset->fresh()->kode_icd9);
+        $this->assertSame('23.72', $custom->fresh()->kode_icd9);
+        $this->assertSame('23.42', $unrelated->fresh()->kode_icd9);
+    }
+
     public function test_dental_catalog_exposes_22_diagnoses_16_procedures_and_location_formatting(): void
     {
         $diagnoses = DentalCatalog::diagnoses();
@@ -29,8 +46,8 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->assertCount(16, $procedures);
 
         $diagnosisLabels = array_column($diagnoses, 'label');
-        $this->assertContains('IP (Iritasi Pulpa / Karies Email)', $diagnosisLabels);
-        $this->assertContains('HP (Hiperemia Pulpa / Karies Dentin)', $diagnosisLabels);
+        $this->assertContains('IP — Pulpitis Ireversibel (Irreversible Pulpitis)', $diagnosisLabels);
+        $this->assertContains('HP — Hiperemia Pulpa (Hyperemic Pulp)', $diagnosisLabels);
         $this->assertContains('Pulpitis Akut', $diagnosisLabels);
         $this->assertContains('Pulpitis Kronis', $diagnosisLabels);
         $this->assertContains('Calculus', $diagnosisLabels);

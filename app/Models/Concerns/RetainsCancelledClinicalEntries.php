@@ -15,11 +15,11 @@ trait RetainsCancelledClinicalEntries
         static::deleting(fn () => throw new \LogicException('Entri klinis tidak boleh dihapus. Catat pembatalan beralasan.'));
     }
 
-    public function cancelClinicalEntry(Request $request): void
+    public function cancelClinicalEntry(Request $request, int $minimumReasonLength = 5): void
     {
         $reason = $request->input('reason');
         $request->merge(['reason' => is_string($reason) ? trim($reason) : $reason]);
-        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:'.$minimumReasonLength, 'max:1000']]);
         $this->voidClinicalEntry($request->user(), $data['reason']);
     }
 

@@ -10,7 +10,10 @@ class Pemeriksaan extends Model
 {
     protected $table = 'pemeriksaan';
 
+    protected $hidden = ['dental_finding_draft'];
+
     protected $casts = [
+        'dental_finding_draft' => 'encrypted:array',
         'supporting_exams' => 'array', 'review_of_systems' => 'array', 'clinical_assessment' => 'array',
         'kontrol_berikutnya' => 'date',
         'signed_at' => 'datetime',

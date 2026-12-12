@@ -30,7 +30,7 @@ class DentalCatalogSeeder extends Seeder
         $seenIcd10 = [];
         foreach (DentalCatalog::diagnoses() as $item) {
             $code = $item['default_icd10'];
-            if (isset($seenIcd10[$code])) {
+            if ($code === null || isset($seenIcd10[$code])) {
                 continue;
             }
             $seenIcd10[$code] = true;
@@ -58,7 +58,7 @@ class DentalCatalogSeeder extends Seeder
         $seenIcd9 = [];
         foreach (DentalCatalog::procedures() as $item) {
             $code = $item['default_icd9cm'];
-            if (isset($seenIcd9[$code])) {
+            if ($code === null || isset($seenIcd9[$code])) {
                 continue;
             }
             $seenIcd9[$code] = true;
