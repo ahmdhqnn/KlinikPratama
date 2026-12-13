@@ -1,6 +1,6 @@
 import { DentalSurfaceChart } from './dental-surface-chart';
 import type { ReactNode } from 'react';
-import { type DentalFinding } from './odontogram-fdi';
+import { type DentalFinding } from './dental-types';
 
 export function OdontogramRecord({
     findings,
@@ -18,7 +18,6 @@ export function OdontogramRecord({
             <DentalSurfaceChart
                 findings={findings}
                 findingLabels={findingLabels ?? {}}
-                surfaceLabels={{ W: 'Seluruh gigi', M: 'Mesial', D: 'Distal', V: 'Bukal / labial', L: 'Lingual / palatal', O: 'Oklusal / insisal' }}
                 selectedTooth=""
                 disabled
                 onSelect={() => undefined}

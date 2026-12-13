@@ -1,5 +1,6 @@
 import { RecordedTableNote } from '@/components/kunjungan/recorded-table-note';
 import { OdontogramRecord } from '@/components/odontogram/odontogram-record';
+import { toothSurfaceLabel } from '@/lib/dental-surfaces';
 import { dentalDiagnosisDescription, dentalSurfaceLabel } from '@/lib/dental-diagnosis';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -68,7 +69,7 @@ export function DentalExaminationSummary({ id = 'dental-examination-summary', an
                         <TableBody>{findings.map((finding) => (
                             <TableRow key={finding.toothFdi + '-' + finding.surface}>
                                 <TableCell className="px-4 py-3.5 text-center align-top font-sans tabular-nums font-semibold">{finding.toothFdi}</TableCell>
-                                <TableCell className="break-words px-4 py-3.5 text-center align-top">{options.surfaces[finding.surface] ?? finding.surface}</TableCell>
+                                <TableCell className="break-words px-4 py-3.5 text-center align-top">{toothSurfaceLabel(finding.toothFdi, finding.surface)}</TableCell>
                                 <TableCell className="break-words px-4 py-3.5 text-left align-top">{options.findings[finding.findingCode] ?? finding.findingCode}</TableCell>
                                 <TableCell className="align-top text-left"><RecordedTableNote parts={[finding.detailSummary, normalizeClinicalAnswer(finding.notes)]} /></TableCell>
                             </TableRow>

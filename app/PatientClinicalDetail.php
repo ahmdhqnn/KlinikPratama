@@ -88,7 +88,7 @@ final class PatientClinicalDetail
                 ])),
             ])->all(),
             'odontogram' => collect($note['odontogram'] ?? [])->map(fn ($item): array => [
-                'title' => 'Gigi '.$item['tooth_fdi'].' · '.(OdontogramFinding::surfaceLabels()[$item['surface']] ?? $item['surface']),
+                'title' => 'Gigi '.$item['tooth_fdi'].' · '.OdontogramFinding::surfaceLabel($item['tooth_fdi'], $item['surface']),
                 'text' => implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])),
             ])->all(),
             'penunjang' => collect($note['supporting_exams'] ?? [])->filter(fn ($value) => filled($value))->map(fn ($value, $key): array => [

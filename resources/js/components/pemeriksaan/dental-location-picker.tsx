@@ -100,7 +100,6 @@ export function DentalLocationPicker({
                     <DentalSurfaceChart
                         findings={[]}
                         findingLabels={{}}
-                        surfaceLabels={{}}
                         selectedTooth=""
                         onSelect={() => undefined}
                         selectionMode

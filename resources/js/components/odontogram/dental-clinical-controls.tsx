@@ -1,5 +1,6 @@
 import { findingColors, toothSurfaces } from './dental-surface-chart';
 import { Button } from '@/components/ui/button';
+import { dentalSelectedButtonClassName } from '@/components/odontogram/dental-selection-styles';
 
 export const clinicalTests: Record<string, { label: string; options: Record<string, string> }> = {
     vitality: { label: 'Termal / sensibilitas pulpa', options: { positive: '+ Respons', negative: '− Tidak respons', unknown: 'Belum dinilai' } },
@@ -48,37 +49,38 @@ export function DentalClinicalControls({
     onChange: (details: Record<string, string>) => void;
 }) {
     const surfaces = toothSurfaces(tooth).map((part) => ({ ...part, name: part.label }));
+    const allToothSelected = (selectedSurfaces.length ? selectedSurfaces : [surface]).includes('W');
     return (
         <section className="w-full min-w-0 space-y-4" aria-label="Permukaan dan tes klinis gigi aktif">
             {mode !== 'tests' && (
                 <div className="flex flex-wrap items-center gap-4">
                     <svg aria-label={`Permukaan gigi ${tooth || 'belum dipilih'}`} viewBox="0 0 40 40" className="size-32 shrink-0">
-                        {surfaces.map((part) => (
-                            <polygon
-                                key={part.code}
-                                points={part.points}
-                                style={
-                                    (selectedSurfaces.length ? selectedSurfaces : [surface]).includes(part.code)
-                                        ? { fill: findingColors[finding] ?? '#9ca3af' }
-                                        : undefined
-                                }
-                                role="button"
-                                aria-label={`Pilih ${part.name} gigi ${tooth}`}
-                                aria-pressed={(selectedSurfaces.length ? selectedSurfaces : [surface]).includes(part.code)}
-                                aria-disabled={disabled}
-                                tabIndex={disabled ? -1 : 0}
-                                onClick={() => !disabled && onSurface(part.code)}
-                                onKeyDown={(event) => {
-                                    if (!disabled && ['Enter', ' '].includes(event.key)) {
-                                        event.preventDefault();
-                                        onSurface(part.code);
-                                    }
-                                }}
-                                className={`cursor-pointer stroke-neutral-400 stroke-1 focus:outline-none focus:stroke-neutral-900 focus:stroke-2 ${(selectedSurfaces.length ? selectedSurfaces : [surface]).includes(part.code) ? (finding === 'caries' ? 'fill-red-400' : finding === 'restored' ? 'fill-neutral-500' : 'fill-neutral-400') : 'fill-neutral-100 hover:fill-neutral-200'}`}
-                            >
-                                <title>{part.name}</title>
-                            </polygon>
-                        ))}
+                        {surfaces.map((part) => {
+                            const isSelected = (selectedSurfaces.length ? selectedSurfaces : [surface]).includes(part.code);
+                            return (
+                                <polygon
+                                    key={part.code}
+                                    points={part.points}
+                                    vectorEffect="non-scaling-stroke"
+                                    style={isSelected ? { fill: findingColors[finding] ?? findingColors.sensitive } : undefined}
+                                    role="button"
+                                    aria-label={`Pilih ${part.name} gigi ${tooth}`}
+                                    aria-pressed={isSelected}
+                                    aria-disabled={disabled}
+                                    tabIndex={disabled ? -1 : 0}
+                                    onClick={() => !disabled && onSurface(part.code)}
+                                    onKeyDown={(event) => {
+                                        if (!disabled && ['Enter', ' '].includes(event.key)) {
+                                            event.preventDefault();
+                                            onSurface(part.code);
+                                        }
+                                    }}
+                                    className={`cursor-pointer stroke-neutral-400 stroke-1 focus:outline-none focus:stroke-neutral-700 ${isSelected ? 'stroke-neutral-700 stroke-1' : 'fill-neutral-100 hover:fill-neutral-200'}`}
+                                >
+                                    <title>{part.name}</title>
+                                </polygon>
+                            );
+                        })}
                     </svg>
                     <p className="min-w-0 flex-1 text-sm text-neutral-600">
                         Klik permukaan yang diperiksa. Gigi depan memiliki tepi insisal, gigi belakang memiliki bidang oklusal. Beberapa permukaan
@@ -114,7 +116,9 @@ export function DentalClinicalControls({
                 <Button
                     type="button"
                     size="sm"
-                    variant={selectedSurfaces.includes('W') ? 'default' : 'secondary'}
+                    variant="secondary"
+                    className={allToothSelected ? dentalSelectedButtonClassName : undefined}
+                    aria-pressed={allToothSelected}
                     disabled={disabled}
                     onClick={() => onSurface('W')}
                 >

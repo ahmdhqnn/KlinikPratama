@@ -45,9 +45,11 @@ class ProcedureConsentFlowTest extends TestCase
         $start = route('pelayanan.pemeriksaan.tindakan.start', [$visit, $procedure]);
         $finish = route('pelayanan.pemeriksaan.selesai', $visit);
         $review = ['review_final_plan' => true, 'review_nursing_assessment' => true, 'review_performed_procedures' => true,
-            'screening_revision' => $visit->screening->revisionToken(), 'signature_password' => 'password'];
+            'screening_revision' => $visit->screening->revisionToken()];
 
-        $this->actingAs($doctor)->post($store, $this->decision($procedure))->assertSessionHasNoErrors();
+        $this->actingAs($doctor)->post($store, [...$this->decision($procedure), 'return_to_finalization' => true])->assertSessionHasNoErrors();
+        $this->get(route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan', 'finalisasi' => 1]))
+            ->assertInertia(fn (Assert $page) => $page->where('resumeFinalization', true)->where('signingVerified', true));
         $consent = InformedConsent::sole();
         $this->post($finish, $review)->assertSessionHasErrors('procedure_start');
         $this->assertNull($exam->fresh()->signed_at);
@@ -72,7 +74,7 @@ class ProcedureConsentFlowTest extends TestCase
     public function test_qr_pairs_privately_and_only_a_clinic_witness_can_archive_the_signed_decision(): void
     {
         [$doctor, $nurse, $visit, $procedure] = $this->context();
-        $data = [...$this->decision($procedure), 'start_signature' => true, 'identity_verified' => true];
+        $data = [...$this->decision($procedure), 'start_signature' => true, 'identity_verified' => true, 'return_to_finalization' => true];
         unset($data['evidence'], $data['witness_name']);
         $this->actingAs($doctor)->post(route('procedure-consent.store', [$visit, $procedure]), $data)->assertSessionHasNoErrors();
         $session = ProcedureSignatureSession::sole();
@@ -89,7 +91,9 @@ class ProcedureConsentFlowTest extends TestCase
         $this->actingAs($doctor);
         $this->get(route('procedure-signature.show', $session))->assertInertia(
             fn (Assert $page) => $page->where('status', 'waiting')->where('canWitness', false)->where('code', $session->credentials['code'])
-                ->where('workflowUrl', route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan'])),
+                ->where('workflowUrl', route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan']))
+                ->where('returnToFinalization', true)
+                ->where('returnUrl', route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan', 'finalisasi' => 1])),
         );
         $this->delete(route('pelayanan.pemeriksaan.tindakan.destroy', $procedure), ['reason' => 'Rencana sintetis dibatalkan.'])
             ->assertSessionHasErrors('reason');
@@ -237,12 +241,15 @@ class ProcedureConsentFlowTest extends TestCase
 
         $this->actingAs($doctor)->getJson($showUrl)->assertJsonPath('template.id', $template->id);
         $storeUrl = route('procedure-consent.store', [$visit, $procedure]);
-        $oral = [...$this->base($procedure), 'decision' => 'oral', 'signer_name' => 'Pasien Consent Tindakan', 'signer_relationship' => 'patient'];
+        $oral = [...$this->base($procedure), 'decision' => 'oral', 'signer_relationship' => 'patient'];
+        unset($oral['signature_password']);
         $this->post($storeUrl, $oral)->assertSessionHasErrors('template_id');
         $this->post($storeUrl, [...$oral, 'template_id' => $template->id, 'template_revision' => $template->fresh()->revision()])->assertSessionHasNoErrors();
 
         $record = InformedConsent::sole();
         $this->assertSame('oral', $record->decision);
+        $this->assertSame('Pasien Consent Tindakan', $record->nama_penandatangan);
+        $this->assertSame('patient', $record->hubungan_pasien);
         $this->assertSame('v1', $record->procedure_snapshot['consent_template']['version']);
         $this->assertSame($oral['explanation'], $record->explanation);
         $this->assertNull($record->evidence_path);
@@ -461,8 +468,10 @@ class ProcedureConsentFlowTest extends TestCase
         $payload = [...$this->decision($procedure), 'signature_password' => 'salah', 'signer_relationship' => 'guardian'];
         unset($payload['representative_verification']);
         $this->actingAs($doctor)->post(route('procedure-consent.store', [$visit, $procedure]), $payload)
-            ->assertSessionHasErrors(['signature_password', 'representative_verification']);
+            ->assertSessionHasErrors('signature_password');
         $this->assertNull(session('_old_input.signature_password'));
+        $this->post(route('procedure-consent.store', [$visit, $procedure]), [...$this->decision($procedure), 'signer_relationship' => 'guardian'])
+            ->assertSessionHasErrors('representative_verification');
         foreach ([
             UploadedFile::fake()->createWithContent('bukti.pdf', '<script>uji</script>')->mimeType('text/html'),
             UploadedFile::fake()->createWithContent('bukti.php', "%PDF-1.4\nSintetis\n%%EOF"),

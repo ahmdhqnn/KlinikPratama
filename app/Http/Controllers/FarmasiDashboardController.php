@@ -19,17 +19,16 @@ class FarmasiDashboardController extends Controller
     public function index(Request $request, FarmasiClinicResolver $pharmacyClinics): Response
     {
         $assignedClinicId = $pharmacyClinics->clinicId($request->user());
-        $assignedPoliType = $assignedClinicId !== null ? $pharmacyClinics->clinicType($request->user()) : null;
-        $depoId = $assignedClinicId !== null ? $pharmacyClinics->depoId($request->user()) : null;
-        $poli = $assignedPoliType ?? ($request->validate(['poli' => ['nullable', 'in:umum,gigi']])['poli'] ?? null);
-        $visits = Kunjungan::query()->forClinicType($poli);
+        $poli = $pharmacyClinics->clinicType($request->user());
+        $depoId = $pharmacyClinics->depoId($request->user());
+        $visits = Kunjungan::query()->where('poliklinik_id', $assignedClinicId);
         $today = today()->toDateString();
         $activePharmacyVisits = (clone $visits)->where('status', 'farmasi')
             ->whereDoesntHave('farmasi', fn (Builder $query) => $query->where('status', 'selesai'));
         $pharmacyVisits = (clone $activePharmacyVisits)->whereDate('tanggal', $today);
         $waitingVisits = (clone $pharmacyVisits)->whereDoesntHave('farmasi', fn (Builder $query) => $query->where('status', 'diproses'))->count();
         $processingVisits = (clone $pharmacyVisits)->whereHas('farmasi', fn (Builder $query) => $query->where('status', 'diproses'))->count();
-        $completedToday = Farmasi::query()->whereHas('kunjungan', fn (Builder $query) => $query->forClinicType($poli))->where('status', 'selesai')->whereDate('dispensed_at', $today)->count();
+        $completedToday = Farmasi::query()->whereHas('kunjungan', fn (Builder $query) => $query->where('poliklinik_id', $assignedClinicId))->where('status', 'selesai')->whereDate('dispensed_at', $today)->count();
         $totalPharmacyVisits = (clone $visits)->where(fn (Builder $query) => $query->where('status', 'farmasi')
             ->orWhereHas('farmasi', fn (Builder $records) => $records->where('status', 'selesai')))->count();
         $externalToday = (clone $visits)->whereDate('tanggal', $today)
@@ -43,7 +42,7 @@ class FarmasiDashboardController extends Controller
             ->count();
         $readyDirectMedicines = FarmasiMandiri::query()->forClinic($assignedClinicId)->readyToDispense()->count();
         $recentVisits = (clone $pharmacyVisits)
-            ->with(['pasien', 'poliklinik', 'farmasi'])
+            ->with(['pasien', 'poliklinik', 'farmasi', 'layananPoli:id,nama', 'screening:kunjungan_id,submitted_at,kesimpulan_triase,prioritas_layanan'])
             ->orderBy('created_at')->orderBy('id')
             ->paginate(10)->withQueryString();
 
@@ -68,6 +67,9 @@ class FarmasiDashboardController extends Controller
                     'patient' => $visit->pasien?->nama ?? 'Belum diisi',
                     'medicalRecordNumber' => $visit->pasien?->no_rm ?? 'Belum diisi',
                     'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi',
+                    'serviceName' => $visit->layananPoli?->nama,
+                    'triage' => $visit->screening?->submitted_at ? $visit->screening->kesimpulan_triase : null,
+                    'priority' => $visit->screening?->submitted_at ? $visit->screening->prioritas_layanan : null,
                     'status' => $visit->farmasi?->status === 'diproses' ? 'diproses' : 'farmasi',
                     'actionUrl' => route('pelayanan.farmasi.show', $visit),
                     'actionLabel' => $visit->farmasi?->status === 'diproses' ? 'Lanjutkan' : 'Proses resep',

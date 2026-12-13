@@ -73,6 +73,24 @@ class OdontogramFinding extends Model
         ];
     }
 
+    public static function surfaceLabel(string $tooth, string $surface): string
+    {
+        $label = self::surfaceLabels()[$surface] ?? $surface;
+        if (! in_array($tooth, self::toothCodes(), true)) {
+            return $label;
+        }
+
+        // Match toothSurfaces() on the FDI chart without changing stored codes.
+        $anterior = (int) $tooth[1] <= 3;
+
+        return match ($surface) {
+            'O' => $anterior ? 'Insisal' : 'Oklusal',
+            'V' => $anterior ? 'Labial' : 'Bukal',
+            'L' => in_array($tooth[0], ['1', '2', '5', '6'], true) ? 'Palatal' : 'Lingual',
+            default => $label,
+        };
+    }
+
     /**
      * @return array<string, string>
      */
@@ -103,16 +121,6 @@ class OdontogramFinding extends Model
             'sealant' => 'Pit & fissure sealant (FIS)',
             'temporary_restoration' => 'Tambalan sementara',
             'anomaly' => 'Anomali bentuk / ukuran gigi (ANO)',
-        ];
-    }
-
-    /** @return array<string, list<string>> */
-    public static function findingGroups(): array
-    {
-        return [
-            'Kondisi fisik, erupsi & posisi' => ['sound', 'missing', 'extracted', 'unerupted', 'partial_erupted', 'impacted', 'retained_primary', 'malposition', 'anomaly'],
-            'Kerusakan & kondisi pulpa' => ['calculus', 'sensitive', 'caries', 'fractured_crown', 'root_remnant', 'non_vital'],
-            'Restorasi & riwayat perawatan' => ['restored', 'temporary_restoration', 'sealant', 'root_canal', 'crown', 'bridge_pontic', 'bridge_abutment', 'implant', 'removable_denture'],
         ];
     }
 

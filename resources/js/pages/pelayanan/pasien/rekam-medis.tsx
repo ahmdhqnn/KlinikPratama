@@ -1,9 +1,10 @@
-import { PharmacyRecord, type PharmacyRecordData } from '@/components/pasien/pharmacy-record';
+import { PharmacyRecord, pharmacyNoteRows, type PharmacyRecordData } from '@/components/pasien/pharmacy-record';
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
 import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { flushSync } from 'react-dom';
 import { printWithFonts } from '@/lib/print-typography';
 import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
+import type { DentalFinding } from '@/components/odontogram/dental-types';
 import { HumanBodyModel } from '@/components/anatomy/human-body-model';
 import { OdontogramRecord } from '@/components/odontogram/odontogram-record';
 import { BodyExaminationRecord } from '@/components/anatomy/body-examination-record';
@@ -44,8 +45,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 interface Diagnosis { locationLabel?: string | null; dentalRegion?: string | null; toothFdi?: string | null; surfaces?: string[]; code: string | null; codeSystem?: string | null; name: string; note?: string | null; type: string }
 interface Screening { waist?: number | null; bmiCategory?: string | null; historyConfirmed?: boolean; signatureDataUrl?: string | null; submittedAt?: string | null; recordedBy?: string | null; summary?: Record<string, string | null>; systolic: number | null; diastolic: number | null; pulse: number | null; temperature: number | null; oxygenSaturation: number | null; weight: number | null; height: number | null; bmi: number | null; respiration: number | null; complaint: string | null; medicalHistory: string | null; familyHistory: string | null; allergyHistory: string | null; fallRisk: string | null; painScale: number | null; dentalPainLocation: string | null; dentalPainTriggers: string[]; dentalPainDuration: string | null; dentalMedicalRisks: string[]; dentalInfectionHistory: string[]; dentalNotes: string | null }
-interface DentalFinding { toothFdi: string; surface: string; findingCode: string; detailSummary?: string | null; notes: string | null }
-export interface Examination { generalClinicalSummary?: Record<string, string | null>; dentalScope?: { dental_scope?: string; dental_scope_reason?: string; dental_focus?: string; dental_follow_up_plan?: string; dental_prior_chart?: string } | null; dentalEscalation?: { dental_escalation_decision: string; dental_escalation_note: string } | null; riwayat_obat?: string | null; riwayat_perawatan_gigi?: string | null; kebiasaan_gigi?: string | null;  nonPharmacological: string | null; anamnesis: string | null; localComplaint?: string | null; currentHistory: string | null; pastHistory: string | null; familyHistory: string | null; allergyHistory: string | null; physicalExamination: string | null; odontogramSummary?: string | null; physicalSystems: Record<string, string>; bodyMap?: BodyMapData | null; extraoralExamination: string | null; oralHygieneIndex: number | null; differentialDiagnosis: string | null; education: string | null; notes: string | null; nextControl: string | null; signedAt: string | null; signedBy: string | null; signatureDataUrl?: string | null; integrityValid: boolean | null; versions: Array<{ generalClinicalSummary?: Record<string, string | null>; nonPharmacological?: string | null; education?: string | null; version: number; kind: string; reason: string | null; actor: string | null; recordedAt: string | null; anamnesis: string | null; localComplaint?: string | null; currentHistory: string | null; pastHistory: string | null; familyHistory: string | null; allergyHistory: string | null; physicalExamination: string | null; odontogramSummary?: string | null; physicalSystems: Record<string, string>; bodyMap?: BodyMapData | null; extraoralExamination: string | null; oralHygieneIndex: number | null; differentialDiagnosis: string | null; odontogram: DentalFinding[] }>; diagnoses: Diagnosis[] }
+export interface Examination { generalClinicalSummary?: Record<string, string | null>; dentalScope?: { dental_scope?: string; dental_scope_reason?: string; dental_focus?: string; dental_follow_up_plan?: string; dental_prior_chart?: string } | null; dentalEscalation?: { dental_escalation_decision: string; dental_escalation_note: string } | null; riwayat_obat?: string | null; riwayat_perawatan_gigi?: string | null; kebiasaan_gigi?: string | null;  nonPharmacological: string | null; anamnesis: string | null; localComplaint?: string | null; currentHistory: string | null; pastHistory: string | null; familyHistory: string | null; allergyHistory: string | null; physicalExamination: string | null; odontogramSummary?: string | null; physicalSystems: Record<string, string>; bodyMap?: BodyMapData | null; extraoralExamination: string | null;  differentialDiagnosis: string | null; education: string | null; notes: string | null; nextControl: string | null; dentalFollowUp?: string | null; dentalFollowUpNotes?: string | null; signedAt: string | null; signedBy: string | null; signatureDataUrl?: string | null; integrityValid: boolean | null; versions: Array<{ generalClinicalSummary?: Record<string, string | null>; nonPharmacological?: string | null; education?: string | null; version: number; kind: string; reason: string | null; actor: string | null; recordedAt: string | null; anamnesis: string | null; localComplaint?: string | null; currentHistory: string | null; pastHistory: string | null; familyHistory: string | null; allergyHistory: string | null; physicalExamination: string | null; odontogramSummary?: string | null; dentalFollowUp?: string | null; dentalFollowUpNotes?: string | null; nextControl?: string | null; notes?: string | null; physicalSystems: Record<string, string>; bodyMap?: BodyMapData | null; extraoralExamination: string | null;  differentialDiagnosis: string | null; odontogram: DentalFinding[] }>; diagnoses: Diagnosis[] }
 interface Prescription { note?: string | null; external?: boolean; allergyOverrideReason?: string | null; id: number; name: string; quantity: string | number; unit: string | null; instructions: string | null }
 interface Treatment { locationLabel?: string | null; dentalRegion?: string | null; toothFdis?: string[]; surfaces?: string | null; id: number; name: string; code: string | null; codeSystem: string | null; codeRelease: string | null; quantity: number; toothFdi: string | null; note: string | null }
 export interface Visit { pharmacy?: PharmacyRecordData | null; externalPrescriptions?: Array<{ id: number; name: string; reason: string; recordedBy: string | null }>; issuedDocuments?: Array<{ name: string; type: string }>; doctorSip?: string | null; doctorStr?: string | null; linkedDocuments?: Array<{ name: string; type: string }>; supplyUsage?: Array<{ name: string; quantity: number; unit: string | null }>; documents?: Array<{ name: string; type: string; printUrl: string }>;  procedureExecutions: Array<{ id: number; name: string; role: string; status: string; result: string | null; performedBy: string | null; performedAt: string | null }>; id: number; number: string; clinic: string; serviceName?: string; clinicType: string | null; doctor: string; date: string | null; status: string; examinationStarted?: boolean; isReservation?: boolean; screening: Screening | null; examination: Examination | null; prescriptions: Prescription[]; treatments: Treatment[]; odontogram: DentalFinding[]; attachmentArchive?: ClinicalAttachment[]; attachments?: ClinicalAttachment[] }
@@ -297,6 +297,11 @@ function finalEvaluationRows(examination: Examination) {
         .map(([label, value]): [string, string] => [label, label === 'Status akhir' ? dispositionLabels[value] ?? value : value]);
 }
 
+function dentalFollowUpLabel(value?: string | null): string | null {
+    if (!value) return null;
+    return ({ selesai: 'Selesai', kontrol: 'Kontrol / Lanjutan', rujuk_foto: 'Rujuk foto' } as Record<string, string>)[value] ?? value;
+}
+
 function PrintTable({ title, rows }: { title: string; rows: PrintRow[] }) {
     const recorded = rows.filter(([, value]) => value != null && value.trim() !== '');
     if (!recorded.length) return null;
@@ -423,20 +428,21 @@ function MedicalRecordPrint({ clinic, patient, visits, findingLabels, printedAt 
                         ['Riwayat penyakit dahulu', normalizeClinicalAnswer(exam.pastHistory)],
                         ['Riwayat keluarga', normalizeClinicalAnswer(exam.familyHistory)],
                         ['Riwayat alergi', normalizeClinicalAnswer(exam.allergyHistory)],
-                        ['Obat yang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi di luar klinik ini', exam.riwayat_perawatan_gigi],
+                        ['Obat yang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi di luar klinik.', exam.riwayat_perawatan_gigi],
                         ['Kebiasaan terkait gigi dan mulut', exam.kebiasaan_gigi], ...socialHistoryRow(exam), ...subjectiveDoctorRows(exam),
                     ]} />
                     <PrintTable title={visit.clinicType === 'gigi' ? 'O · Objektif — Pemeriksaan gigi dan mulut' : 'O · Objektif — Pemeriksaan fisik dokter'} rows={[
-                        [visit.clinicType === 'gigi' ? 'Pemeriksaan intraoral' : 'Ringkasan pemeriksaan', normalizeClinicalAnswer(exam.physicalExamination)],
-                        ['Ringkasan odontogram kunjungan', normalizeClinicalAnswer(exam.odontogramSummary)],
-                        ['Pemeriksaan ekstraoral', exam.extraoralExamination === 'Belum diperiksa' ? null : normalizeClinicalAnswer(exam.extraoralExamination)],
-                        ['OHIS', exam.oralHygieneIndex == null ? null : String(exam.oralHygieneIndex)],
-                        ...doctorSummaryRows(exam).filter(([label]) => !/^(Rincian keluhan|Nyeri gigi|Skala nyeri)/.test(label)), ...recordedDoctorRows(exam.physicalSystems),
-                        ['Fokus pemeriksaan gigi terbatas', exam.dentalScope?.dental_focus],
-                        ['Alasan pembatasan', exam.dentalScope?.dental_scope_reason], ['Odontogram awal', exam.dentalScope?.dental_prior_chart],
-                        ['Rencana pemeriksaan gigi terbatas', exam.dentalScope?.dental_follow_up_plan],
-                        ['Keputusan eskalasi DPJP', dentalEscalationLabels[exam.dentalEscalation?.dental_escalation_decision ?? '']],
-                        ['Temuan dan tindak lanjut eskalasi', exam.dentalEscalation?.dental_escalation_note],
+                        [visit.clinicType === 'gigi' ? 'Objektif (O)' : 'Ringkasan pemeriksaan', normalizeClinicalAnswer(exam.physicalExamination)],
+                        ...(visit.clinicType === 'gigi' ? [
+                            ['Ringkasan odontogram', normalizeClinicalAnswer(exam.odontogramSummary)],
+                            ['Fokus pemeriksaan gigi terbatas', exam.dentalScope?.dental_focus], ['Alasan pembatasan', exam.dentalScope?.dental_scope_reason],
+                            ['Odontogram awal', exam.dentalScope?.dental_prior_chart], ['Rencana pemeriksaan gigi terbatas', exam.dentalScope?.dental_follow_up_plan],
+                            ['Keputusan eskalasi DPJP', dentalEscalationLabels[exam.dentalEscalation?.dental_escalation_decision ?? '']],
+                            ['Temuan dan tindak lanjut eskalasi', exam.dentalEscalation?.dental_escalation_note],
+                            ...doctorSummaryRows(exam).filter(([label]) => !/^(Rincian keluhan|Nyeri gigi|Skala nyeri)/.test(label)),
+                        ] as PrintRow[] : [
+                            ...doctorSummaryRows(exam).filter(([label]) => !label.startsWith('Penunjang - ')), ...recordedDoctorRows(exam.physicalSystems),
+                        ]),
                     ]} />
                     {visit.clinicType === 'umum' && bodyMap && <PrintBodyMaps data={bodyMap} />}
                     <PrintTable title="Temuan lokasi dan anotasi" rows={[
@@ -463,12 +469,18 @@ function MedicalRecordPrint({ clinic, patient, visits, findingLabels, printedAt 
                         ]),
                         [visit.clinicType === 'gigi' ? 'Asesmen (A)' : 'Diagnosis banding', normalizeClinicalAnswer(exam.differentialDiagnosis)],
                     ]} />
-                    <PrintTable title="P · Rencana — Tindak lanjut dan evaluasi akhir" rows={[
+                    <PrintTable title={visit.clinicType === 'gigi' ? 'P · Rencana — Tindak lanjut dan edukasi' : 'P · Rencana — Tindak lanjut dan evaluasi akhir'} rows={[
+                        ...(visit.clinicType !== 'gigi' ? [['Diagnosis banding', normalizeClinicalAnswer(exam.differentialDiagnosis)]] as PrintRow[] : []),
                         ['Terapi nonfarmakologis', exam.nonPharmacological], ['Edukasi', normalizeClinicalAnswer(exam.education)],
-                        [visit.clinicType === 'gigi' ? 'Rencana (P)' : 'Catatan dokter', normalizeClinicalAnswer(exam.notes)], ['Kontrol berikutnya', exam.nextControl], ...finalEvaluationRows(exam),
+                        [visit.clinicType === 'gigi' ? 'Rencana dokter (P)' : 'Catatan dokter', normalizeClinicalAnswer(exam.notes)],
+                        ...(visit.clinicType === 'gigi' ? [
+                            ['Tindak lanjut', dentalFollowUpLabel(exam.dentalFollowUp)],
+                            [exam.dentalFollowUp === 'rujuk_foto' ? 'Jenis foto & catatan rujukan' : 'Rencana perawatan lanjutan', exam.dentalFollowUpNotes],
+                            ['Tanggal kontrol / lanjutan', exam.nextControl],
+                        ] as PrintRow[] : ([['Kontrol berikutnya', exam.nextControl], ...finalEvaluationRows(exam)] as PrintRow[])),
                     ]} />
                 </>}
-                {visit.clinicType === 'gigi' && visit.odontogram.length > 0 && <section className="rme-print-figure rme-print-odontogram"><DentalSurfaceChart findings={visit.odontogram} findingLabels={findingLabels ?? {}} surfaceLabels={{ W: 'Seluruh gigi', M: 'Mesial', D: 'Distal', V: 'Bukal / labial', L: 'Lingual / palatal', O: 'Oklusal / insisal' }} selectedTooth="" disabled printView onSelect={() => undefined} /></section>}
+                {visit.clinicType === 'gigi' && visit.odontogram.length > 0 && <section className="rme-print-figure rme-print-odontogram"><DentalSurfaceChart findings={visit.odontogram} findingLabels={findingLabels ?? {}} selectedTooth="" disabled printView onSelect={() => undefined} /></section>}
                 <PrintTable title="Odontogram" rows={visit.odontogram.map(item => [
                     `Gigi ${item.toothFdi} · ${dentalSurface(item.surface, item.toothFdi)}`,
                     [dentalFinding(item.findingCode, findingLabels), item.detailSummary, item.notes].filter(Boolean).join('\n'),
@@ -484,8 +496,8 @@ function MedicalRecordPrint({ clinic, patient, visits, findingLabels, printedAt 
                         ['Status', visit.pharmacy.status === 'selesai' ? 'Sudah diserahkan' : 'Dalam proses farmasi'],
                         ['Waktu / apoteker', [visit.pharmacy.dispensedAt, visit.pharmacy.pharmacist].filter(Boolean).join(' · ')],
                         ['Penerima', [visit.pharmacy.recipient, visit.pharmacy.relationship].filter(Boolean).join(' · ')],
-                        ['Konseling', [visit.pharmacy.counselingCompleted ? 'Sudah diberikan' : 'Belum dikonfirmasi', visit.pharmacy.counselingNotes].filter(Boolean).join('\n')],
-                        ['Catatan farmasi', visit.pharmacy.notes],
+                        ['Konseling', visit.pharmacy.counselingCompleted ? 'Sudah diberikan' : 'Belum dikonfirmasi'],
+                        ...pharmacyNoteRows(visit.pharmacy),
                     ]} />
                     <PrintTable title="Rincian obat yang disiapkan / diserahkan" rows={visit.pharmacy.items.map(item => [item.name ?? 'Obat', [`${formatNumber(Number(item.quantity))} ${item.unit ?? ''}`, item.instructions, item.notes].filter(Boolean).join('\n')])} />
                 </>}
@@ -604,13 +616,22 @@ export function VisitClinicalContent({ visit, patient, odontogramFindingLabels, 
                     {visit.examination.physicalExamination?.trim() && <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-4"><MedicalNote label={visit.clinicType === 'gigi' ? 'Objektif (O)' : 'Ringkasan pemeriksaan fisik'} value={visit.examination.physicalExamination} /></div>}
                     {<AssessmentGroup title="Catatan pemeriksaan dokter" items={doctorSummaryRows(visit.examination).filter(([label]) => !label.startsWith('Penunjang - '))} />}
                     {visit.clinicType === 'umum' && <BodyExaminationRecord data={visit.examination.bodyMap} gender={patient.gender} />}
-                    <AssessmentGroup title="Temuan fisik per sistem yang tercatat" items={recordedDoctorRows(visit.examination.physicalSystems)} />
-                    {visit.clinicType === 'gigi' && (visit.examination.extraoralExamination?.trim() || typeof visit.examination.oralHygieneIndex === 'number') && <div className="rounded-xl border border-neutral-200 p-4">{visit.examination.extraoralExamination?.trim() && <MedicalNote label="Pemeriksaan ekstraoral" value={visit.examination.extraoralExamination} />}{typeof visit.examination.oralHygieneIndex === 'number' && <p className="mt-3 text-sm text-neutral-700">OHIS: {visit.examination.oralHygieneIndex}</p>}</div>}
+                    {visit.clinicType === 'umum' && <AssessmentGroup title="Temuan fisik per sistem yang tercatat" items={recordedDoctorRows(visit.examination.physicalSystems)} />}
                 </section>
                 </>}
                 {show('penunjang') && <section id={`penunjang-${visit.id}`} className="scroll-mt-24"><AssessmentGroup title="Hasil pemeriksaan penunjang" items={doctorSummaryRows(visit.examination).filter(([label]) => label.startsWith('Penunjang - '))} /></section>}
-                {show('catatan-medis') && <><section className="space-y-4"><SectionTitle>Diagnosis</SectionTitle><div className="space-y-2">{visit.examination.diagnoses.length ? visit.examination.diagnoses.map((diagnosis, index) => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-sm" key={diagnosis.code + '-' + index}><p className="min-w-0 break-words"><span className="mr-2 font-sans tabular-nums font-bold text-neutral-700">{diagnosis.code || 'Manual'}</span><span className="font-medium text-neutral-800">{diagnosis.name}</span>{diagnosis.locationLabel && <span className="ml-2 text-neutral-500">{diagnosis.locationLabel}</span>}</p><span className="shrink-0 rounded-full bg-surface px-2 py-1 text-xs capitalize text-neutral-700">{diagnosis.type}</span>{diagnosis.toothFdi && <p className="w-full font-medium">Gigi {diagnosis.toothFdi} · {dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</p>}{dentalDiagnosisDescription(diagnosis) && <p className="w-full whitespace-pre-wrap break-words text-neutral-600">{dentalDiagnosisDescription(diagnosis)}</p>}</div>) : <Empty className="min-h-0 px-3 py-5" description="Diagnosis pada kunjungan ini akan ditampilkan di sini." title="Belum ada diagnosis" />}</div>{(visit.clinicType !== 'gigi' || visit.examination.differentialDiagnosis?.trim()) && <div className="rounded-xl border border-neutral-200 p-4"><MedicalNote label={visit.clinicType === 'gigi' ? 'Asesmen (A)' : 'Diagnosis banding'} value={visit.examination.differentialDiagnosis} /></div>}</section>
-                <section><SectionTitle>Rencana tindak lanjut & edukasi</SectionTitle><div className="grid min-w-0 gap-4 rounded-xl border border-neutral-200 p-4 sm:grid-cols-2">{(visit.clinicType !== 'gigi' || visit.examination.nonPharmacological?.trim()) && <MedicalNote label="Terapi nonfarmakologis" value={visit.examination.nonPharmacological} />}{(visit.clinicType !== 'gigi' || visit.examination.education?.trim()) && <MedicalNote label="Edukasi" value={visit.examination.education} />}<MedicalNote label={visit.clinicType === 'gigi' ? 'Rencana (P)' : 'Catatan dokter'} value={visit.examination.notes} />{finalEvaluationRows(visit.examination).map(([label, value]) => <MedicalNote key={label} label={label} value={value} />)}{visit.examination.nextControl && <MedicalNote label="Kontrol berikutnya" value={visit.examination.nextControl} />}</div></section>
+                {show('catatan-medis') && <><section className="space-y-4"><SectionTitle>{visit.clinicType === 'gigi' ? 'Diagnosis & asesmen' : 'Diagnosis'}</SectionTitle><div className="space-y-2">{visit.examination.diagnoses.length ? visit.examination.diagnoses.map((diagnosis, index) => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-sm" key={diagnosis.code + '-' + index}><p className="min-w-0 break-words"><span className="mr-2 font-sans tabular-nums font-bold text-neutral-700">{diagnosis.code || 'Manual'}</span><span className="font-medium text-neutral-800">{diagnosis.name}</span>{diagnosis.locationLabel && <span className="ml-2 text-neutral-500">{diagnosis.locationLabel}</span>}</p><span className="shrink-0 rounded-full bg-surface px-2 py-1 text-xs capitalize text-neutral-700">{diagnosis.type}</span>{diagnosis.toothFdi && <p className="w-full font-medium">Gigi {diagnosis.toothFdi} · {dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</p>}{dentalDiagnosisDescription(diagnosis) && <p className="w-full whitespace-pre-wrap break-words text-neutral-600">{dentalDiagnosisDescription(diagnosis)}</p>}</div>) : <Empty className="min-h-0 px-3 py-5" description="Diagnosis pada kunjungan ini akan ditampilkan di sini." title="Belum ada diagnosis" />}</div>{(visit.clinicType !== 'gigi' || visit.examination.differentialDiagnosis?.trim()) && <div className="rounded-xl border border-neutral-200 p-4"><MedicalNote label={visit.clinicType === 'gigi' ? 'Asesmen (A)' : 'Diagnosis banding'} value={visit.examination.differentialDiagnosis} /></div>}</section>
+                <section><SectionTitle>{visit.clinicType === 'gigi' ? 'Rencana (P) & tindak lanjut' : 'Rencana tindak lanjut & edukasi'}</SectionTitle>
+                    <div className="grid min-w-0 gap-4 rounded-xl border border-neutral-200 p-4 sm:grid-cols-2">
+                        {(visit.clinicType !== 'gigi' || visit.examination.nonPharmacological?.trim()) && <MedicalNote label="Terapi nonfarmakologis" value={visit.examination.nonPharmacological} />}
+                        {(visit.clinicType !== 'gigi' || visit.examination.education?.trim()) && <MedicalNote label={visit.clinicType === 'gigi' ? 'Edukasi pasien' : 'Edukasi'} value={visit.examination.education} />}
+                        <MedicalNote label={visit.clinicType === 'gigi' ? 'Rencana dokter (P)' : 'Catatan dokter'} value={visit.examination.notes} />
+                        {visit.clinicType !== 'gigi' && finalEvaluationRows(visit.examination).map(([label, value]) => <MedicalNote key={label} label={label} value={value} />)}
+                        {visit.clinicType === 'gigi' && <MedicalNote label="Tindak lanjut" value={dentalFollowUpLabel(visit.examination.dentalFollowUp)} />}
+                        {visit.clinicType === 'gigi' && visit.examination.dentalFollowUpNotes?.trim() && <MedicalNote label={visit.examination.dentalFollowUp === 'rujuk_foto' ? 'Jenis foto & catatan rujukan' : 'Rencana perawatan lanjutan'} value={visit.examination.dentalFollowUpNotes} />}
+                        {visit.examination.nextControl && <MedicalNote label={visit.clinicType === 'gigi' ? 'Tanggal kontrol / lanjutan' : 'Kontrol berikutnya'} value={visit.examination.nextControl} />}
+                    </div>
+                </section>
                 </>}
             </div>}
             {show('odontogram') && visit.clinicType === 'gigi' && <section id={`odontogram-${visit.id}`} className="scroll-mt-24 space-y-4"><SectionTitle>Odontogram kunjungan (peta gigi FDI)</SectionTitle>{visit.examination?.odontogramSummary?.trim() && <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"><MedicalNote label="Ringkasan odontogram kunjungan" value={visit.examination.odontogramSummary} /></div>}<OdontogramRecord findingLabels={odontogramFindingLabels} findings={visit.odontogram}>{visit.odontogram.length ? <div className="grid gap-3">{visit.odontogram.map((finding) => <div className="rounded-xl border border-neutral-200 p-3 text-sm" key={`${finding.toothFdi}-${finding.surface}`}><p className="font-semibold text-neutral-900">Gigi {finding.toothFdi} · {dentalSurface(finding.surface, finding.toothFdi)}</p><p className="mt-1 text-neutral-700">{dentalFinding(finding.findingCode, odontogramFindingLabels)}</p>{finding.detailSummary && <p className="mt-1 whitespace-pre-wrap text-neutral-700">{finding.detailSummary}</p>}{finding.notes && <p className="mt-1 whitespace-pre-wrap text-neutral-600">{finding.notes}</p>}</div>)}</div> : <Empty className="min-h-0 w-full px-3 py-4" description="Tidak terdapat temuan per gigi yang terdokumentasi pada kunjungan ini." title="Tidak ada temuan odontogram yang tercatat" />}</OdontogramRecord></section>}
@@ -629,6 +650,45 @@ export function VisitClinicalContent({ visit, patient, odontogramFindingLabels, 
                 <MedicalNote label="Keputusan" value={dentalEscalationLabels[visit.examination.dentalEscalation.dental_escalation_decision] ?? null} />
                 <MedicalNote label="Temuan dan tindak lanjut" value={visit.examination.dentalEscalation.dental_escalation_note} />
             </section>}
-            {visit.examination?.signedAt && <section className="rounded-xl border border-neutral-200 p-4"><SectionTitle>Finalisasi & riwayat koreksi</SectionTitle><p className="text-sm text-neutral-700">Difinalisasi oleh {visit.examination.signedBy ?? 'dokter'} pada {visit.examination.signedAt}.</p>{visit.examination.integrityValid === true && visit.examination.signatureDataUrl && <div className="mt-4 flex break-inside-avoid flex-col items-end"><div className="text-center"><img alt={`Tanda tangan ${visit.examination.signedBy ?? visit.doctor}`} className="mx-auto h-20 max-w-48 bg-white object-contain" src={visit.examination.signatureDataUrl} /><p className="mt-1 text-sm font-medium">{visit.examination.signedBy ?? visit.doctor}</p></div></div>}{(!section || section === 'catatan-medis') && <details className="mt-3 print:hidden"><summary className="cursor-pointer text-sm font-semibold text-neutral-700">Lihat riwayat versi pemeriksaan</summary><div className="mt-3 space-y-3">{visit.examination.versions.map((version) => <div className="rounded-lg bg-neutral-50 p-3 text-sm" key={version.version}><p className="font-semibold text-neutral-900">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'} <span className="font-normal text-neutral-600">· {version.actor ?? 'Dokter'} · {version.recordedAt ?? 'Belum diisi'}</span></p>{version.reason && <p className="mt-1 text-neutral-700">Alasan: {version.reason}</p>}<p className="mt-2 whitespace-pre-wrap text-neutral-700"><strong>Anamnesis:</strong> {version.anamnesis || 'Belum diisi'}</p><p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Riwayat penyakit sekarang:</strong> {version.currentHistory || 'Belum diisi'}</p>{version.localComplaint && <p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Keluhan lokal:</strong> {version.localComplaint}</p>}<p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Riwayat penyakit dahulu:</strong> {version.pastHistory || 'Belum diisi'}</p><p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Pemeriksaan fisik:</strong> {version.physicalExamination || 'Belum diisi'}</p>{recordedDoctorRows(version.generalClinicalSummary).map(([label, value]) => <MedicalNote key={label} label={label} value={value} />)}{recordedDoctorRows(version.physicalSystems).map(([system, value]) => <p className="mt-1 whitespace-pre-wrap text-neutral-700" key={system}><strong>{system}:</strong> {value}</p>)}{visit.clinicType === 'umum' && <div className="mt-4"><BodyExaminationRecord data={version.bodyMap} gender={patient.gender} /></div>}{visit.clinicType === 'gigi' && version.extraoralExamination && <p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Ekstraoral:</strong> {version.extraoralExamination}</p>}{visit.clinicType === 'gigi' && typeof version.oralHygieneIndex === 'number' && <p className="mt-1 text-neutral-700"><strong>OHIS:</strong> {version.oralHygieneIndex}</p>}<p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Diagnosis banding:</strong> {version.differentialDiagnosis || 'Belum diisi'}</p><p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Terapi nonfarmakologis:</strong> {version.nonPharmacological || 'Tidak terdokumentasi pada catatan ini'}</p><p className="mt-1 whitespace-pre-wrap text-neutral-700"><strong>Edukasi / anjuran:</strong> {version.education || 'Tidak terdokumentasi pada catatan ini'}</p></div>)}</div></details>}</section>}
+            {visit.examination?.signedAt && <section className="rounded-xl border border-neutral-200 p-4">
+                <SectionTitle>Finalisasi & riwayat koreksi</SectionTitle>
+                <p className="text-sm text-neutral-700">Difinalisasi oleh {visit.examination.signedBy ?? 'dokter'} pada {visit.examination.signedAt}.</p>
+                {visit.examination.integrityValid === true && visit.examination.signatureDataUrl && <div className="mt-4 flex break-inside-avoid flex-col items-end"><div className="text-center"><img alt={`Tanda tangan ${visit.examination.signedBy ?? visit.doctor}`} className="mx-auto h-20 max-w-48 bg-white object-contain" src={visit.examination.signatureDataUrl} /><p className="mt-1 text-sm font-medium">{visit.examination.signedBy ?? visit.doctor}</p></div></div>}
+                {(!section || section === 'catatan-medis') && <details className="mt-3 print:hidden">
+                    <summary className="cursor-pointer text-sm font-semibold text-neutral-700">Lihat riwayat versi pemeriksaan</summary>
+                    <div className="mt-3 space-y-3">{visit.examination.versions.map((version) => <div className="space-y-2 rounded-lg bg-neutral-50 p-3 text-sm" key={version.version}>
+                        <p className="font-semibold text-neutral-900">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'} <span className="font-normal text-neutral-600">· {version.actor ?? 'Dokter'} · {version.recordedAt ?? 'Belum diisi'}</span></p>
+                        {version.reason && <p className="text-neutral-700">Alasan: {version.reason}</p>}
+                        {visit.clinicType === 'gigi' ? <>
+                            <MedicalNote label="Subjektif (S)" value={version.anamnesis} />
+                            <MedicalNote label="Objektif (O)" value={version.physicalExamination} />
+                            <MedicalNote label="Ringkasan odontogram" value={version.odontogramSummary ?? null} />
+                            <MedicalNote label="Asesmen (A)" value={version.differentialDiagnosis} />
+                            <MedicalNote label="Rencana (P)" value={version.notes ?? null} />
+                            <MedicalNote label="Terapi nonfarmakologis" value={version.nonPharmacological ?? null} />
+                            <MedicalNote label="Edukasi pasien" value={version.education ?? null} />
+                            <MedicalNote label="Tindak lanjut" value={dentalFollowUpLabel(version.dentalFollowUp)} />
+                            <MedicalNote label={version.dentalFollowUp === 'rujuk_foto' ? 'Jenis foto & catatan rujukan' : 'Rencana perawatan lanjutan'} value={version.dentalFollowUpNotes ?? null} />
+                            <MedicalNote label="Tanggal kontrol / lanjutan" value={version.nextControl ?? null} />
+                            {recordedDoctorRows(version.generalClinicalSummary).filter(([label]) => !['Kondisi akhir', 'Status akhir'].includes(label) && !label.endsWith('ulang dokter')).map(([label, value]) => <MedicalNote key={label} label={label} value={value} />)}
+                            {!!version.odontogram?.length && <div className="mt-3 space-y-2 border-t border-neutral-200 pt-3"><p className="font-semibold">Temuan odontogram versi ini</p>{version.odontogram.map((finding) => <div className="rounded-lg border border-neutral-200 bg-surface p-3" key={`${finding.toothFdi}-${finding.surface}`}><p className="font-medium">Gigi {finding.toothFdi} · {dentalSurface(finding.surface, finding.toothFdi)}</p><p className="mt-1">{dentalFinding(finding.findingCode, odontogramFindingLabels)}{finding.detailSummary ? ` · ${finding.detailSummary}` : ''}</p>{finding.notes && <p className="mt-1 whitespace-pre-wrap text-neutral-600">{finding.notes}</p>}</div>)}</div>}
+                        </> : <>
+                            <MedicalNote label="Anamnesis" value={version.anamnesis} />
+                            <MedicalNote label="Keluhan lokal" value={version.localComplaint ?? null} />
+                            <MedicalNote label="Riwayat penyakit sekarang" value={version.currentHistory} />
+                            <MedicalNote label="Riwayat penyakit dahulu" value={version.pastHistory} />
+                            <MedicalNote label="Riwayat keluarga" value={version.familyHistory} />
+                            <MedicalNote label="Riwayat alergi" value={version.allergyHistory} />
+                            <MedicalNote label="Pemeriksaan fisik" value={version.physicalExamination} />
+                            {recordedDoctorRows(version.generalClinicalSummary).map(([label, value]) => <MedicalNote key={label} label={label} value={value} />)}
+                            {recordedDoctorRows(version.physicalSystems).map(([system, value]) => <MedicalNote key={system} label={system} value={value} />)}
+                            {version.bodyMap && <BodyExaminationRecord data={version.bodyMap} gender={patient.gender} />}
+                            <MedicalNote label="Diagnosis banding" value={version.differentialDiagnosis} />
+                            <MedicalNote label="Terapi nonfarmakologis" value={version.nonPharmacological ?? null} />
+                            <MedicalNote label="Edukasi / anjuran" value={version.education ?? null} />
+                        </>}</div>)}
+                    </div>
+                </details>}
+            </section>}
     </div>;
 }

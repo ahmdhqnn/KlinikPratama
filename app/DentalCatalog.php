@@ -46,7 +46,7 @@ final class DentalCatalog
     ];
 
     /**
-     * 22 Diagnosa Kedokteran Gigi (RME Poli Gigi) dengan rekomendasi default ICD-10 yang selalu bisa disesuaikan.
+     * 22 Diagnosis kedokteran gigi (RME Poli Gigi) dengan saran ICD-10 yang tetap ditinjau dokter.
      *
      * @return list<array{key: string, label: string, default_icd10: ?string, icd10_display: ?string, group: string}>
      */
@@ -59,19 +59,19 @@ final class DentalCatalog
             ['key' => 'pulpitis_kronis', 'label' => 'Pulpitis Kronis', 'default_icd10' => 'K04.0', 'icd10_display' => 'Pulpitis', 'group' => 'Karies & Pulpa'],
             ['key' => 'gangren_pulpa', 'label' => 'Gangren Pulpa', 'default_icd10' => 'K04.1', 'icd10_display' => 'Necrosis of pulp', 'group' => 'Karies & Pulpa'],
             ['key' => 'gangren_radiks', 'label' => 'Gangren Radiks', 'default_icd10' => 'K08.3', 'icd10_display' => 'Retained dental root', 'group' => 'Karies & Pulpa'],
-            ['key' => 'caries_sekunder', 'label' => 'Caries Sekunder', 'default_icd10' => 'K02.9', 'icd10_display' => 'Dental caries, unspecified', 'group' => 'Karies & Pulpa'],
+            ['key' => 'caries_sekunder', 'label' => 'Karies Sekunder', 'default_icd10' => 'K02.8', 'icd10_display' => 'Other dental caries', 'group' => 'Karies & Pulpa'],
             ['key' => 'fraktur_gigi', 'label' => 'Fraktur Gigi', 'default_icd10' => 'S02.5', 'icd10_display' => 'Fracture of tooth', 'group' => 'Struktur & Posisi Gigi'],
             ['key' => 'abrasi', 'label' => 'Abrasi', 'default_icd10' => 'K03.1', 'icd10_display' => 'Abrasion of teeth', 'group' => 'Struktur & Posisi Gigi'],
             ['key' => 'kegoyangan_gigi', 'label' => 'Kegoyangan Gigi', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Periodontal'],
             ['key' => 'kehilangan_gigi', 'label' => 'Kehilangan Gigi', 'default_icd10' => 'K08.1', 'icd10_display' => 'Loss of teeth due to accident, extraction or local periodontal disease', 'group' => 'Struktur & Posisi Gigi'],
-            ['key' => 'calculus', 'label' => 'Calculus', 'default_icd10' => 'K03.6', 'icd10_display' => 'Deposits [accretions] on teeth', 'group' => 'Periodontal'],
+            ['key' => 'calculus', 'label' => 'Kalkulus (karang gigi)', 'default_icd10' => 'K03.6', 'icd10_display' => 'Deposits [accretions] on teeth', 'group' => 'Periodontal'],
             ['key' => 'periodontitis', 'label' => 'Periodontitis', 'default_icd10' => 'K05.3', 'icd10_display' => 'Chronic periodontitis', 'group' => 'Periodontal'],
-            ['key' => 'pericoronitis_operculitis', 'label' => 'Pericoronitis, Operculitis', 'default_icd10' => 'K05.2', 'icd10_display' => 'Acute periodontitis', 'group' => 'Periodontal'],
+            ['key' => 'pericoronitis_operculitis', 'label' => 'Pericoronitis, Operculitis', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Periodontal'],
             ['key' => 'impaksi_gigi', 'label' => 'Impaksi Gigi', 'default_icd10' => 'K01.1', 'icd10_display' => 'Impacted teeth', 'group' => 'Struktur & Posisi Gigi'],
             ['key' => 'gingivitis', 'label' => 'Gingivitis', 'default_icd10' => 'K05.1', 'icd10_display' => 'Chronic gingivitis', 'group' => 'Periodontal'],
             ['key' => 'abses_periapikal_gingival', 'label' => 'Abses Periapikal, Abses Gingival', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Infeksi & Abses'],
             ['key' => 'fistel_granuloma', 'label' => 'Fistel, Granuloma', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Infeksi & Abses'],
-            ['key' => 'abses_mandibula_maxilla', 'label' => 'Abses Mandibula, Maxilla', 'default_icd10' => 'K12.2', 'icd10_display' => 'Cellulitis and abscess of mouth', 'group' => 'Infeksi & Abses'],
+            ['key' => 'abses_mandibula_maxilla', 'label' => 'Abses Mandibula, Maxilla', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Infeksi & Abses'],
             ['key' => 'sariawan_ulcer_stomatitis', 'label' => 'Sariawan, Ulcer, Stomatitis', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Mukosa & Sendi Rahang'],
             ['key' => 'kelainan_mukosa_lidah_palatum', 'label' => 'Kelainan Gigi, Mukosa Pipi, Lidah & Langit-langit', 'default_icd10' => null, 'icd10_display' => null, 'group' => 'Mukosa & Sendi Rahang'],
             ['key' => 'tmj', 'label' => 'TMJ (Kelainan Sendi Rahang)', 'default_icd10' => 'K07.6', 'icd10_display' => 'Temporomandibular joint disorders', 'group' => 'Mukosa & Sendi Rahang'],
@@ -79,7 +79,7 @@ final class DentalCatalog
     }
 
     /**
-     * 16 Tindakan / Layanan Poli Gigi (RME Poli Gigi) dengan rekomendasi default ICD-9-CM, lokasi, consent, dan delegasi TGM.
+     * 18 tindakan/layanan Poli Gigi dengan saran ICD-9-CM, lokasi, persetujuan, dan delegasi.
      *
      * @return list<array{
      *     code: string,
@@ -95,22 +95,24 @@ final class DentalCatalog
     public static function procedures(): array
     {
         return [
-            ['code' => 'PG-TDK-01', 'label' => 'Konsultasi', 'default_icd9cm' => '89.03', 'icd9cm_display' => 'Interview and evaluation, described as comprehensive', 'default_dental_region' => 'general', 'consent_mode' => 'general_consent', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-PERIKSA', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-01', 'label' => 'Konsultasi', 'default_icd9cm' => '89.09', 'icd9cm_display' => 'Consultation, not otherwise specified', 'default_dental_region' => 'general', 'consent_mode' => 'general_consent', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-PERIKSA', 'PG-KONTROL']],
             ['code' => 'PG-TDK-02', 'label' => 'Medikasi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-PERIKSA', 'PG-KONTROL']],
             ['code' => 'PG-TDK-03', 'label' => 'Pembersihan Karang Gigi RA', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RA', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
             ['code' => 'PG-TDK-04', 'label' => 'Pembersihan Karang Gigi RB', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RB', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
             ['code' => 'PG-TDK-05', 'label' => 'Penambalan Tetap (Composite, GIC)', 'default_icd9cm' => '23.2', 'icd9cm_display' => 'Restoration of tooth by filling', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
             ['code' => 'PG-TDK-06', 'label' => 'Penambalan Sementara (TS, Cavit, Fletcher, Clip)', 'default_icd9cm' => '23.2', 'icd9cm_display' => 'Restoration of tooth by filling', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
             ['code' => 'PG-TDK-07', 'label' => 'Perawatan Saluran Akar Gigi (PSA)', 'default_icd9cm' => '23.70', 'icd9cm_display' => 'Root canal, not otherwise specified', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
-            ['code' => 'PG-TDK-08', 'label' => 'Trepanasi (Open Bor), Irigasi', 'default_icd9cm' => '23.71', 'icd9cm_display' => 'Root canal therapy with irrigation', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
+            ['code' => 'PG-TDK-08', 'label' => 'Trepanasi (Open Bor), Irigasi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
             ['code' => 'PG-TDK-09', 'label' => 'Pengisian Saluran Akar Gigi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL', 'PG-KONTROL']],
             ['code' => 'PG-TDK-10', 'label' => 'Pemasangan Pin Crown', 'default_icd9cm' => '23.41', 'icd9cm_display' => 'Application of crown', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-TAMBAL']],
             ['code' => 'PG-TDK-11', 'label' => 'Pencabutan Gigi Tetap (Anesthesi Topical / Injeksi)', 'default_icd9cm' => '23.09', 'icd9cm_display' => 'Extraction of other tooth', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-CABUT']],
-            ['code' => 'PG-TDK-12', 'label' => 'Pencetakan Gigi', 'default_icd9cm' => '24.99', 'icd9cm_display' => 'Other dental operations', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-KONTROL']],
-            ['code' => 'PG-TDK-13', 'label' => 'Pemasangan Gigi Palsu / Cementing GTC', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-12', 'label' => 'Pencetakan Gigi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-13', 'label' => 'Pemasangan gigi tiruan lepasan', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
             ['code' => 'PG-TDK-14', 'label' => 'Prophylaxis', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'RA+RB', 'consent_mode' => 'general_consent', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
-            ['code' => 'PG-TDK-15', 'label' => 'Polishing, Splinting', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
-            ['code' => 'PG-TDK-16', 'label' => 'Curretage', 'default_icd9cm' => '24.31', 'icd9cm_display' => 'Excision of lesion or tissue of gum', 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-SCALING', 'PG-CABUT']],
+            ['code' => 'PG-TDK-15', 'label' => 'Poles gigi (polishing)', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
+            ['code' => 'PG-TDK-16', 'label' => 'Kuretase periodontal', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-SCALING', 'PG-CABUT']],
+            ['code' => 'PG-TDK-17', 'label' => 'Sementasi gigi tiruan cekat (GTC)', 'default_icd9cm' => '23.42', 'icd9cm_display' => 'Insertion of fixed bridge', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-18', 'label' => 'Splinting gigi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
         ];
     }
 

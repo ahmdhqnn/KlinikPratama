@@ -211,6 +211,24 @@ class PatientProfileTest extends TestCase
         }
     }
 
+    public function test_odontogram_profile_keeps_multiple_surfaces_in_their_visit_with_tooth_specific_labels(): void
+    {
+        $clinic = $this->clinic('gigi');
+        $user = User::factory()->create(['role' => 'perawat']);
+        Nakes::create(['kode' => 'PR-FDI', 'nama' => 'Perawat Uji', 'kategori' => 'paramedis',
+            'jabatan' => 'perawat', 'is_active' => true, 'user_id' => $user->id, 'poliklinik_id' => $clinic->id]);
+        $patient = Pasien::create(['no_rm' => 'RM-FDI', 'nama' => 'Pasien Uji']);
+        $visit = $this->visit($patient, $clinic, 'KNJ-FDI');
+        foreach ([['21', 'O'], ['21', 'V'], ['65', 'L'], ['46', 'L'], ['46', 'V']] as [$tooth, $surface]) {
+            $visit->odontogramFindings()->create(['tooth_fdi' => $tooth, 'surface' => $surface, 'finding_code' => 'sound', 'recorded_by_user_id' => $user->id]);
+        }
+
+        $this->actingAs($user)->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'odontogram']))
+            ->assertInertia(fn (Assert $page) => $page->has('patient.visits', 1)->has('patient.visits.0.records', 5)
+                ->where('patient.visits.0.records', fn ($rows) => $rows->map(fn ($row) => $row['toothFdi'].' '.$row['category'])->sort()->values()->all()
+                    === ['21 Insisal', '21 Labial', '46 Bukal', '46 Lingual', '65 Palatal']));
+    }
+
     public function test_medical_letters_profile_lists_only_issued_letters_and_keeps_referrals_separate(): void
     {
         $clinic = $this->clinic('umum');

@@ -1,4 +1,4 @@
-import type { DentalFinding } from '@/components/odontogram/odontogram-fdi';
+import type { DentalFinding } from '@/components/odontogram/dental-types';
 import { toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
 import { procedureSurfaces, safeDentalFindings, syncProcedureTeeth, type ToothSurfaces } from '@/lib/dental-procedure-location';
 import { confirmReason } from '@/components/ui/confirm-dialog';
@@ -339,7 +339,11 @@ export function DentalQuickProcedure({
                                                     options={sortedTreatments.map((item) => ({
                                                         value: String(item.id),
                                                         label: item.name,
-                                                        keywords: item.icd9Code ?? '',
+                                                        keywords: [
+                                                            item.icd9Code,
+                                                            /penambalan/i.test(item.name) ? 'tambal tambalan' : '',
+                                                            /composite/i.test(item.name) ? 'komposit' : '',
+                                                        ].join(' '),
                                                     }))}
                                                     onChange={(id) => {
                                                         const item = masterTreatments.find((item) => String(item.id) === id);
@@ -394,7 +398,7 @@ export function DentalQuickProcedure({
                                     {icd9Results.slice(0, 8).map((item) => (
                                         <button
                                             key={item.id}
-                                            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-white"
+                                            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-neutral-100"
                                             onClick={() => {
                                                 setSelectedTerminology(item);
                                                 setIcd9Query('');
@@ -403,7 +407,7 @@ export function DentalQuickProcedure({
                                             type="button"
                                         >
                                             <span>
-                                                <strong className="mr-2 font-mono">{item.code}</strong>
+                                                <strong className="mr-2 font-sans">{item.code}</strong>
                                                 {item.display}
                                             </span>
                                         </button>
@@ -455,7 +459,7 @@ export function DentalQuickProcedure({
                                                     }))
                                                 }
                                             />
-                                            {form.data.location_scope === 'tooth' && (
+                                            {form.data.location_scope === 'tooth' && selectedTeeth.length > 0 && (
                                                 <Button
                                                     size="sm"
                                                     type="button"
@@ -526,7 +530,7 @@ export function DentalQuickProcedure({
                                         value={form.data.catatan}
                                     />
                                 </Field>
-                                <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+                                <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 sm:col-span-2">
                                     <Button
                                         type="button"
                                         variant="secondary"
@@ -559,7 +563,7 @@ export function DentalQuickProcedure({
                     </div>
                 )}
 
-                <section className="space-y-3" aria-labelledby="dental-recorded-procedures-title">
+                <section className="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-700" aria-labelledby="dental-recorded-procedures-title">
                     <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-procedures-title">
                         Tindakan tercatat
                     </h4>
@@ -588,7 +592,7 @@ export function DentalQuickProcedure({
                                                 <span className="font-medium text-neutral-950">{item.name}</span>
                                                 <span className="text-xs text-neutral-500">×{item.quantity}</span>
                                                 {item.code ? (
-                                                    <Badge className="font-mono text-[10px]" variant="complete">
+                                                    <Badge className="font-sans text-[10px]" variant="complete">
                                                         {item.code}
                                                     </Badge>
                                                 ) : (

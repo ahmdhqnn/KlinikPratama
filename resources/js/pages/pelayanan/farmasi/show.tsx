@@ -766,7 +766,7 @@ export default function PharmacyDispensing({
                                                         id="pharmacy-counseling"
                                                         onCheckedChange={(checked) => form.setData('counseling_completed', checked === true)}
                                                     />
-                                                    <span>Konseling penggunaan, penyimpanan dan tindak lanjut telah diberikan</span>
+                                                    <span>Konfirmasi konseling: penerima memahami aturan pakai, cara penyimpanan, hal yang perlu diwaspadai, dan tindak lanjut</span>
                                                 </label>
                                                 {form.errors.counseling_completed && <p className="text-xs text-red-600" role="alert">{form.errors.counseling_completed}</p>}
                                             </div>
@@ -788,7 +788,7 @@ export default function PharmacyDispensing({
                                                 value={form.data.counseling_notes}
                                             />
                                             <p className="text-xs leading-relaxed text-neutral-500" id="pharmacy-counseling-notes-hint">
-                                                Wajib diisi saat penyerahan obat (minimal 10 karakter), termasuk pemahaman penerima, aturan penyimpanan, atau alasan tindak lanjut bila resep belum terpenuhi seluruhnya.
+                                                Opsional. Catat informasi tambahan atau tindak lanjut bila diperlukan. Penyerahan tetap memerlukan konfirmasi konseling di atas.
                                             </p>
                                         </Field>
                                     </div>
@@ -797,7 +797,7 @@ export default function PharmacyDispensing({
                                 <div className="space-y-3 border-t border-neutral-100 bg-neutral-50/40 px-5 py-4 sm:px-6">
                                     {form.isDirty && (
                                         <p className="text-xs font-medium text-neutral-600" role="status">
-                                            Perubahan belum disimpan ke server — simpan draf atau langsung selesaikan penyerahan.
+                                            Ada perubahan yang belum tersimpan. Simpan draf atau lanjutkan penyerahan obat.
                                         </p>
                                     )}
                                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

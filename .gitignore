@@ -79,3 +79,9 @@ ehthumbs.db
 # Generated audit and document artifacts
 /tmp/
 /output/
+/outputs/
+
+# Local browser UAT helpers
+/work/browser-router.php
+/work/browser-seed.php
+/work/prepare-browser-db.php

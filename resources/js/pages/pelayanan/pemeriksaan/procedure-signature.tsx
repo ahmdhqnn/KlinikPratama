@@ -28,11 +28,12 @@ const statusBadges: Record<keyof typeof descriptions, { label: string; variant: 
     cancelled: { label: 'Dibatalkan', variant: 'cancelled' },
 };
 
-export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, workflowUrl, evidenceUrl, nurseSnapshot = null }: {
+export default function ProcedureSignature({ id, procedure, decision, signer, status, patientUrl, qr, code, canWitness, canCancel, workflowUrl, evidenceUrl, nurseSnapshot = null, returnToFinalization = false, returnUrl = null }: {
     id: string; procedure: string; decision: string; signer: string; status: keyof typeof descriptions;
     patientUrl: string | null; qr: string | null; code: string | null; canWitness: boolean; canCancel: boolean;
     nurseSnapshot?: SnapshotData | null;
     backUrl?: string; workflowUrl: string; evidenceUrl: string | null;
+    returnToFinalization?: boolean; returnUrl?: string | null;
 }) {
     const form = useForm({ witnessed: false });
     const url = `/persetujuan-tindakan/sesi/${id}`;
@@ -47,6 +48,13 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
         }, 4000);
         return () => window.clearInterval(interval);
     }, [status]);
+
+    useEffect(() => {
+        if (!canCancel || status !== 'complete' || !returnToFinalization || !returnUrl) return;
+        const timeout = window.setTimeout(() => router.visit(returnUrl, { replace: true }), 900);
+
+        return () => window.clearTimeout(timeout);
+    }, [canCancel, returnToFinalization, returnUrl, status]);
 
     function confirm(event: FormEvent) {
         event.preventDefault();
@@ -75,13 +83,15 @@ export default function ProcedureSignature({ id, procedure, decision, signer, st
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                             <CardTitle>Status sesi tanda tangan</CardTitle>
-                            <CardDescription className="mt-1">{descriptions[status]}</CardDescription>
+                            <CardDescription className="mt-1" role="status">
+                                {canWitness && status === 'signed' ? 'Tanda tangan diterima. Konfirmasi kesaksian Anda untuk mengarsipkan dokumen.' : descriptions[status]}
+                            </CardDescription>
                         </div>
                         <Badge className="shrink-0" variant={statusBadges[status].variant}>{statusBadges[status].label}</Badge>
                     </div>
                 </CardHeader>
                 <CardContent className="space-y-5 p-5 sm:p-6">
-                    <p role="status" className="text-sm font-medium">{descriptions[status]}</p>
+                    {canCancel && status === 'complete' && returnToFinalization && <p className="text-sm text-neutral-600">Bukti persetujuan tersimpan. Dialog penyelesaian pemeriksaan akan dibuka kembali.</p>}
                     {qr && <div className="flex flex-col items-start gap-4 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center">
                         <QrCodePreview
                             alt="QR sesi tanda tangan pasien"

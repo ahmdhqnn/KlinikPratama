@@ -52,6 +52,10 @@ class ProcedureSignatureController extends Controller
             'workflowUrl' => $request->user()->role === 'perawat'
                 ? route('perawat.dashboard').'#saksi-persetujuan'
                 : route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan']),
+            'returnToFinalization' => $doctor && (($signing->snapshot['return_to_finalization'] ?? false) === true),
+            'returnUrl' => $doctor && (($signing->snapshot['return_to_finalization'] ?? false) === true)
+                ? route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan', 'finalisasi' => 1])
+                : null,
             'evidenceUrl' => $signing->consent_id ? route('procedure-consent.evidence', [$visit, $procedure, $signing->consent_id]) : null,
         ]);
     }
@@ -247,7 +251,9 @@ class ProcedureSignatureController extends Controller
             $audit->record($request, 'procedure_signature.cancelled', $visit->pasien_id, $visit->id, ['session_id' => $row->id, 'reason' => $data['reason']]);
         });
 
-        return redirect()->route('pelayanan.pemeriksaan.show', ['kunjungan' => $signing->procedure->kunjungan_id, 'tab' => 'tindakan'])
+        return redirect()->to(($signing->snapshot['return_to_finalization'] ?? false) === true
+            ? route('pelayanan.pemeriksaan.show', ['kunjungan' => $signing->procedure->kunjungan_id, 'tab' => 'tindakan', 'finalisasi' => 1])
+            : route('pelayanan.pemeriksaan.show', ['kunjungan' => $signing->procedure->kunjungan_id, 'tab' => 'tindakan']))
             ->with('success', 'Sesi QR dibatalkan.');
     }
 

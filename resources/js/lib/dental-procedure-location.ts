@@ -1,4 +1,4 @@
-import type { DentalFinding } from '@/components/odontogram/odontogram-fdi';
+import type { DentalFinding } from '@/components/odontogram/dental-types';
 
 export type ToothSurfaces = Record<string, string[]>;
 export const procedureSurfaces = ['M', 'O', 'D', 'V', 'L'];

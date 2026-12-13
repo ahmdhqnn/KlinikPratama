@@ -502,7 +502,7 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
 
                                     <WorkflowSettingRow
                                         badge="Default: Perawat"
-                                        description="Riwayat perawatan gigi di luar klinik ini dan kebiasaan pasien."
+                                        description="Riwayat perawatan gigi di luar klinik serta kebiasaan pasien."
                                         error={wfErrors['clinical_workflow.gigi_dental_history']}
                                         htmlFor="wf-gigi-dental-history"
                                         title="Riwayat perawatan & kebiasaan gigi mulut"
@@ -563,23 +563,6 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                             value={workflowForm.data.clinical_workflow.gigi_anthropometry_mode}
                                         >
                                             {anthropometryOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                        </Select>
-                                    </WorkflowSettingRow>
-
-                                    <WorkflowSettingRow
-                                        badge="Default: Nonaktif"
-                                        description="Input skor Oral Hygiene Index-Simplified (0,0 – 6,0) pada pemeriksaan dokter gigi. Aktifkan bila klinik mencatat indeks kebersihan mulut terstruktur."
-                                        error={wfErrors['clinical_workflow.gigi_ohis']}
-                                        htmlFor="wf-gigi-ohis"
-                                        title="Skor OHI-S (0,0 – 6,0)"
-                                    >
-                                        <Select
-                                            id="wf-gigi-ohis"
-                                            onChange={(event) => updateWorkflowKey('gigi_ohis', event.target.value === '1')}
-                                            value={workflowForm.data.clinical_workflow.gigi_ohis ? '1' : '0'}
-                                        >
-                                            <option value="0">Nonaktif (disembunyikan)</option>
-                                            <option value="1">Aktif di pemeriksaan dokter gigi</option>
                                         </Select>
                                     </WorkflowSettingRow>
 

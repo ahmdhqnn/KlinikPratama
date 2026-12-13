@@ -1,6 +1,10 @@
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
+import { toothSurfaces } from '@/lib/dental-surfaces';
 import { cn } from '@/lib/utils';
-import type { DentalFinding } from './odontogram-fdi';
+import { dentalSelectedControlClassName } from '@/components/odontogram/dental-selection-styles';
+import type { DentalFinding } from './dental-types';
+
+export { toothSurfaceLabel, toothSurfaces } from '@/lib/dental-surfaces';
 
 const ROWS = [
     { label: 'Gigi tetap · rahang atas', teeth: ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'] },
@@ -10,59 +14,31 @@ const ROWS = [
 ];
 
 export const findingColors: Record<string, string> = {
-    sound: '#ffffff',
-    caries: '#ef4444',
-    calculus: '#b45309',
-    sensitive: '#8b5cf6',
-    extracted: '#27272a',
-    restored: '#6b7280',
-    missing: '#d1d5db',
-    crown: '#f59e0b',
-    bridge_pontic: '#6366f1',
-    bridge_abutment: '#818cf8',
-    root_remnant: '#78350f',
-    fractured_crown: '#fb7185',
-    non_vital: '#475569',
-    root_canal: '#14b8a6',
-    unerupted: '#e2e8f0',
-    partial_erupted: '#cbd5e1',
-    impacted: '#a78bfa',
-    retained_primary: '#38bdf8',
-    malposition: '#e879f9',
-    implant: '#0ea5e9',
-    removable_denture: '#f472b6',
-    sealant: '#34d399',
-    temporary_restoration: '#a3a3a3',
-    anomaly: '#d946ef',
+    sound: 'color-mix(in srgb, #16a34a 30%, var(--clinic-surface))',
+    caries: 'color-mix(in srgb, #ef4444 38%, var(--clinic-surface))',
+    calculus: 'color-mix(in srgb, #b45309 38%, var(--clinic-surface))',
+    sensitive: 'color-mix(in srgb, #8b5cf6 34%, var(--clinic-surface))',
+    extracted: 'var(--clinic-neutral-900)',
+    restored: 'color-mix(in srgb, #64748b 38%, var(--clinic-surface))',
+    missing: 'color-mix(in srgb, #94a3b8 42%, var(--clinic-surface))',
+    crown: 'color-mix(in srgb, #f59e0b 38%, var(--clinic-surface))',
+    bridge_pontic: 'color-mix(in srgb, #6366f1 36%, var(--clinic-surface))',
+    bridge_abutment: 'color-mix(in srgb, #818cf8 38%, var(--clinic-surface))',
+    root_remnant: 'color-mix(in srgb, #92400e 42%, var(--clinic-surface))',
+    fractured_crown: 'color-mix(in srgb, #f97316 38%, var(--clinic-surface))',
+    non_vital: 'color-mix(in srgb, #475569 40%, var(--clinic-surface))',
+    root_canal: 'color-mix(in srgb, #0f766e 38%, var(--clinic-surface))',
+    unerupted: 'color-mix(in srgb, #64748b 28%, var(--clinic-surface))',
+    partial_erupted: 'color-mix(in srgb, #64748b 36%, var(--clinic-surface))',
+    impacted: 'color-mix(in srgb, #7c3aed 36%, var(--clinic-surface))',
+    retained_primary: 'color-mix(in srgb, #0284c7 36%, var(--clinic-surface))',
+    malposition: 'color-mix(in srgb, #c026d3 34%, var(--clinic-surface))',
+    implant: 'color-mix(in srgb, #0284c7 42%, var(--clinic-surface))',
+    removable_denture: 'color-mix(in srgb, #db2777 34%, var(--clinic-surface))',
+    sealant: 'color-mix(in srgb, #16a34a 36%, var(--clinic-surface))',
+    temporary_restoration: 'color-mix(in srgb, #78716c 38%, var(--clinic-surface))',
+    anomaly: 'color-mix(in srgb, #c026d3 38%, var(--clinic-surface))',
 };
-
-export function toothSurfaces(tooth: string) {
-    const quadrant = Number(tooth[0]);
-    const right = [1, 4, 5, 8].includes(quadrant);
-    const upper = [1, 2, 5, 6].includes(quadrant);
-    const anterior = Number(tooth[1]) <= 3;
-    const inner = anterior ? '20,20' : null;
-    return [
-        { code: right ? 'D' : 'M', label: right ? 'Distal' : 'Mesial', points: inner ? `1,1 ${inner} 1,39` : '1,1 12,12 12,28 1,39' },
-        { code: right ? 'M' : 'D', label: right ? 'Mesial' : 'Distal', points: inner ? `39,1 ${inner} 39,39` : '39,1 28,12 28,28 39,39' },
-        {
-            code: upper ? 'V' : 'L',
-            label: upper ? (anterior ? 'Labial' : 'Bukal') : 'Lingual',
-            points: inner ? `1,1 39,1 ${inner}` : '1,1 39,1 28,12 12,12',
-        },
-        {
-            code: upper ? 'L' : 'V',
-            label: upper ? 'Palatal' : anterior ? 'Labial' : 'Bukal',
-            points: inner ? `1,39 39,39 ${inner}` : '1,39 39,39 28,28 12,28',
-        },
-        // O is the existing combined occlusal/incisal storage code. Keep historical findings compatible.
-        { code: 'O', label: anterior ? 'Insisal' : 'Oklusal', points: anterior ? '8,18 32,18 32,22 8,22' : '12,12 28,12 28,28 12,28' },
-    ];
-}
-
-export function toothSurfaceLabel(tooth: string, surface: string): string {
-    return surface === 'W' ? 'Seluruh gigi' : (toothSurfaces(tooth).find((part) => part.code === surface)?.label ?? surface);
-}
 
 export function DentalSurfaceChart({
     findings: rawFindings,
@@ -78,7 +54,6 @@ export function DentalSurfaceChart({
 }: {
     findings: DentalFinding[];
     findingLabels: Record<string, string>;
-    surfaceLabels: Record<string, string>;
     selectedTooth: string;
     disabled?: boolean;
     printView?: boolean;
@@ -90,7 +65,7 @@ export function DentalSurfaceChart({
 }) {
     const findings = safeDentalFindings(rawFindings);
     return (
-        <div className={cn('grid min-w-0 items-start gap-6', !printView && showLegend && 'lg:grid-cols-[minmax(0,1fr)_13rem]')}>
+        <div className={cn('dental-surface-chart grid min-w-0 items-start gap-6', !printView && showLegend && 'lg:grid-cols-[minmax(0,1fr)_13rem]')}>
             <div className="min-w-0 overflow-x-auto bg-surface py-4">
                 <div className={cn('space-y-7', !printView && 'min-w-[35rem]')}>
                     <div className="flex justify-between text-xs text-neutral-500">
@@ -108,16 +83,19 @@ export function DentalSurfaceChart({
                                         <div
                                             key={tooth}
                                             className={cn(
-                                                'w-[calc((100%_-_1.875rem)/16)] max-w-12 shrink-0 rounded-md p-0.5',
-                                                (selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth) && 'bg-neutral-100 ring-2 ring-inset ring-neutral-500 dark:bg-neutral-800',
+                                                'w-[calc((100%_-_1.875rem)/16)] max-w-12 shrink-0 rounded-md border border-transparent p-0.5',
+                                                (selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth) && dentalSelectedControlClassName,
                                             )}
                                         >
                                             <button
                                                 type="button"
                                                 disabled={disabled}
                                                 onClick={() => (selectionMode ? onToggleTooth?.(tooth) : onSelect(tooth, 'W'))}
-                                                aria-pressed={selectionMode ? selectedTeeth.includes(tooth) : undefined}
-                                                className="mb-1 w-full rounded text-center text-xs font-semibold text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-600"
+                                                aria-pressed={selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth}
+                                                className={cn(
+                                                    'mb-1 w-full rounded text-center text-xs font-semibold text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-600',
+                                                    (selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth) && 'bg-neutral-100 text-neutral-950 dark:bg-neutral-100 dark:text-neutral-900',
+                                                )}
                                                 aria-label={selectionMode ? `Pilih elemen gigi ${tooth}` : `Pilih seluruh gigi ${tooth}`}
                                             >
                                                 {tooth}
@@ -130,8 +108,12 @@ export function DentalSurfaceChart({
                                                         <polygon
                                                             key={part.code}
                                                             points={part.points}
-                                                            fill={condition ? (findingColors[condition.findingCode] ?? '#a78bfa') : '#fff'}
-                                                            className="stroke-neutral-400 stroke-1 outline-none focus:stroke-neutral-900 focus:stroke-2"
+                                                            vectorEffect="non-scaling-stroke"
+                                                            fill={condition ? (findingColors[condition.findingCode] ?? findingColors.sensitive) : 'var(--dental-chart-unrecorded)'}
+                                                            className={cn(
+                                                                'stroke-neutral-400 stroke-1 outline-none focus:stroke-neutral-700',
+                                                                selectionMode && selectedTeeth.includes(tooth) && 'stroke-neutral-700 stroke-1',
+                                                            )}
                                                             style={{ cursor: disabled ? 'default' : 'pointer' }}
                                                             role="button"
                                                             tabIndex={disabled ? -1 : 0}
@@ -171,7 +153,7 @@ export function DentalSurfaceChart({
                                                             textAnchor="middle"
                                                             className={cn(
                                                                 'pointer-events-none text-[18px] font-bold',
-                                                                global.findingCode === 'extracted' ? 'fill-white' : 'fill-neutral-950',
+                                                            global.findingCode === 'extracted' ? 'fill-neutral-50' : 'fill-neutral-950',
                                                             )}
                                                         >
                                                             {
@@ -236,7 +218,7 @@ export function DentalSurfaceChart({
                 <p className="text-xs text-neutral-600">
                     M: mesial · D: distal · V: labial/bukal · L: palatal/lingual. Bidang tengah: insisal pada gigi depan, oklusal pada gigi belakang.
                 </p>
-                <p className="text-xs text-neutral-500">Putih tanpa catatan berarti belum dinilai. Kondisi sehat dicatat melalui pilihan Sehat.</p>
+                <p className="text-xs text-neutral-500">Warna dasar tanpa catatan berarti belum dinilai. Kondisi sehat dicatat melalui pilihan Sehat.</p>
             </aside>
         </div>
     );

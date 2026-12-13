@@ -137,7 +137,7 @@ class PharmacyClinicalReviewTest extends TestCase
 
         $this->get(route('pelayanan.farmasi.review.show', $visit))->assertOk();
         $this->post(route('pelayanan.farmasi.review.store', $visit), $this->review($visit))
-            ->assertRedirect()->assertSessionHasNoErrors();
+            ->assertRedirect(route('pelayanan.farmasi.show', $visit))->assertSessionHasNoErrors();
 
         $this->get(route('pelayanan.farmasi.show', $visit))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('visit.pharmacy.recipientName', 'Keluarga Pendamping Sintetis')

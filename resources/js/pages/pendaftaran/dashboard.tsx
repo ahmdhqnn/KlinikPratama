@@ -41,7 +41,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                 </div>
 
                 <section aria-label="Statistik pendaftaran" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard description="Jumlah seluruh kunjungan terdaftar di semua poli." href="/pendaftaran/kunjungan-per-poli" icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.totalVisits} />
+                    <StatCard description="Jumlah kunjungan yang terdaftar di poli Anda." href="/pendaftaran/kunjungan-per-poli" icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.totalVisits} />
                     <StatCard description="Jumlah kunjungan terdaftar pada tanggal hari ini." href={`/pendaftaran/kunjungan-per-poli?tanggal=${today}`} icon={<CalendarCheck2 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Kunjungan hari ini" value={stats.visitsToday} />
                     <StatCard description="Kunjungan hari ini yang menunggu pengkajian awal perawat." href={`/pendaftaran/kunjungan-per-poli?status=menunggu&tanggal=${today}`} icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Menunggu pengkajian awal" value={stats.waitingScreening} />
                     <StatCard description="Kunjungan hari ini dalam pengkajian awal, pemeriksaan dokter, atau tindakan." href={`/pendaftaran/kunjungan-per-poli?tanggal=${today}`} icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Sedang dilayani" value={stats.inProgress} />
@@ -67,7 +67,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                 </Card>
                 <section className="grid items-stretch gap-6 2xl:gap-y-0 2xl:grid-cols-[minmax(16rem,0.75fr)_minmax(0,1.5fr)]">
                 <Card className="flex min-w-0 flex-col overflow-hidden 2xl:row-span-3 2xl:grid 2xl:grid-rows-subgrid 2xl:gap-y-0">
-                    <CardHeader className="border-b border-neutral-100"><CardTitle>Jadwal praktik hari ini</CardTitle><CardDescription>Dokter yang praktik di seluruh poli.</CardDescription></CardHeader>
+                    <CardHeader className="border-b border-neutral-100"><CardTitle>Jadwal praktik hari ini</CardTitle><CardDescription>Dokter yang praktik di poli Anda hari ini.</CardDescription></CardHeader>
                     <CardContent className="flex-1 space-y-3 pt-5 sm:pt-6">
                         <div className="max-h-80 space-y-3 overflow-y-auto">
                             {schedules.length ? schedules.map((schedule) => <div className="rounded-xl bg-neutral-100/60 p-3" key={`${schedule.doctorId}-${schedule.id}`}><p className="font-medium">{schedule.clinic}</p><p className="mt-1 text-sm text-neutral-600">{schedule.doctor}</p><p className="mt-2 text-sm tabular-nums text-neutral-500">{schedule.start && schedule.end ? `${schedule.start}–${schedule.end}` : 'Tanpa jam tetap'}</p></div>) : <Empty size="compact" title="Tidak ada jadwal praktik hari ini" />}
@@ -76,7 +76,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                     <div className="flex justify-end border-t border-neutral-100 p-4"><Button asChild size="sm" variant="secondary"><Link href="/pendaftaran/jadwal-praktik"><CalendarDays className="size-4" />Lihat jadwal</Link></Button></div>
                 </Card>
                 <Card className="flex min-w-0 flex-col overflow-hidden 2xl:row-span-3 2xl:grid 2xl:grid-rows-subgrid 2xl:gap-y-0">
-                    <CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardList className="size-5" /></span><div><CardTitle>Kunjungan hari ini</CardTitle><CardDescription className="mt-1">Kunjungan terbaru hari ini di semua poli.</CardDescription></div></div></CardHeader>
+                    <CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ClipboardList className="size-5" /></span><div><CardTitle>Kunjungan hari ini</CardTitle><CardDescription className="mt-1">Kunjungan terbaru di poli Anda hari ini.</CardDescription></div></div></CardHeader>
                     <div className="flex min-w-0 flex-1 flex-col">
                     <CardContent className="flex-1 p-0">
                         <TableScroll>

@@ -165,8 +165,11 @@ class OdontogramFlowTest extends TestCase
             ->where('visit.odontogram.1.findingCode', 'restored')
             ->where('visit.screening.dentalPainLocation', 'Geraham kanan bawah')
             ->where('visit.screening.dentalMedicalRisks.0', 'diabetes')
-            ->where('visit.examination.extraoralExam', 'Tidak ada pembengkakan wajah')
-            ->where('visit.examination.oralHygieneIndex', 1.25)
+            ->where('visit.examination.physicalExam', fn ($value) => is_string($value)
+                && str_contains($value, 'Tidak ada pembengkakan wajah')
+                && str_contains($value, 'Karies oklusal gigi 46'))
+            ->where('visit.examination.extraoralExam', null)
+            ->missing('visit.examination.oralHygieneIndex')
             ->where('visit.examination.versions.0.odontogram.0.findingCode', 'caries')
             ->where('visit.examination.versions.1.odontogram.1.findingCode', 'restored')
         );
@@ -175,6 +178,7 @@ class OdontogramFlowTest extends TestCase
             ->where('visits.0.clinicType', 'gigi')
             ->where('visits.0.odontogram.1.findingCode', 'restored')
             ->where('visits.0.examination.versions.0.odontogram.0.findingCode', 'caries')
+            ->missing('visits.0.examination.oralHygieneIndex')
             ->where('visits.0.treatments.0.toothFdis', ['46', '36'])
         );
 

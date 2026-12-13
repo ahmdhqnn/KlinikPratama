@@ -262,7 +262,7 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
                                 </div>
 
                                 {!isManual && (
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 sm:col-span-2">
                                         <Field error={form.errors.kode_icd10} htmlFor="dental-diag-icd" label="Kode ICD-10" required>
                                             <Input
                                                 id="dental-diag-icd"
@@ -287,12 +287,12 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
                                             {icdResults.slice(0, 8).map((item) => (
                                                 <button
                                                     key={`${item.kode}-${item.release}`}
-                                                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-white"
+                                                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-neutral-100"
                                                     onClick={() => selectIcdSuggestion(item)}
                                                     type="button"
                                                 >
                                                     <span className="font-medium text-neutral-900">
-                                                        <span className="mr-2 font-mono font-semibold">{item.kode}</span>
+                                                        <span className="mr-2 font-sans font-semibold">{item.kode}</span>
                                                         {item.nama}
                                                     </span>
                                                     <Check className="size-3.5 text-neutral-400" />
@@ -303,8 +303,8 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
                                 </div>
                             )}
 
-                            <div className="grid gap-3">
-                                <div className="flex flex-wrap gap-2">
+                            <div className="border-t border-neutral-200 pt-4">
+                                <div className="flex flex-wrap justify-end gap-2">
                                     <Button
                                         type="button"
                                         variant="secondary"
@@ -316,7 +316,7 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
                                             setIcdQuery('');
                                         }}
                                     >
-                                        Batal
+                                        Batal tambah diagnosis
                                     </Button>
                                     <Button disabled={form.processing || !form.data.nama_diagnosa.trim()} type="submit">
                                         <Plus className="size-4" />

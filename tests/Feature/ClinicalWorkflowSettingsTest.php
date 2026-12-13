@@ -95,7 +95,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('perawat', $defaults['gigi_nursing_diagnosis']);
         $this->assertSame('perawat', $defaults['gigi_dhe']);
         $this->assertSame('lengkap', $defaults['gigi_anthropometry_mode']);
-        $this->assertFalse($defaults['gigi_ohis']);
+        $this->assertArrayNotHasKey('gigi_ohis', $defaults);
         $this->assertFalse($defaults['dokter_soap_tab']);
         $this->assertTrue($defaults['dokter_repeat_vitals']);
 
@@ -355,7 +355,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertSame('Mengi ringan', $screening->general_assessment['systems']['respiratory']['notes']);
     }
 
-    public function test_dental_ohis_field_is_excluded_by_default_and_saved_when_enabled_in_workflow_settings(): void
+    public function test_retired_dental_ohis_field_and_setting_do_not_change_current_records(): void
     {
         ['admin' => $admin, 'doctorUser' => $doctorUser, 'doctor' => $doctor, 'nurse' => $nurse, 'visit' => $visit] = $this->createClinicFixtures('gigi');
 
@@ -408,7 +408,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $savedWorkflow = KlinikSetting::clinicalWorkflow();
-        $this->assertTrue($savedWorkflow['gigi_ohis']);
+        $this->assertArrayNotHasKey('gigi_ohis', $savedWorkflow);
         $this->assertSame('nonaktif', $savedWorkflow['gigi_dental_history']);
         $this->assertSame('lengkap', $savedWorkflow['gigi_anthropometry_mode']);
 
@@ -420,7 +420,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
         $this->assertDatabaseHas('pemeriksaan', [
             'kunjungan_id' => $visit->id,
-            'oral_hygiene_index' => 2.5,
+            'oral_hygiene_index' => 1.25,
         ]);
     }
 }

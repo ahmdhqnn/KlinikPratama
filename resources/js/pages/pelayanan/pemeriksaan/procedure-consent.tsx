@@ -48,7 +48,7 @@ type Explanation = {
 };
 
 export interface ProcedureConsentProps {
-    onSaved?: () => void;
+    onSaved?: (credentialVerified: boolean) => void;
     visit: { id: number; patient: string; medicalRecordNumber: string };
     procedure: DentalProcedurePlanLocation & {
         id: number;
@@ -102,6 +102,8 @@ export interface ProcedureConsentProps {
     requestId: string;
     storeUrl: string;
     backUrl: string;
+    returnToFinalization?: boolean;
+    credentialDraft?: string;
 }
 
 const labels: Record<Decision, string> = {
@@ -173,6 +175,8 @@ export default function ProcedureConsent({
     requestId,
     storeUrl,
     backUrl,
+    returnToFinalization = false,
+    credentialDraft = "",
     onSaved,
     witnessSuggestion,
     diagnosisSuggestion,
@@ -195,6 +199,9 @@ export default function ProcedureConsent({
     const allowsOral = effectiveRequirement
         ? effectiveRequirement.allowsOral
         : ["oral", "conditional"].includes(template?.mode ?? "");
+    const allowsWritten = effectiveRequirement
+        ? ["written", "conditional"].includes(effectiveRequirement.mode)
+        : ["written", "conditional"].includes(template?.mode ?? "");
     const [useQr, setUseQr] = useState(signatureAvailable);
     const form = useForm({
         request_id: requestId,
@@ -205,12 +212,12 @@ export default function ProcedureConsent({
         written_trigger_absent: false,
         text_version: textVersion,
         decision: "" as Exclude<Decision, "unreviewed"> | "",
-        signature_password: "",
+        signature_password: credentialDraft,
         remember_verification: false,
         explained: false,
         emergency_without_available_signer: false,
         identity_verified: false,
-        signer_name: "",
+        signer_name: visit.patient,
         signer_relationship: "patient",
         representative_verification: "",
         witness_name: "",
@@ -223,7 +230,7 @@ export default function ProcedureConsent({
     const oralDecision = form.data.decision === "oral";
     const emergencyDecision = form.data.decision === "emergency";
     const reviewWrittenTrigger = oralDecision && template?.mode === "conditional";
-    const needsPassword = !passwordVerified || Boolean(form.errors.signature_password);
+    const needsPassword = Boolean(form.errors.signature_password) || (!oralDecision && !passwordVerified);
     const patientDecision = ["accepted", "oral", "refused", "withdrawn"].includes(
         form.data.decision,
     );
@@ -256,12 +263,12 @@ export default function ProcedureConsent({
             written_trigger_absent: false,
             text_version: textVersion,
             decision: "",
-            signature_password: "",
+            signature_password: credentialDraft,
             remember_verification: false,
             explained: false,
             emergency_without_available_signer: false,
             identity_verified: false,
-            signer_name: "",
+            signer_name: visit.patient,
             signer_relationship: "patient",
             representative_verification: "",
             witness_name: "",
@@ -398,9 +405,8 @@ export default function ProcedureConsent({
                                 Catat penjelasan dan keputusan
                             </CardTitle>
                             <CardDescription>
-                                Versi formulir {textVersion}. Data waktu dan
-                                petugas direkam otomatis oleh server; entri baru
-                                tidak menimpa riwayat.
+                                Versi formulir {textVersion}. Waktu dan petugas
+                                pencatat tersimpan otomatis bersama keputusan.
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
@@ -409,7 +415,12 @@ export default function ProcedureConsent({
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     form.transform(({ explanation, ...data }) => ({
-                                        ...data, ...(!classificationOnly ? { explanation } : {}),
+                                        ...data,
+                                        signature_password: oralDecision ? "" : data.signature_password,
+                                        signer_name: data.signer_relationship === "patient" ? visit.patient : data.signer_name,
+                                        remember_verification: data.remember_verification || returnToFinalization,
+                                        return_to_finalization: returnToFinalization,
+                                        ...(!classificationOnly ? { explanation } : {}),
                                         ...(startQr ? {
                                             start_signature: true, evidence: null, witness_name: "",
                                             signer_name: data.signer_relationship === "patient" ? visit.patient : data.signer_name,
@@ -419,7 +430,7 @@ export default function ProcedureConsent({
                                         forceFormData: true,
                                         preserveScroll: true,
                                         preserveState: true,
-                                        onSuccess: onSaved,
+                                        onSuccess: () => onSaved?.(passwordVerified || (!oralDecision && Boolean(form.data.signature_password.trim()))),
                                     });
                                 }}
                             >
@@ -435,23 +446,26 @@ export default function ProcedureConsent({
                                             required
                                             value={form.data.decision}
                                             onChange={(event) => {
-                                                form.setData(
-                                                    "decision",
-                                                    event.target
-                                                        .value as typeof form.data.decision,
-                                                );
-                                                form.setData("evidence", null);
-                                                form.setData("explained", false);
-                                                form.setData("emergency_without_available_signer", false);
-                                                form.setData("written_trigger_absent", false);
+                                                const decision = event.target.value as typeof form.data.decision;
+                                                if (decision === "oral" && form.errors.signature_password) {
+                                                    form.setData("signature_password", "");
+                                                    form.clearErrors("signature_password");
+                                                }
+                                                form.setData((data) => ({
+                                                    ...data,
+                                                    decision,
+                                                    signer_name: data.signer_relationship === "patient" ? visit.patient : data.signer_name,
+                                                    evidence: null,
+                                                    explained: false,
+                                                    emergency_without_available_signer: false,
+                                                    written_trigger_absent: false,
+                                                }));
                                             }}
                                         >
                                             <option value="">
                                                 Pilih keputusan
                                             </option>
-                                            <option value="accepted">
-                                                Pasien / wakil menyetujui
-                                            </option>
+                                            {allowsWritten && <option value="accepted">Pasien / wakil menyetujui secara tertulis</option>}
                                             <option value="refused">
                                                 Pasien / wakil menolak setelah
                                                 penjelasan
@@ -626,7 +640,7 @@ export default function ProcedureConsent({
                                     <div className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
                                         <div className="grid gap-4 md:grid-cols-2">
                                             <Field
-                                                label="Nama penandatangan"
+                                                label={oralDecision ? "Nama pasien / wakil yang memberi persetujuan lisan" : ["refused", "withdrawn"].includes(form.data.decision) ? "Nama pasien / wakil" : "Nama penandatangan"}
                                                 htmlFor="procedure-signer"
                                                 error={form.errors.signer_name}
                                                 required
@@ -636,10 +650,8 @@ export default function ProcedureConsent({
                                                     minLength={2}
                                                     maxLength={150}
                                                     required
-                                                    value={
-                                                        startQr && form.data.signer_relationship === "patient" ? visit.patient : form.data.signer_name
-                                                    }
-                                                    readOnly={startQr && form.data.signer_relationship === "patient"}
+                                                    value={form.data.signer_relationship === "patient" ? visit.patient : form.data.signer_name}
+                                                    readOnly={form.data.signer_relationship === "patient"}
                                                     onChange={(event) =>
                                                         form.setData(
                                                             "signer_name",
@@ -664,14 +676,13 @@ export default function ProcedureConsent({
                                                             .signer_relationship
                                                     }
                                                     onChange={(event) => {
-                                                        form.setData(
-                                                            "signer_relationship",
-                                                            event.target.value,
-                                                        );
-                                                        form.setData(
-                                                            "representative_verification",
-                                                            "",
-                                                        );
+                                                        const relationship = event.target.value;
+                                                        form.setData((data) => ({
+                                                            ...data,
+                                                            signer_relationship: relationship,
+                                                            signer_name: relationship === "patient" ? visit.patient : "",
+                                                            representative_verification: "",
+                                                        }));
                                                     }}
                                                 >
                                                     <option value="patient">
@@ -778,7 +789,7 @@ export default function ProcedureConsent({
                                 )}
 
                                 <div className="space-y-4 border-t border-neutral-100 pt-5">
-                                    {needsPassword ? <Field
+                                    {!form.data.decision ? <p className="text-sm text-neutral-600">Pilih keputusan untuk melihat persyaratan pengesahan.</p> : needsPassword ? <Field
                                         label={signingCredential.usesPin ? "Konfirmasi PIN pengesahan klinis dokter" : "Konfirmasi ulang kata sandi dokter"}
                                         htmlFor="procedure-password"
                                         error={form.errors.signature_password}
@@ -799,11 +810,10 @@ export default function ProcedureConsent({
                                             placeholder={signingCredential.placeholder}
                                         />
                                         <p className="text-xs text-neutral-500">{signingCredential.description}</p>
-                                        <label className="flex items-start gap-3 text-sm">
-                                            <Checkbox checked={form.data.remember_verification} onCheckedChange={(checked) => form.setData("remember_verification", checked === true)} />
-                                            <span>Gunakan konfirmasi ini selama 15 menit untuk persetujuan tindakan pada kunjungan ini.</span>
-                                        </label>
-                                    </Field> : <p className="text-sm text-neutral-600">{signingCredential.usesPin ? "PIN pengesahan klinis sudah dikonfirmasi untuk kunjungan ini." : "Kata sandi sudah dikonfirmasi untuk kunjungan ini."}</p>}
+                                        {returnToFinalization
+                                            ? <p className="text-xs text-neutral-500">Konfirmasi ini digunakan untuk melanjutkan dan menyelesaikan pemeriksaan pada kunjungan ini.</p>
+                                            : <label className="flex items-start gap-3 text-sm"><Checkbox checked={form.data.remember_verification} onCheckedChange={(checked) => form.setData("remember_verification", checked === true)} /><span>Gunakan konfirmasi ini selama 15 menit untuk persetujuan tindakan pada kunjungan ini.</span></label>}
+                                    </Field> : <p className="text-sm text-neutral-600">{oralDecision ? "Persetujuan lisan tidak memerlukan PIN pengesahan klinis tambahan." : signingCredential.usesPin ? "PIN pengesahan klinis sudah dikonfirmasi untuk kunjungan ini." : "Kata sandi sudah dikonfirmasi untuk kunjungan ini."}</p>}
                                     <Field
                                         htmlFor="procedure-explained"
                                         label={classificationOnly || emergencyDecision ? "Konfirmasi dokter" : "Konfirmasi penjelasan"}
@@ -879,8 +889,7 @@ export default function ProcedureConsent({
                     <CardHeader>
                         <CardTitle>Riwayat keputusan</CardTitle>
                         <CardDescription>
-                            Urutan waktu berasal dari server. Bukti lama
-                            dipertahankan dan tidak dapat diubah.
+                            Keputusan dan bukti sebelumnya tetap tersimpan dan tidak dapat diubah.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

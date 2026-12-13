@@ -1,4 +1,5 @@
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import { toothSurfaceLabel } from '@/lib/dental-surfaces';
 import type { DentalDiagnosisFinding } from '@/lib/dental-diagnosis';
 
 export const intraoralNarrativeLimit = 10000;
@@ -13,7 +14,7 @@ export function syncIntraoralNarrative(current: string, previous: string, genera
 export function dentalIntraoralNarrative(
     findings: DentalDiagnosisFinding[],
     summary: string | null | undefined,
-    labels: { surfaces: Record<string, string>; findings: Record<string, string> },
+    labels: { findings: Record<string, string> },
 ): string {
     const teeth = new Map<string, DentalDiagnosisFinding[]>();
     for (const finding of findings) {
@@ -42,9 +43,8 @@ export function dentalIntraoralNarrative(
 
         const sentences = [...observations.values()].map(({ label, details, notes, surfaces }) => {
             const location = [...surfaces].map(surface => {
-                const name = labels.surfaces[surface];
-                if (surface === 'W') return name ?? 'Seluruh gigi';
-                return name ? `${name} (${surface})` : surface;
+                const name = toothSurfaceLabel(tooth, surface);
+                return surface === 'W' || name === surface ? name : `${name} (${surface})`;
             }).join(', ');
             return [
                 `${label} pada ${surfaces.has('W') ? location.toLocaleLowerCase('id') : `permukaan ${location}`}`,

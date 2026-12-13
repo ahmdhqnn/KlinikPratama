@@ -1,6 +1,7 @@
 import { BodyAnnotationView } from '@/components/anatomy/body-annotation';
 import { HumanBodyModel } from '@/components/anatomy/human-body-model';
-import { OdontogramFdi } from '@/components/odontogram/odontogram-fdi';
+import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
+import { pharmacyNoteRows } from '@/components/pasien/pharmacy-record';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
 import { dentalDiagnosisDescription, dentalSurfaceLabel } from '@/lib/dental-diagnosis';
 import { formatNumber } from '@/lib/format';
@@ -50,26 +51,39 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
     });
     return <>
         {section === 'catatan-medis' && (exam ? <>
-            <DocumentRows title="Anamnesis dan riwayat kesehatan" rows={[
+            <DocumentRows title={visit.clinicType === 'gigi' ? 'S · Subjektif (Anamnesis dokter)' : 'Anamnesis dan riwayat kesehatan'} rows={visit.clinicType === 'gigi' ? [
+                ['Subjektif (S)', exam.anamnesis],
+            ] : [
                 ['Keluhan utama', exam.anamnesis], ['Riwayat penyakit sekarang', exam.currentHistory], ['Keluhan lokal', exam.localComplaint],
                 ['Riwayat penyakit dahulu', exam.pastHistory], ['Riwayat keluarga', exam.familyHistory], ['Riwayat alergi', exam.allergyHistory],
-                ['Obat yang sedang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi di luar klinik ini', exam.riwayat_perawatan_gigi], ['Kebiasaan terkait gigi dan mulut', exam.kebiasaan_gigi],
+                ['Obat yang sedang digunakan', exam.riwayat_obat], ['Riwayat perawatan gigi di luar klinik.', exam.riwayat_perawatan_gigi], ['Kebiasaan terkait gigi dan mulut', exam.kebiasaan_gigi],
                 ...summary.filter(([label]) => label === 'Riwayat sosial'),
             ]} />
             <DocumentRows title={visit.clinicType === 'gigi' ? 'Pemeriksaan gigi dan mulut' : 'Pemeriksaan fisik'} rows={[
-                ['Ringkasan pemeriksaan', exam.physicalExamination],
-                ...(visit.clinicType === 'gigi' ? [['Pemeriksaan ekstraoral', exam.extraoralExamination], ['Indeks kebersihan mulut (OHIS)', exam.oralHygieneIndex]] as Row[] : []),
-                ...summary.filter(([label]) => !label.startsWith('Penunjang - ') && !['Riwayat sosial', 'Kondisi akhir', 'Status akhir'].includes(label)),
-                ...Object.entries(exam.physicalSystems ?? {}),
+                [visit.clinicType === 'gigi' ? 'Objektif (O)' : 'Ringkasan pemeriksaan', exam.physicalExamination],
+                ...(visit.clinicType === 'gigi' ? [
+                    ['Ringkasan odontogram', exam.odontogramSummary],
+                ] as Row[] : [
+                    ...summary.filter(([label]) => !label.startsWith('Penunjang - ') && !['Riwayat sosial', 'Kondisi akhir', 'Status akhir'].includes(label)),
+                    ...Object.entries(exam.physicalSystems ?? {}),
+                ]),
             ]} />
             {visit.clinicType === 'umum' && exam.bodyMap && <DocumentBodyMap data={exam.bodyMap} />}
             <DocumentTable title="Diagnosis" columns={['Kode / jenis', 'Diagnosis dan keterangan']}>
-                {exam.diagnoses?.length ? exam.diagnoses.map((diagnosis, index) => <tr key={index}><td>{diagnosis.code ?? 'Manual'}<br />{diagnosis.type}</td><td>{diagnosis.name}{diagnosis.toothFdi && <p>Gigi {diagnosis.toothFdi} · {dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</p>}{dentalDiagnosisDescription(diagnosis) && <p>{dentalDiagnosisDescription(diagnosis)}</p>}</td></tr>) : <tr><td colSpan={2}>Tidak ada diagnosis yang tercatat.</td></tr>}
+                {exam.diagnoses?.length ? exam.diagnoses.map((diagnosis, index) => <tr key={index}><td>{diagnosis.code ?? 'Manual'}<br />{diagnosis.type}</td><td>{diagnosis.name}{diagnosis.locationLabel ? <p>{diagnosis.locationLabel}</p> : diagnosis.toothFdi && <p>Gigi {diagnosis.toothFdi} · {dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</p>}{dentalDiagnosisDescription(diagnosis) && <p>{dentalDiagnosisDescription(diagnosis)}</p>}</td></tr>) : <tr><td colSpan={2}>Tidak ada diagnosis yang tercatat.</td></tr>}
             </DocumentTable>
+            {visit.clinicType === 'gigi' && <DocumentRows title="A · Asesmen" rows={[
+                ['Asesmen (A)', exam.differentialDiagnosis],
+            ]} />}
             <DocumentRows title="Rencana, edukasi dan tindak lanjut" rows={[
-                ['Diagnosis banding', exam.differentialDiagnosis], ['Terapi nonfarmakologis', exam.nonPharmacological], ['Edukasi / anjuran', exam.education],
-                ['Catatan dokter', exam.notes], ['Kontrol berikutnya', exam.nextControl],
-                ...summary.filter(([label]) => ['Kondisi akhir', 'Status akhir'].includes(label)).map(([label, value]): Row => [label, label === 'Status akhir' ? ({ pulang: 'Pulang', observasi: 'Observasi', rujukan: 'Rujukan' }[String(value)] ?? value) : value]),
+                ...(visit.clinicType !== 'gigi' ? [['Diagnosis banding', exam.differentialDiagnosis]] as Row[] : []),
+                ['Terapi nonfarmakologis', exam.nonPharmacological], ['Edukasi / anjuran', exam.education],
+                [visit.clinicType === 'gigi' ? 'Rencana dokter (P)' : 'Catatan dokter', exam.notes],
+                ...(visit.clinicType === 'gigi' ? [
+                    ['Tindak lanjut', ({ selesai: 'Selesai', kontrol: 'Kontrol / Lanjutan', rujuk_foto: 'Rujuk foto' } as Record<string, string>)[String(exam.dentalFollowUp)] ?? exam.dentalFollowUp],
+                    [exam.dentalFollowUp === 'rujuk_foto' ? 'Jenis foto & catatan rujukan' : 'Rencana perawatan lanjutan', exam.dentalFollowUpNotes],
+                    ['Tanggal kontrol / lanjutan', exam.nextControl],
+                ] as Row[] : ([['Kontrol berikutnya', exam.nextControl], ...summary.filter(([label]) => ['Kondisi akhir', 'Status akhir'].includes(label)).map(([label, value]): Row => [label, label === 'Status akhir' ? ({ pulang: 'Pulang', observasi: 'Observasi', rujukan: 'Rujukan' }[String(value)] ?? value) : value])] as Row[])),
                 ...(exam.dentalEscalation ? [['Keputusan eskalasi DPJP', ({ deferred: 'Tindakan ditunda', stabilized: 'Penanganan awal sesuai kemampuan klinik', referred: 'Koordinasi penilaian lanjutan atau rujukan', reassessed: 'Dinilai ulang dan dapat melanjutkan' } as Record<string, string>)[exam.dentalEscalation.dental_escalation_decision]], ['Temuan dan tindak lanjut eskalasi', exam.dentalEscalation.dental_escalation_note]] as Row[] : []),
             ]} />
         </> : <p className="patient-document-notice">Belum ada catatan pemeriksaan dokter.</p>)}
@@ -92,7 +106,7 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
                     ['Status', visit.pharmacy.status === 'selesai' ? 'Sudah diserahkan' : 'Dalam proses farmasi'], ['Disiapkan', visit.pharmacy.preparedAt], ['Waktu penyerahan', visit.pharmacy.dispensedAt ?? 'Belum diserahkan'],
                     ['Apoteker penyerah', visit.pharmacy.pharmacist ?? 'Belum dicatat'], ['Penerima obat', visit.pharmacy.recipient], ['Hubungan dengan pasien', ['pasien', 'patient'].includes(visit.pharmacy.relationship ?? '') ? 'Pasien sendiri' : visit.pharmacy.relationship],
                     ['Verifikasi penerima', visit.pharmacy.recipientVerified ? 'Terverifikasi' : 'Belum dikonfirmasi'], ['Konseling obat', visit.pharmacy.counselingCompleted ? 'Sudah diberikan' : 'Belum dikonfirmasi'],
-                    ['Catatan konseling', visit.pharmacy.counselingNotes], ['Catatan farmasi', visit.pharmacy.notes],
+                    ...pharmacyNoteRows(visit.pharmacy),
                 ]} />
             </> : <p className="patient-document-notice">Belum ada pencatatan penyerahan obat.</p>}
             {!!visit.externalPrescriptions?.length && <DocumentTable title="Obat yang ditebus di luar klinik" columns={['Obat', 'Alasan', 'Pencatat']}>{visit.externalPrescriptions.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.reason}</td><td>{item.recordedBy ?? 'Belum dicatat'}</td></tr>)}</DocumentTable>}
@@ -100,7 +114,7 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
 
         {section === 'tindakan' && <>
             <DocumentTable title="Rencana tindakan medis" columns={['Tindakan / kode', 'Jumlah / lokasi', 'Catatan']}>
-                {visit.treatments.length ? visit.treatments.map(item => <tr key={item.id}><td>{item.name}<p className="text-xs">{item.code ? `${item.code} · ${item.codeSystem ?? 'ICD-9-CM'}${item.codeRelease ? ` · ${item.codeRelease}` : ''}` : 'Tanpa kode ICD-9-CM'}</p></td><td>{item.quantity} kali{item.toothFdi && <p>Gigi {item.toothFdi}{item.surfaces && ` · ${item.surfaces}`}</p>}</td><td>{item.note ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada rencana tindakan yang tercatat.</td></tr>}
+                {visit.treatments.length ? visit.treatments.map(item => <tr key={item.id}><td>{item.name}<p className="text-xs">{item.code ? `${item.code} · ${item.codeSystem ?? 'ICD-9-CM'}${item.codeRelease ? ` · ${item.codeRelease}` : ''}` : 'Tanpa kode ICD-9-CM'}</p></td><td>{item.quantity} kali{item.locationLabel ? <p>{item.locationLabel}</p> : item.toothFdi && <p>Gigi {item.toothFdi}{item.surfaces && ` · ${item.surfaces}`}</p>}</td><td>{item.note ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada rencana tindakan yang tercatat.</td></tr>}
             </DocumentTable>
             <DocumentTable title="Pelaksanaan tindakan" columns={['Tindakan / pelaksana', 'Status / waktu', 'Hasil pelaksanaan']}>
                 {visit.procedureExecutions.length ? visit.procedureExecutions.map(item => <tr key={item.id}><td>{item.name}<p>{item.performedBy ?? 'Pelaksana belum dicatat'} · {item.role === 'perawat' ? 'Perawat' : 'Dokter'}</p></td><td>{item.status === 'completed' ? 'Dilaksanakan' : item.status === 'pending' ? 'Menunggu pelaksanaan' : 'Catatan lama'}<p>{item.performedAt}</p></td><td>{item.result ?? 'Hasil belum dicatat'}</td></tr>) : <tr><td colSpan={3}>Belum ada pencatatan pelaksanaan tindakan.</td></tr>}
@@ -111,10 +125,10 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
         {section === 'odontogram' && <>
             <DocumentRows title="Ringkasan odontogram" rows={[["Ringkasan", exam?.odontogramSummary]]} />
             <section className="patient-document-section patient-document-chart"><h2>Peta gigi FDI</h2>
-                {(['adult', 'primary'] as const).filter(dentition => (!visit.odontogram.length && dentition === 'adult') || visit.odontogram.some(finding => dentition === 'primary' ? Number(finding.toothFdi) >= 50 : Number(finding.toothFdi) < 50)).map(dentition => <OdontogramFdi key={dentition} dentition={dentition} findingLabels={findingLabels} findings={visit.odontogram} selectedTooth="" disabled recordView onSelect={() => undefined} />)}
+                <DentalSurfaceChart findings={visit.odontogram} findingLabels={findingLabels ?? {}} selectedTooth="" disabled printView onSelect={() => undefined} />
             </section>
             <DocumentTable title="Temuan per gigi" columns={['Gigi / permukaan', 'Temuan', 'Rincian dan catatan']}>
-                {visit.odontogram.length ? visit.odontogram.map((item, index) => <tr key={index}><td>{item.toothFdi} · {dentalSurfaceLabel([item.surface]) || item.surface}</td><td>{findingLabels?.[item.findingCode] ?? item.findingCode}</td><td>{[item.detailSummary, item.notes].filter(Boolean).join('\n') || 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada temuan per gigi yang terdokumentasi. Hal ini tidak menyatakan seluruh gigi telah diperiksa.</td></tr>}
+                {visit.odontogram.length ? visit.odontogram.map((item, index) => <tr key={index}><td>{item.toothFdi} · {toothSurfaceLabel(item.toothFdi, item.surface)}</td><td>{findingLabels?.[item.findingCode] ?? item.findingCode}</td><td>{[item.detailSummary, item.notes].filter(Boolean).join('\n') || 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada temuan per gigi yang terdokumentasi. Hal ini tidak menyatakan seluruh gigi telah diperiksa.</td></tr>}
             </DocumentTable>
         </>}
 

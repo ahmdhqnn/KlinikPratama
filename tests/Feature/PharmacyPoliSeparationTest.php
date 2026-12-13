@@ -42,6 +42,22 @@ class PharmacyPoliSeparationTest extends TestCase
         $this->actingAs($pharmacist)->get(route('farmasi.pasien', ['poli' => 'umum']))->assertInertia(fn (Assert $page) => $page
             ->where('stats.allPrescriptions', 1)->where('visits.total', 1)->where('visits.data.0.number', 'VISIT-A')
             ->has('directRecords', 0));
+
+        $service = $clinicA->layananPoli()->create(['kode' => 'PU-UJI', 'nama' => 'Konsultasi uji', 'is_active' => true]);
+        foreach ([$clinicA, $clinicB] as $clinic) {
+            $visit = Kunjungan::create(['no_kunjungan' => 'QUEUE-'.$clinic->kode, 'pasien_id' => $clinic->is($clinicA) ? $patientA->id : $patientB->id,
+                'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'farmasi']);
+            if ($clinic->is($clinicA)) {
+                $visit->update(['layanan_poli_id' => $service->id]);
+                $visit->screening()->create(['submitted_at' => now(), 'kesimpulan_triase' => 'hijau', 'prioritas_layanan' => 'rutin']);
+            }
+        }
+        $this->get(route('farmasi.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('stats.completedToday', 1)->where('stats.waitingVisits', 1)->where('recentVisits.total', 1)
+            ->where('recentVisits.data.0.number', 'QUEUE-UMUM-A')->where('recentVisits.data.0.serviceName', 'Konsultasi uji')
+            ->where('recentVisits.data.0.triage', 'hijau')->where('recentVisits.data.0.priority', 'rutin'));
+        $this->get(route('pelayanan.farmasi.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('stats.completed', 1)->where('stats.waiting', 1)->where('stats.today', 2));
     }
 
     public function test_pharmacists_are_strictly_isolated_by_assigned_poliklinik_and_depo(): void

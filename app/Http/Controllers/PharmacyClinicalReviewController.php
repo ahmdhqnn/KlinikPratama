@@ -72,7 +72,7 @@ class PharmacyClinicalReviewController extends Controller
             'clarification_reference' => ['required_unless:clarification,not_needed', 'nullable', 'string', 'min:10', 'max:2000'],
             'signature_password' => ['required', new ClinicalSigningCredential],
         ]);
-        DB::transaction(function () use ($request, $kunjungan, $service, $data): void {
+        $decision = DB::transaction(function () use ($request, $kunjungan, $service, $data): string {
             $visit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             $dispensed = $visit->farmasi?->status === 'selesai';
             abort_unless($visit->status === 'farmasi' || $dispensed, 422);
@@ -94,8 +94,14 @@ class PharmacyClinicalReviewController extends Controller
                     'source' => $service->source($visit)], 'recorded_at' => now()]);
             app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.review_recorded', $visit->pasien_id, $visit->id,
                 ['review_id' => $review->id, 'decision' => $review->decision]);
+            return $review->decision;
         });
 
-        return back()->with('success', 'Review farmasi tersimpan.');
+        if ($decision === 'approved') {
+            return redirect()->route('pelayanan.farmasi.show', $kunjungan)
+                ->with('success', 'Telaah resep disetujui. Lanjutkan penyerahan obat.');
+        }
+
+        return back()->with('success', $decision === 'hold' ? 'Telaah tersimpan. Resep menunggu klarifikasi dokter.' : 'Catatan tindak lanjut telaah tersimpan.');
     }
 }

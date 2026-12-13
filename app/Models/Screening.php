@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\ClinicalWorkflowSettings;
 use App\ClinicalSafetyService;
 use App\DentalAssessment;
 use App\GeneralAssessment;
@@ -261,6 +262,8 @@ class Screening extends Model
 
     public function handoverSummary(bool $includeUnassessed = true): array
     {
+        $isDentalClinic = $this->kunjungan?->poliklinik?->jenis === 'gigi';
+        $showDentalAdditional = ! $isDentalClinic || ClinicalWorkflowSettings::current()['gigi_additional_assessment'] === 'perawat';
         $labels = [
             'belum_dikonfirmasi' => 'Belum dapat dikonfirmasi', 'ada' => 'Ada riwayat', 'tidak_ada' => 'Tidak ada, telah dikaji', 'belum_diketahui' => 'Belum dapat diketahui',
             'pasien' => 'Pasien sendiri', 'keluarga' => 'Keluarga', 'pendamping' => 'Pendamping',
@@ -299,7 +302,7 @@ class Screening extends Model
         }
 
         return [
-            ...($this->kunjungan?->poliklinik?->jenis === 'umum' ? $this->generalAssessmentSummary($includeUnassessed) : GeneralAssessment::handoverSummary($this->general_assessment)),
+            ...($this->kunjungan?->poliklinik?->jenis === 'umum' ? $this->generalAssessmentSummary($includeUnassessed) : ($showDentalAdditional ? GeneralAssessment::handoverSummary($this->general_assessment) : [])),
             'Pengirim pengkajian pertama' => $this->submittedBy?->name,
             'Waktu pengiriman pertama' => $this->submitted_at?->format('d/m/Y H:i'),
             'Waktu pengiriman terakhir' => $this->last_submitted_at?->format('d/m/Y H:i'),
@@ -340,16 +343,16 @@ class Screening extends Model
             'Skala nyeri' => $this->skala_nyeri === null ? null : $this->skala_nyeri.' / 10',
             'Kebutuhan respons awal' => $response,
             'Catatan penapisan' => $this->catatan_triase,
-            'Pengkajian gizi' => $choice($this->skrining_gizi),
+            'Pengkajian gizi' => $showDentalAdditional ? $choice($this->skrining_gizi) : null,
             'Status kehamilan' => $this->status_kehamilan && $this->status_kehamilan !== 'tidak_relevan'
                 ? app(ClinicalSafetyService::class)->maternalSummary($this)['pregnancyLabel']
                 : null,
             'Status menyusui' => $this->status_menyusui && $this->status_menyusui !== 'tidak_relevan'
                 ? app(ClinicalSafetyService::class)->maternalSummary($this)['lactationLabel']
                 : null,
-            'Observasi awal' => $this->pemeriksaan_fisik,
+            'Observasi awal' => $showDentalAdditional ? $this->pemeriksaan_fisik : null,
             ...$this->dentalObservationSummary(),
-            'Riwayat perawatan gigi di luar klinik ini' => $this->riwayat_perawatan_gigi,
+            'Riwayat perawatan gigi di luar klinik' => $this->riwayat_perawatan_gigi,
             'Kebiasaan terkait gigi dan mulut' => $this->kebiasaan_gigi_opsi ? implode(', ', array_map(fn (string $value): string => self::ORAL_HABITS[$value] ?? $value, $this->kebiasaan_gigi_opsi)).(filled($this->kebiasaan_gigi) ? ' — '.$this->kebiasaan_gigi : '') : $this->kebiasaan_gigi,
             'Lokasi keluhan / nyeri' => $this->lokasi_nyeri_gigi,
             'Pemicu keluhan' => $choices($this->pemicu_nyeri_gigi),

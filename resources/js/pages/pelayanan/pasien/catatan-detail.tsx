@@ -3,6 +3,7 @@ import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { DocumentPreviewModal, DocumentUploadModal, type DocumentPermissions, type PatientDocumentItem } from '@/components/pasien/document-uploader-modal';
 import { ActionButton } from '@/components/ui/action-button';
 import { ClinicalDocumentContent, DocumentBodyMap, DocumentRows } from '@/components/pasien/clinical-document-content';
+import { toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
 import { VisitAttachments } from '@/components/kunjungan/visit-attachments';
 import { Button } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
@@ -59,9 +60,37 @@ export default function PatientClinicalDetail({ patient, visit, section, clinicP
                 <ClinicalDocumentFooter reference={`${visit.number} · No. RM ${patient.medicalRecordNumber}`} description={section === 'obat' ? 'Pengesahan dokter berlaku untuk resep. Realisasi penyerahan dan konseling mengikuti catatan pelayanan farmasi.' : section === 'tindakan' ? 'Pengesahan dokter berlaku untuk rencana pemeriksaan. Pelaksanaan tindakan mengikuti waktu dan petugas yang tercatat.' : 'Dokumen memuat data yang tercatat pada pelayanan ini.'} />
             </article>
             <div className="mx-auto w-full max-w-[210mm] space-y-4 print:hidden">
-                {section === 'catatan-medis' && verified && !!visit.examination?.versions?.length && <details className="rounded-xl border border-neutral-200 bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold">Riwayat versi pemeriksaan ({visit.examination.versions.length})</summary><div className="mt-4 space-y-4">{visit.examination.versions.map(version => <section key={version.version} className="space-y-2 border-t border-neutral-200 pt-3"><h3 className="text-sm font-semibold">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'}</h3><p className="text-xs text-neutral-500">{version.recordedAt} · {version.actor}</p><DocumentRows title="Catatan pada versi ini" rows={[
-                    ['Alasan koreksi', version.reason], ['Anamnesis', version.anamnesis], ['Keluhan lokal', version.localComplaint], ['Riwayat penyakit sekarang', version.currentHistory], ['Riwayat penyakit dahulu', version.pastHistory], ['Riwayat keluarga', version.familyHistory], ['Riwayat alergi', version.allergyHistory], ['Pemeriksaan fisik', version.physicalExamination], ['Pemeriksaan ekstraoral', version.extraoralExamination], ['OHIS', version.oralHygieneIndex], ...Object.entries(version.generalClinicalSummary ?? {}), ...Object.entries(version.physicalSystems ?? {}), ['Diagnosis banding', version.differentialDiagnosis], ['Terapi nonfarmakologis', version.nonPharmacological], ['Edukasi', version.education],
-                ]} />{visit.clinicType === 'umum' && version.bodyMap && <DocumentBodyMap data={version.bodyMap} />}</section>)}</div></details>}
+                {section === 'catatan-medis' && verified && !!visit.examination?.versions?.length && <details className="rounded-xl border border-neutral-200 bg-surface p-4">
+                    <summary className="cursor-pointer text-sm font-semibold">Riwayat versi pemeriksaan ({visit.examination.versions.length})</summary>
+                    <div className="mt-4 space-y-4">{visit.examination.versions.map((version) => <section key={version.version} className="space-y-3 border-t border-neutral-200 pt-3">
+                        <h3 className="text-sm font-semibold">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'}</h3>
+                        <p className="text-xs text-neutral-500">{version.recordedAt} · {version.actor}</p>
+                        <DocumentRows title={visit.clinicType === 'gigi' ? 'Catatan SOAP pada versi ini' : 'Catatan pada versi ini'} rows={visit.clinicType === 'gigi' ? [
+                            ['Alasan koreksi', version.reason], ['Subjektif (S)', version.anamnesis], ['Objektif (O)', version.physicalExamination],
+                            ['Ringkasan odontogram', version.odontogramSummary], ['Asesmen (A)', version.differentialDiagnosis], ['Rencana (P)', version.notes],
+                            ['Terapi nonfarmakologis', version.nonPharmacological], ['Edukasi pasien', version.education],
+                            ['Tindak lanjut', ({ selesai: 'Selesai', kontrol: 'Kontrol / Lanjutan', rujuk_foto: 'Rujuk foto' } as Record<string, string>)[String(version.dentalFollowUp)] ?? version.dentalFollowUp],
+                            [version.dentalFollowUp === 'rujuk_foto' ? 'Jenis foto & catatan rujukan' : 'Rencana perawatan lanjutan', version.dentalFollowUpNotes],
+                            ['Tanggal kontrol / lanjutan', version.nextControl],
+                            ...Object.entries(version.generalClinicalSummary ?? {}).filter(([label]) => !['Kondisi akhir', 'Status akhir'].includes(label) && !label.endsWith('ulang dokter')),
+                        ] : [
+                            ['Alasan koreksi', version.reason], ['Anamnesis', version.anamnesis], ['Keluhan lokal', version.localComplaint],
+                            ['Riwayat penyakit sekarang', version.currentHistory], ['Riwayat penyakit dahulu', version.pastHistory], ['Riwayat keluarga', version.familyHistory],
+                            ['Riwayat alergi', version.allergyHistory], ['Pemeriksaan fisik', version.physicalExamination], ['Pemeriksaan ekstraoral', version.extraoralExamination],
+                            ...Object.entries(version.generalClinicalSummary ?? {}), ...Object.entries(version.physicalSystems ?? {}),
+                            ['Diagnosis banding', version.differentialDiagnosis], ['Terapi nonfarmakologis', version.nonPharmacological], ['Edukasi', version.education],
+                        ]} />
+                        {visit.clinicType === 'gigi' && !!version.odontogram?.length && <section className="space-y-2 rounded-xl border border-neutral-200 p-3">
+                            <h4 className="text-sm font-semibold">Temuan odontogram versi ini</h4>
+                            {version.odontogram.map((finding) => <div className="rounded-lg bg-neutral-50 p-3 text-sm" key={`${finding.toothFdi}-${finding.surface}`}>
+                                <p className="font-medium">Gigi {finding.toothFdi} · {toothSurfaceLabel(finding.toothFdi, finding.surface)}</p>
+                                <p className="mt-1">{odontogramFindingLabels?.[finding.findingCode] ?? finding.findingCode}{finding.detailSummary ? ` · ${finding.detailSummary}` : ''}</p>
+                                {finding.notes && <p className="mt-1 whitespace-pre-wrap text-neutral-600">{finding.notes}</p>}
+                            </div>)}
+                        </section>}
+                        {visit.clinicType === 'umum' && version.bodyMap && <DocumentBodyMap data={version.bodyMap} />}
+                    </section>)}</div>
+                </details>}
                 {section !== 'catatan-medis' && sectionHistory.length > 0 && <details className="rounded-xl border border-neutral-200 p-4 print:hidden"><summary className="cursor-pointer text-sm font-semibold">Riwayat versi {title.toLowerCase()} ({sectionHistory.length})</summary><div className="mt-4 space-y-4">{sectionHistory.map((version) => <section className="space-y-2 border-t border-neutral-100 pt-3" key={version.version}><h4 className="text-sm font-medium">Versi {version.version} · {version.kind === 'addendum' ? 'Addendum' : 'Final'}</h4><p className="text-xs text-neutral-500">{version.at} · {version.actor ?? 'Dokter'}</p>{version.reason && <p className="whitespace-pre-wrap text-sm">Alasan: {version.reason}</p>}{version.entries.length ? version.entries.map((entry, index) => <div className="rounded-lg bg-neutral-50 p-3 text-sm" key={index}><p className="font-medium">{entry.title}</p><p className="mt-1 whitespace-pre-wrap">{entry.text}</p></div>) : <p className="text-sm text-neutral-500">Tidak ada catatan pada versi ini.</p>}</section>)}</div></details>}
                 {cancelledEntries.length > 0 && <details className="rounded-xl border border-neutral-200 p-4 print:hidden"><summary className="cursor-pointer text-sm font-semibold">Entri dibatalkan ({cancelledEntries.length})</summary><div className="mt-4 space-y-3">{cancelledEntries.map((item) => <div className="rounded-lg bg-neutral-50 p-3 text-sm" key={item.id}><p className="font-medium">{item.name}</p><p className="mt-1 whitespace-pre-wrap">Alasan: {item.reason ?? 'Belum dicatat'}</p><p className="mt-1 text-xs text-neutral-500">{item.at} · {item.actor ?? 'Petugas belum dicatat'}</p></div>)}</div></details>}
                 {section === 'penunjang' && !!(visit.attachments?.length || visit.attachmentArchive?.length) && <section className="space-y-3 rounded-xl border border-neutral-200 bg-surface p-4"><h3 className="text-sm font-semibold">Buka lampiran klinis dan arsipnya</h3><VisitAttachments attachments={visit.attachments} archive={visit.attachmentArchive} /></section>}

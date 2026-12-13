@@ -37,21 +37,57 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->assertSame('23.42', $unrelated->fresh()->kode_icd9);
     }
 
-    public function test_dental_catalog_exposes_22_diagnoses_16_procedures_and_location_formatting(): void
+    public function test_clinical_review_alignment_updates_only_unchanged_dental_service_presets(): void
+    {
+        $dental = Poliklinik::create(['kode' => 'PG', 'nama' => 'Poli Gigi', 'jenis' => 'gigi', 'is_active' => true]);
+        $general = Poliklinik::create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
+
+        Tindakan::create(['kode' => 'PG-TDK-01', 'nama' => 'Konsultasi', 'kode_icd9' => '89.03', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        Tindakan::create(['kode' => 'PG-TDK-12', 'nama' => 'Pencetakan Gigi', 'kode_icd9' => '24.99', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        Tindakan::create(['kode' => 'PG-TDK-08', 'nama' => 'Trepanasi (Open Bor), Irigasi', 'kode_icd9' => '23.71', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        Tindakan::create(['kode' => 'PG-TDK-13', 'nama' => 'Pemasangan Gigi Palsu / Cementing GTC', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        Tindakan::create(['kode' => 'PG-TDK-15', 'nama' => 'Polishing, Splinting', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        Tindakan::create(['kode' => 'PG-TDK-16', 'nama' => 'Curretage', 'kode_icd9' => '24.31', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        $custom = Tindakan::create(['kode' => 'PG-CUSTOM', 'nama' => 'Kuretase khusus klinik', 'kode_icd9' => '24.31', 'poliklinik_id' => $dental->id, 'is_active' => true]);
+        $unrelated = Tindakan::create(['kode' => 'PU-CUSTOM', 'nama' => 'Konsultasi', 'kode_icd9' => '89.03', 'poliklinik_id' => $general->id, 'is_active' => true]);
+
+        $migration = require database_path('migrations/2026_12_13_180400_align_dental_catalog_with_clinical_review.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame('89.09', Tindakan::query()->where('kode', 'PG-TDK-01')->value('kode_icd9'));
+        $this->assertNull(Tindakan::query()->where('kode', 'PG-TDK-12')->value('kode_icd9'));
+        $this->assertNull(Tindakan::query()->where('kode', 'PG-TDK-08')->value('kode_icd9'));
+        $this->assertSame('Pemasangan gigi tiruan lepasan', Tindakan::query()->where('kode', 'PG-TDK-13')->value('nama'));
+        $this->assertSame('Poles gigi (polishing)', Tindakan::query()->where('kode', 'PG-TDK-15')->value('nama'));
+        $this->assertSame('96.54', Tindakan::query()->where('kode', 'PG-TDK-15')->value('kode_icd9'));
+        $this->assertSame('Kuretase periodontal', Tindakan::query()->where('kode', 'PG-TDK-16')->value('nama'));
+        $this->assertNull(Tindakan::query()->where('kode', 'PG-TDK-16')->value('kode_icd9'));
+        $this->assertTrue(Tindakan::query()->where('poliklinik_id', $dental->id)->where('kode', 'PG-TDK-17')->where('kode_icd9', '23.42')->exists());
+        $this->assertTrue(Tindakan::query()->where('poliklinik_id', $dental->id)->where('kode', 'PG-TDK-18')->whereNull('kode_icd9')->exists());
+        $this->assertSame('24.31', $custom->fresh()->kode_icd9);
+        $this->assertSame('89.03', $unrelated->fresh()->kode_icd9);
+    }
+
+    public function test_dental_catalog_exposes_22_diagnoses_18_procedures_and_location_formatting(): void
     {
         $diagnoses = DentalCatalog::diagnoses();
         $procedures = DentalCatalog::procedures();
 
         $this->assertCount(22, $diagnoses);
-        $this->assertCount(16, $procedures);
+        $this->assertCount(18, $procedures);
 
         $diagnosisLabels = array_column($diagnoses, 'label');
         $this->assertContains('IP — Pulpitis Ireversibel (Irreversible Pulpitis)', $diagnosisLabels);
         $this->assertContains('HP — Hiperemia Pulpa (Hyperemic Pulp)', $diagnosisLabels);
         $this->assertContains('Pulpitis Akut', $diagnosisLabels);
         $this->assertContains('Pulpitis Kronis', $diagnosisLabels);
-        $this->assertContains('Calculus', $diagnosisLabels);
+        $this->assertContains('Kalkulus (karang gigi)', $diagnosisLabels);
         $this->assertContains('TMJ (Kelainan Sendi Rahang)', $diagnosisLabels);
+        $secondaryCaries = collect($diagnoses)->firstWhere('key', 'caries_sekunder');
+        $this->assertSame('K02.8', $secondaryCaries['default_icd10']);
+        $this->assertNull(collect($diagnoses)->firstWhere('key', 'pericoronitis_operculitis')['default_icd10']);
+        $this->assertNull(collect($diagnoses)->firstWhere('key', 'abses_mandibula_maxilla')['default_icd10']);
 
         $scalingRa = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RA');
         $scalingRb = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RB');
@@ -68,6 +104,22 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->assertNotNull($extraction);
         $this->assertSame('written', $extraction['consent_mode']);
         $this->assertFalse($extraction['can_delegate_to_nurse']);
+
+        $consultation = collect($procedures)->firstWhere('code', 'PG-TDK-01');
+        $this->assertSame('89.09', $consultation['default_icd9cm']);
+        $polishing = collect($procedures)->firstWhere('code', 'PG-TDK-15');
+        $this->assertSame('96.54', $polishing['default_icd9cm']);
+        $rootFilling = collect($procedures)->firstWhere('code', 'PG-TDK-09');
+        $this->assertNull($rootFilling['default_icd9cm']);
+        $trepanation = collect($procedures)->firstWhere('code', 'PG-TDK-08');
+        $this->assertNull($trepanation['default_icd9cm']);
+        $curettage = collect($procedures)->firstWhere('code', 'PG-TDK-16');
+        $this->assertNull($curettage['default_icd9cm']);
+        $fixedBridge = collect($procedures)->firstWhere('code', 'PG-TDK-17');
+        $this->assertSame('23.42', $fixedBridge['default_icd9cm']);
+        $splinting = collect($procedures)->firstWhere('code', 'PG-TDK-18');
+        $this->assertNull($splinting['default_icd9cm']);
+        $this->assertFalse($splinting['can_delegate_to_nurse']);
 
         $this->assertSame('Rahang Atas (RA)', DentalCatalog::formatLocation('RA', null, null, null));
         $this->assertSame('Rahang Bawah (RB)', DentalCatalog::formatLocation('RB', null, null, null));
@@ -86,7 +138,14 @@ class DentalCatalogAndSchemaTest extends TestCase
 
         $this->seed(DentalCatalogSeeder::class);
 
-        $this->assertSame(16, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertSame(18, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertTrue(
+            ClinicalTerminology::query()
+                ->where('code_system', 'icd10_who')
+                ->where('code', 'K02.8')
+                ->where('is_active', true)
+                ->exists()
+        );
         $this->assertTrue(
             ClinicalTerminology::query()
                 ->where('code_system', 'icd10_who')
@@ -111,9 +170,12 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->seed(DentalCatalogSeeder::class);
 
         $scalingRa->refresh();
-        $this->assertSame(16, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertSame(18, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
         $this->assertSame('written', $scalingRa->consent_mode);
         $this->assertFalse($scalingRa->can_delegate_to_nurse);
+
+        $this->assertTrue(Tindakan::query()->where('poliklinik_id', $poliGigi->id)->where('kode', 'PG-TDK-17')->where('kode_icd9', '23.42')->exists());
+        $this->assertTrue(Tindakan::query()->where('poliklinik_id', $poliGigi->id)->where('kode', 'PG-TDK-18')->whereNull('kode_icd9')->exists());
     }
 
     public function test_new_dental_revamp_schema_columns_persist_and_cast_properly(): void

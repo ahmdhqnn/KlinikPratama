@@ -45,7 +45,6 @@ class ClinicalNoteRecorder
             'pemeriksaan_fisik_terstruktur' => $examination->pemeriksaan_fisik_terstruktur ?? [],
             'body_map' => $examination->body_map,
             'pemeriksaan_ekstraoral' => ClinicalAnswer::normalize($examination->pemeriksaan_ekstraoral),
-            'oral_hygiene_index' => $examination->oral_hygiene_index,
             'diagnosis_banding' => ClinicalAnswer::normalize($examination->diagnosis_banding),
             'coding' => [
                 'status' => $examination->coding_status,

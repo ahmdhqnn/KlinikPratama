@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalSigningVerification;
 use App\ClinicalWorkflowSettings;
 use App\Models\InformedConsent;
 use App\Models\Kunjungan;
@@ -136,7 +137,8 @@ class ProcedureConsentController extends Controller
             'canWrite' => $canWrite, 'requestId' => (string) Str::uuid(),
             'witnessSuggestion' => $canWrite ? $kunjungan->screening?->petugas?->nama : null,
             'diagnosisSuggestion' => $canWrite ? $kunjungan->pemeriksaan?->diagnosa()->where('jenis', 'utama')->value('nama_diagnosa') : null,
-            'passwordVerified' => $canWrite && $this->hasRecentVerification($request, $kunjungan),
+            'passwordVerified' => $canWrite && app(ClinicalSigningVerification::class)->isVerified($request, $kunjungan),
+            'returnToFinalization' => $canWrite && $request->boolean('finalisasi'),
             'template' => $template ? [...$template->only(['id', 'version', 'mode', 'sop_reference', 'trigger_condition', 'explanation']), 'revision' => $template->revision()] : null,
             'templateArchived' => $latestTemplate?->trashed() ?? false,
             'effectiveRequirement' => [
@@ -188,20 +190,36 @@ class ProcedureConsentController extends Controller
         $patientDecision = $oralDecision || in_array($request->input('decision'), ['accepted', 'refused', 'withdrawn'], true);
         $classificationOnly = $request->input('decision') === 'not_required';
         $emergency = $request->input('decision') === 'emergency';
-        $recentlyVerified = $this->hasRecentVerification($request, $kunjungan);
+        $verification = app(ClinicalSigningVerification::class);
+        $recentlyVerified = $verification->isVerified($request, $kunjungan);
+        $context = $request->validate([
+            'remember_verification' => ['sometimes', 'boolean'],
+            'return_to_finalization' => ['sometimes', 'boolean'],
+        ]);
+        $usesPin = $request->user()?->supportsSigningPin() && ($request->user()?->hasSigningPin() || $request->user()?->must_setup_signing_pin);
+        $request->validate([
+            'signature_password' => [Rule::requiredIf(! $recentlyVerified && ! $oralDecision), 'nullable', new ClinicalSigningCredential],
+        ], [
+            'signature_password.required' => $usesPin
+                ? 'Masukkan PIN pengesahan klinis dokter. Konfirmasi sebelumnya mungkin sudah berakhir.'
+                : 'Masukkan kata sandi dokter. Konfirmasi sebelumnya mungkin sudah berakhir.',
+        ]);
+        if ((($context['remember_verification'] ?? false) || ($context['return_to_finalization'] ?? false))
+            && filled($request->input('signature_password'))) {
+            $verification->remember($request, $kunjungan);
+        }
         $data = $request->validate([
             'request_id' => ['required', 'uuid'], 'current_id' => ['nullable', 'integer'],
             'plan_hash' => ['required', 'string', 'size:64'],
             'text_version' => ['required', Rule::in([ProcedureConsentService::VERSION])],
             'decision' => ['required', Rule::in(['accepted', 'oral', 'refused', 'withdrawn', 'not_required', 'emergency'])],
-            'signature_password' => [Rule::requiredIf(! $recentlyVerified), 'nullable', new ClinicalSigningCredential],
-            'remember_verification' => ['sometimes', 'boolean'],
+            'return_to_finalization' => ['sometimes', 'boolean'],
             'template_id' => ['sometimes', 'nullable', 'integer'],
             'template_revision' => ['sometimes', 'nullable', 'string', 'size:64'],
             'written_trigger_absent' => ['sometimes', 'boolean'],
             'explained' => [Rule::excludeIf($emergency), 'accepted'],
             'emergency_without_available_signer' => [Rule::excludeIf(! $emergency), 'accepted'],
-            'signer_name' => [Rule::requiredIf($patientDecision), 'nullable', 'string', 'min:2', 'max:150'],
+            'signer_name' => [Rule::requiredIf($patientDecision && $request->input('signer_relationship') !== 'patient'), 'nullable', 'string', 'min:2', 'max:150'],
             'signer_relationship' => [Rule::requiredIf($patientDecision), 'nullable', Rule::in(['patient', 'parent', 'spouse', 'guardian', 'other'])],
             'representative_verification' => [Rule::requiredIf($patientDecision && $request->input('signer_relationship') !== 'patient'), 'nullable', 'string', 'min:10', 'max:1000'],
             'witness_name' => [Rule::requiredIf(! $startSignature && $request->input('decision') === 'accepted'), 'nullable', 'string', 'max:150'],
@@ -211,18 +229,18 @@ class ProcedureConsentController extends Controller
             'evidence' => [$startSignature ? 'prohibited' : Rule::requiredIf($patientDecision && ! $oralDecision), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:5120'],
             'identity_verified' => [Rule::excludeIf(! $startSignature), 'accepted'],
         ], [
-            'signature_password.required' => ($request->user()?->supportsSigningPin() && ($request->user()?->hasSigningPin() || $request->user()?->must_setup_signing_pin))
-                ? 'Masukkan PIN pengesahan klinis dokter. Konfirmasi sebelumnya mungkin sudah berakhir.'
-                : 'Masukkan kata sandi dokter. Konfirmasi sebelumnya mungkin sudah berakhir.',
             'emergency_without_available_signer.accepted' => 'Konfirmasi kondisi pasien dan ketersediaan pihak yang dapat memberi persetujuan.',
         ]);
+        if ($patientDecision && ($data['signer_relationship'] ?? null) === 'patient') {
+            $data['signer_name'] = $kunjungan->pasien?->nama;
+        }
         foreach (['indication', 'method', 'benefits', 'risks', 'alternatives', 'without_procedure', 'prognosis'] as $field) {
             if (! $classificationOnly && blank($data['explanation'][$field] ?? null)) {
                 throw ValidationException::withMessages(['explanation.'.$field => 'Lengkapi penjelasan klinis tindakan.']);
             }
         }
         $evidenceHash = $request->hasFile('evidence') ? hash_file('sha256', $request->file('evidence')->getRealPath()) : null;
-        $hash = hash('sha256', json_encode([...collect($data)->except(['signature_password', 'remember_verification', 'evidence'])->all(), 'evidence_sha256' => $evidenceHash], JSON_THROW_ON_ERROR));
+        $hash = hash('sha256', json_encode([...collect($data)->except(['signature_password', 'remember_verification', 'return_to_finalization', 'evidence'])->all(), 'evidence_sha256' => $evidenceHash], JSON_THROW_ON_ERROR));
         $path = null;
         $signing = null;
         try {
@@ -292,7 +310,8 @@ class ProcedureConsentController extends Controller
                         'credentials' => ['token' => $token, 'code' => (string) random_int(100000, 999999)],
                         'expires_at' => now()->addMinutes(5),
                         'snapshot' => [
-                            ...collect($data)->except(['signature_password', 'remember_verification', 'evidence', 'witness_name'])->all(),
+                            ...collect($data)->except(['signature_password', 'remember_verification', 'return_to_finalization', 'evidence', 'witness_name'])->all(),
+                            'return_to_finalization' => (bool) ($data['return_to_finalization'] ?? false),
                             'patient' => $visit->pasien->nama, 'medical_record_number' => $visit->pasien->no_rm,
                             'assigned_doctor_id' => $visit->dokter_id,
                             'signer_name' => $data['signer_relationship'] === 'patient' ? $visit->pasien->nama : $data['signer_name'],
@@ -341,26 +360,9 @@ class ProcedureConsentController extends Controller
             throw $error;
         }
 
-        if ($request->boolean('remember_verification') && filled($data['signature_password'] ?? null)) {
-            $request->session()->put('procedure_consent.verification', [
-                'doctor' => $request->user()->getAuthIdentifier(),
-                'visit' => $kunjungan->id,
-                'expires' => now()->addMinutes(15)->timestamp,
-            ]);
-        }
-
         return $signing
             ? redirect()->route('procedure-signature.show', $signing)
             : back()->with('success', 'Penilaian dan keputusan tindakan tercatat. Bukti lama tetap tersimpan.');
-    }
-
-    private function hasRecentVerification(Request $request, Kunjungan $visit): bool
-    {
-        $verification = $request->session()->get('procedure_consent.verification', []);
-
-        return ($verification['doctor'] ?? null) === $request->user()->getAuthIdentifier()
-            && ($verification['visit'] ?? null) === $visit->id
-            && ($verification['expires'] ?? 0) > now()->timestamp;
     }
 
     public function evidence(Request $request, Kunjungan $kunjungan, TindakanKunjungan $procedure, InformedConsent $consent, ClinicalAuditRecorder $audit): StreamedResponse

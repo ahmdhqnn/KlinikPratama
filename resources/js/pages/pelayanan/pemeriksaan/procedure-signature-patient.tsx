@@ -62,6 +62,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
     const [witnessed, setWitnessed] = useState(false);
     const [localSignatureError, setLocalSignatureError] = useState('');
     const [submittingSignature, setSubmittingSignature] = useState(false);
+    const [hasStroke, setHasStroke] = useState(false);
 
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const strokesRef = useRef<Point[][]>([]);
@@ -79,7 +80,7 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
     }
 
     function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
-        if (activePointerRef.current !== null || strokesRef.current.length >= 40) return;
+        if (submittingSignature || activePointerRef.current !== null || strokesRef.current.length >= 40) return;
         const next = toCanvasPoint(event);
         if (!next) return;
         activePointerRef.current = event.pointerId;
@@ -105,16 +106,19 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
         ctx.lineWidth = 3;
         ctx.lineCap = 'round';
         ctx.stroke();
+        if (!hasStroke) setHasStroke(true);
     }
 
     function releasePointer(event: PointerEvent<HTMLCanvasElement>) {
         if (event.pointerId === activePointerRef.current) {
             activePointerRef.current = null;
+            if (strokesRef.current.at(-1)?.length === 1) strokesRef.current.pop();
         }
     }
 
     function clearSignature() {
         strokesRef.current = [];
+        setHasStroke(false);
         activePointerRef.current = null;
         const ctx = canvasRef.current?.getContext('2d');
         ctx?.clearRect(0, 0, 600, 200);
@@ -293,10 +297,10 @@ export default function ProcedureSignaturePatient({ snapshot, pairUrl, signUrl, 
                                 </div>
 
                                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-neutral-100 pt-4">
-                                    <Button id="clear-signature" onClick={clearSignature} type="button" variant="secondary">
+                                    <Button id="clear-signature" disabled={!hasStroke || submittingSignature} onClick={clearSignature} type="button" variant="secondary">
                                         Hapus goresan
                                     </Button>
-                                    <Button disabled={!confirmed || (nurseDevice && !witnessed) || submittingSignature} type="submit">
+                                    <Button disabled={!hasStroke || !confirmed || (nurseDevice && !witnessed) || submittingSignature} type="submit">
                                         {submittingSignature ? 'Mengirim…' : 'Kirim keputusan'}
                                     </Button>
                                 </div>

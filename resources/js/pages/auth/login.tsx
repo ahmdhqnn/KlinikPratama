@@ -172,7 +172,7 @@ export default function LoginPage({ email = '', supportContact = fallbackContact
 
                                     <Field error={form.errors.password} htmlFor="password" label="Kata sandi">
                                         <div className="relative">
-                                            <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-neutral-500" />
+                                            <LockKeyhole aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-neutral-500" />
                                             <Input
                                                 autoComplete="current-password"
                                                 className="h-11 pl-10 pr-12"

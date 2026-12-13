@@ -25,7 +25,6 @@ export interface ClinicalWorkflowConfig {
     gigi_nursing_diagnosis: NurseOptionalAssignment;
     gigi_dhe: NurseOptionalAssignment;
     gigi_anthropometry_mode: AnthropometryMode;
-    gigi_ohis: boolean;
     gigi_caries_details_required?: boolean;
     gigi_inline_consent?: boolean;
     gigi_allow_manual_coding?: boolean;
@@ -57,7 +56,6 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_nursing_diagnosis: 'perawat',
     gigi_dhe: 'perawat',
     gigi_anthropometry_mode: 'lengkap',
-    gigi_ohis: false,
     gigi_caries_details_required: false,
     gigi_inline_consent: true,
     gigi_allow_manual_coding: true,
@@ -84,7 +82,6 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     gigi_nursing_diagnosis: 'perawat',
     gigi_dhe: 'perawat',
     gigi_anthropometry_mode: 'ringkas',
-    gigi_ohis: false,
     gigi_caries_details_required: false,
     gigi_inline_consent: true,
     gigi_allow_manual_coding: true,
@@ -129,7 +126,6 @@ export function resolveClinicalWorkflow(
         gigi_nursing_diagnosis: (config.gigi_nursing_diagnosis as NurseOptionalAssignment | undefined) ?? fallback.gigi_nursing_diagnosis,
         gigi_dhe: (config.gigi_dhe as NurseOptionalAssignment | undefined) ?? fallback.gigi_dhe,
         gigi_anthropometry_mode: (config.gigi_anthropometry_mode as AnthropometryMode | undefined) ?? fallback.gigi_anthropometry_mode,
-        gigi_ohis: typeof config.gigi_ohis === 'boolean' ? config.gigi_ohis : fallback.gigi_ohis,
         gigi_caries_details_required: typeof config.gigi_caries_details_required === 'boolean' ? config.gigi_caries_details_required : (fallback.gigi_caries_details_required ?? false),
         gigi_inline_consent: typeof config.gigi_inline_consent === 'boolean' ? config.gigi_inline_consent : (fallback.gigi_inline_consent ?? true),
         gigi_allow_manual_coding: typeof config.gigi_allow_manual_coding === 'boolean' ? config.gigi_allow_manual_coding : (fallback.gigi_allow_manual_coding ?? true),

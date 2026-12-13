@@ -881,7 +881,10 @@ class PasienController extends Controller
                 $integrityValid = $visit->pemeriksaan?->signed_at ? $noteRecorder->verify($visit->pemeriksaan) : null;
                 $effectiveNote = $integrityValid ? $versions->last()->payload : null;
                 $clinicalAnswer = static fn (?string $value, string $fallback): string => ClinicalAnswer::normalize($value) ?? $fallback;
-                $oralHygieneIndex = is_array($effectiveNote) ? ($effectiveNote['oral_hygiene_index'] ?? null) : $visit->pemeriksaan?->oral_hygiene_index;
+                $isDentalVisit = $visit->poliklinik?->jenis === 'gigi';
+                $physicalExam = ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_fisik'] ?? null) : $visit->pemeriksaan?->pemeriksaan_fisik);
+                $extraoralExam = ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_ekstraoral'] ?? null) : $visit->pemeriksaan?->pemeriksaan_ekstraoral);
+                $objectiveExam = $isDentalVisit ? (collect([$extraoralExam, $physicalExam])->filter()->unique()->implode("\n") ?: null) : $physicalExam;
                 $odontogram = is_array($effectiveNote)
                     ? ($effectiveNote['odontogram'] ?? [])
                     : ($integrityValid === false ? [] : $visit->odontogramFindings->map(fn ($finding): array => [
@@ -956,7 +959,7 @@ class PasienController extends Controller
                         'pastHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_dahulu'] ?? null) : $visit->pemeriksaan->riwayat_penyakit_dahulu, 'Belum dicatat'),
                         'familyHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_penyakit_keluarga'] ?? null) : $visit->pemeriksaan->riwayat_penyakit_keluarga, 'Belum dicatat'),
                         'allergyHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_alergi'] ?? null) : $visit->pemeriksaan->riwayat_alergi, 'Belum dicatat'),
-                        'physicalExamination' => is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_fisik'] ?? null) : $visit->pemeriksaan->pemeriksaan_fisik,
+                        'physicalExamination' => $objectiveExam,
                         'odontogramSummary' => is_array($effectiveNote) ? ($effectiveNote['ringkasan_odontogram'] ?? null) : $visit->pemeriksaan->ringkasan_odontogram,
                         'generalClinicalSummary' => $this->recordedGeneralClinicalSummary($effectiveNote ?? [
                             'td_sistole_ulang' => $visit->pemeriksaan->td_sistole_ulang,
@@ -972,8 +975,7 @@ class PasienController extends Controller
                         ]),
                         'physicalSystems' => is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_fisik_terstruktur'] ?? []) : ($visit->pemeriksaan->pemeriksaan_fisik_terstruktur ?? []),
                         'bodyMap' => is_array($effectiveNote) ? ($effectiveNote['body_map'] ?? null) : $visit->pemeriksaan->body_map,
-                        'extraoralExamination' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_ekstraoral'] ?? null) : $visit->pemeriksaan->pemeriksaan_ekstraoral, 'Belum diperiksa'),
-                        'oralHygieneIndex' => is_numeric($oralHygieneIndex) ? (float) $oralHygieneIndex : null,
+                        'extraoralExamination' => $isDentalVisit ? null : $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['pemeriksaan_ekstraoral'] ?? null) : $visit->pemeriksaan->pemeriksaan_ekstraoral, 'Belum diperiksa'),
                         'differentialDiagnosis' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['diagnosis_banding'] ?? null) : $visit->pemeriksaan->diagnosis_banding, 'Belum dicatat'),
                         'nonPharmacological' => is_array($effectiveNote) ? ($effectiveNote['non_farmakologis'] ?? null) : $visit->pemeriksaan->non_farmakologis,
                         'education' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['edukasi'] ?? null) : $visit->pemeriksaan->edukasi, 'Belum dicatat'),
@@ -981,6 +983,8 @@ class PasienController extends Controller
                         'nextControl' => is_array($effectiveNote)
                             ? (isset($effectiveNote['kontrol_berikutnya']) ? Carbon::parse($effectiveNote['kontrol_berikutnya'])->format('d/m/Y') : null)
                             : $visit->pemeriksaan->kontrol_berikutnya?->format('d/m/Y'),
+                        'dentalFollowUp' => is_array($effectiveNote) ? ($effectiveNote['dental_follow_up'] ?? $visit->pemeriksaan->dental_follow_up) : $visit->pemeriksaan->dental_follow_up,
+                        'dentalFollowUpNotes' => is_array($effectiveNote) ? ($effectiveNote['dental_follow_up_notes'] ?? $visit->pemeriksaan->dental_follow_up_notes) : $visit->pemeriksaan->dental_follow_up_notes,
                         'dentalScope' => $effectiveNote['dental_review']['scope'] ?? null,
                         'dentalEscalation' => $effectiveNote['dental_review']['escalation'] ?? null,
                         'signedAt' => $visit->pemeriksaan->signed_at?->locale('id')->isoFormat('D MMMM Y HH:mm'),
@@ -1001,15 +1005,23 @@ class PasienController extends Controller
                             'pastHistory' => $clinicalAnswer($version->payload['riwayat_penyakit_dahulu'] ?? null, 'Belum dicatat'),
                             'familyHistory' => $clinicalAnswer($version->payload['riwayat_penyakit_keluarga'] ?? null, 'Belum dicatat'),
                             'allergyHistory' => $clinicalAnswer($version->payload['riwayat_alergi'] ?? null, 'Belum dicatat'),
-                            'physicalExamination' => $version->payload['pemeriksaan_fisik'] ?? null,
+                            'physicalExamination' => $isDentalVisit
+                                ? (collect([
+                                    ClinicalAnswer::normalize($version->payload['pemeriksaan_ekstraoral'] ?? null),
+                                    ClinicalAnswer::normalize($version->payload['pemeriksaan_fisik'] ?? null),
+                                ])->filter()->unique()->implode("\n") ?: null)
+                                : ($version->payload['pemeriksaan_fisik'] ?? null),
                             'odontogramSummary' => $version->payload['ringkasan_odontogram'] ?? null,
+                            'dentalFollowUp' => $version->payload['dental_follow_up'] ?? null,
+                            'dentalFollowUpNotes' => $version->payload['dental_follow_up_notes'] ?? null,
+                            'nextControl' => isset($version->payload['kontrol_berikutnya']) ? Carbon::parse($version->payload['kontrol_berikutnya'])->format('d/m/Y') : null,
+                            'notes' => $version->payload['catatan'] ?? null,
                             'generalClinicalSummary' => $this->recordedGeneralClinicalSummary($version->payload),
                             'physicalSystems' => $version->payload['pemeriksaan_fisik_terstruktur'] ?? [],
                             'bodyMap' => $version->payload['body_map'] ?? null,
                             'nonPharmacological' => $version->payload['non_farmakologis'] ?? null,
                             'education' => $version->payload['edukasi'] ?? null,
-                            'extraoralExamination' => $clinicalAnswer($version->payload['pemeriksaan_ekstraoral'] ?? null, 'Belum diperiksa'),
-                            'oralHygieneIndex' => is_numeric($version->payload['oral_hygiene_index'] ?? null) ? (float) $version->payload['oral_hygiene_index'] : null,
+                            'extraoralExamination' => $isDentalVisit ? null : $clinicalAnswer($version->payload['pemeriksaan_ekstraoral'] ?? null, 'Belum diperiksa'),
                             'differentialDiagnosis' => $clinicalAnswer($version->payload['diagnosis_banding'] ?? null, 'Belum dicatat'),
                             'odontogram' => collect($version->payload['odontogram'] ?? [])->map(fn (array $finding): array => [
                                 'toothFdi' => $finding['tooth_fdi'],

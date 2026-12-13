@@ -586,7 +586,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         const refreshQueues = () => {
             if (document.visibilityState === 'visible') {
-                router.reload({ only: [queueProp], async: true });
+                // A slow badge refresh must not restore a tab the user already left.
+                router.reload({ only: [queueProp], async: true, preserveUrl: true });
             }
         };
         const interval = window.setInterval(refreshQueues, ['perawat', 'dokter', 'farmasi'].includes(user?.role ?? '') ? 15_000 : 30_000);
@@ -608,9 +609,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         const freshKeys = new Set(rememberNotificationKeys(window.sessionStorage, storageKey, items.map((item) => item.key)));
 
         for (const item of items) {
-            if (!freshKeys.has(item.key)) {
-                continue;
-            }
             const targetPath = (() => {
                 try {
                     return new URL(item.url, window.location.origin).pathname;
@@ -619,6 +617,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 }
             })();
             if (pathname === targetPath) {
+                toast.dismiss(`nurse-confirm-${item.key}`);
+                continue;
+            }
+            if (!freshKeys.has(item.key)) {
                 continue;
             }
             toast.warning(item.title, {

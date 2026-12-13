@@ -49,7 +49,7 @@ import {
 import { useEffect, useState, type ComponentType, type FormEvent } from 'react';
 
 interface Action { label: string; url: string | null; native?: boolean }
-interface SpecificRecord { title: string; category: string | null; summary: string | null; author: string | null; date: string | null; actions: Action[] }
+interface SpecificRecord { title: string; category: string | null; summary: string | null; author: string | null; date: string | null; toothFdi?: string; actions: Action[] }
 interface Visit {
     id: number;
     number: string;
@@ -1235,10 +1235,11 @@ function VisitHistory({ visits, canSeeClinical, section }: { visits: Visit[]; ca
 }
 
 function SpecificHistory({ visits, section }: { visits: Visit[]; section: string }) {
+    if (section === 'odontogram') return <OdontogramVisitHistory visits={visits} />;
+
     const headings: Record<string, [string, string, string, string]> = {
         'catatan-medis': ['Catatan medis', 'Status catatan', 'Keluhan / anamnesis', 'Tanggal & dokter'],
         pengkajian: ['Dokumen pengkajian awal', 'Status pengkajian', 'Keluhan utama', 'Tanggal & perawat'],
-        odontogram: ['Gigi', 'Permukaan', 'Temuan & catatan', 'Tanggal & pencatat'],
         penunjang: ['Hasil / berkas penunjang', 'Kategori', 'Hasil / keterangan', 'Tanggal & pencatat'],
         tindakan: ['Tindakan', 'Status pelaksanaan', 'Kode & hasil tindakan', 'Tanggal & pelaksana'],
         obat: ['Obat', 'Jenis resep', 'Jumlah & aturan pakai', 'Tanggal & dokter'],
@@ -1262,6 +1263,54 @@ function SpecificHistory({ visits, section }: { visits: Visit[]; section: string
         </Table></TableScroll>
         {visits.length > 0 && <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">Catatan dikelompokkan berdasarkan kunjungan. Navigasi halaman menghitung kunjungan terkait.</p>}
     </>;
+}
+
+function OdontogramVisitHistory({ visits }: { visits: Visit[] }) {
+    return (
+        <TableScroll className="overflow-x-auto">
+            <Table className="min-w-[980px]">
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>No. Kunjungan & tanggal</TableHead>
+                        <TableHead>Gigi terlibat (FDI)</TableHead>
+                        <TableHead>Ringkasan temuan</TableHead>
+                        <TableHead>Pencatat</TableHead>
+                        <TableHead className="text-center">Aksi</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {visits.length ? visits.map((visit) => {
+                        const records = visit.records ?? [];
+                        const teeth = [...new Set(records.map((record) => record.toothFdi).filter((tooth): tooth is string => Boolean(tooth)))];
+                        const authors = [...new Set(records.map((record) => record.author).filter((author): author is string => Boolean(author)))];
+
+                        return (
+                            <TableRow key={visit.id}>
+                                <TableCell className="whitespace-nowrap">
+                                    <p className="font-medium text-neutral-950">{visit.number}</p>
+                                    <p className="mt-1 text-xs tabular-nums text-neutral-500">{visit.date ?? 'Tanggal belum dicatat'}</p>
+                                    <p className="mt-1 text-xs text-neutral-500">{visit.clinic}</p>
+                                </TableCell>
+                                <TableCell>
+                                    {teeth.length ? <div className="flex flex-wrap gap-1.5">{teeth.map((tooth) => <Badge key={tooth} variant="outline">{tooth}</Badge>)}</div> : <span className="text-neutral-500">—</span>}
+                                </TableCell>
+                                <TableCell className="min-w-[24rem] whitespace-pre-wrap break-words text-sm text-neutral-700">
+                                    {records.length ? records.map((record, index) => (
+                                        <p className={index > 0 ? 'mt-2 border-t border-neutral-100 pt-2' : ''} key={`${record.toothFdi ?? record.title}-${record.category ?? 'temuan'}-${index}`}>
+                                            <span className="font-medium text-neutral-900">{record.title}{record.category ? ` · ${record.category}` : ''}</span>
+                                            {record.summary ? `: ${record.summary}` : ''}
+                                        </p>
+                                    )) : 'Belum ada rincian temuan.'}
+                                </TableCell>
+                                <TableCell className="text-sm text-neutral-600">{authors.length ? authors.join(', ') : visit.doctor}</TableCell>
+                                <TableCell><VisitActions actions={records[0]?.actions ?? visit.actions} /></TableCell>
+                            </TableRow>
+                        );
+                    }) : <TableRow><TableCell colSpan={5}><Empty size="compact" title="Belum ada riwayat odontogram." /></TableCell></TableRow>}
+                </TableBody>
+            </Table>
+        </TableScroll>
+    );
 }
 
 function resolveVisitActionIcon(action: Action): 'consent' | 'detail' | 'examination' | 'letter' | 'pharmacy' | 'print' | 'referral' | 'release' | 'rme' | 'schedule' | 'screening' {

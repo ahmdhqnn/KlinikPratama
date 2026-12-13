@@ -1,11 +1,13 @@
+import { consentAllowsExecution, pendingDoctorStarts, ProcedureStartConfirmation } from '@/components/pemeriksaan/procedure-start-confirmation';
 import { useDentalDraft } from './use-dental-draft';
 import { StatusBadge } from '@/components/dashboard/status-badge';
 import { VisitAttachments, type ClinicalAttachment } from '@/components/kunjungan/visit-attachments';
 import { ConsentDialogSkeleton } from '@/components/loading-skeletons';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
-import { DentalClinicalControls } from '@/components/odontogram/dental-clinical-controls';
-import { DentalSurfaceChart, findingColors, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
+import { DentalFindingEditor } from '@/components/odontogram/dental-finding-editor';
+import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
+import type { DentalFinding } from '@/components/odontogram/dental-types';
 import { DentalQuickDiagnosis, type DentalCatalogDiagnosis, type RecordedDentalDiagnosis } from '@/components/pemeriksaan/dental-quick-diagnosis';
 import {
     DentalQuickProcedure,
@@ -33,6 +35,7 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { detectClientAllergyMatch } from '@/lib/prescribing-safety';
 import { isReportedAllergy } from '@/lib/allergy-status';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import { preferredOdontogramFinding } from '@/lib/odontogram-selection';
 import { legacyClinicalWorkflow, resolveClinicalWorkflow, type ClinicalWorkflowConfig } from '@/lib/clinical-workflow';
 import { handleBackNavigation } from '@/lib/navigation';
 import { signingCredentialFieldConfig } from '@/lib/signing-credential';
@@ -69,18 +72,12 @@ interface PrescriptionItem {
     external: boolean;
 }
 
-interface DentalFinding {
-    details?: Record<string, string> | null;
-    detailSummary?: string | null;
-    toothFdi: string;
-    surface: string;
-    findingCode: string;
-    notes: string | null;
-}
-
 export interface DentalWorkspaceProps {
+    initialTab?: string | null;
     assistanceReview?: { auditId: number; operator: string | null; lastEditedAt: string | null; draftHash: string | null } | null;
     examinerName?: string | null;
+    resumeFinalization?: boolean;
+    signingVerified?: boolean;
     visit: {
         id: number;
         number: string;
@@ -172,7 +169,6 @@ export interface DentalWorkspaceProps {
                 details?: Record<string, string> | null;
             } | null;
             odontogramSummary?: string | null;
-            oralHygieneIndex?: number | null;
             disposition?: string | null;
             dentalFollowUp?: string | null;
             dentalFollowUpNotes?: string | null;
@@ -204,7 +200,6 @@ export interface DentalWorkspaceProps {
         teeth: string[];
         surfaces: Record<string, string>;
         findings: Record<string, string>;
-        findingGroups?: Record<string, string[]>;
         wholeToothFindings?: string[];
         detailOptions?: Record<string, Record<string, string>>;
         catalog?: {
@@ -233,8 +228,11 @@ function formatMeasurement(value: number | string | null | undefined, unit: stri
 }
 
 export function DentalExamWorkspace({
+    initialTab,
     assistanceReview,
     examinerName,
+    resumeFinalization = false,
+    signingVerified: initialSigningVerified = false,
     visit,
     treatments,
     medicines,
@@ -254,16 +252,22 @@ export function DentalExamWorkspace({
 
     const odontogram = safeDentalFindings(visit.odontogram);
     const restored = visit.examination?.findingDraft;
-    const [step, setStep] = useState(restored ? 1 : 0);
+    const requestedStep = ({ anamnesis: 0, odontogram: 1, tindakan: 2, konfirmasi: 3 } as Record<string, number>)[initialTab ?? ''];
+    const [step, setStep] = useRemember<number>(requestedStep ?? (restored ? 1 : 0), `dental-step:${visit.id}`);
+    useEffect(() => {
+        if (requestedStep !== undefined) setStep(requestedStep);
+    }, [requestedStep]);
     const [procedureTeeth, setProcedureTeeth] = useRemember<string[]>([], `dental-procedure-teeth:${visit.id}`);
     const [toothSelectionMode, setToothSelectionMode] = useState(false);
     const [selectedTooth, setSelectedTooth] = useState(restored?.tooth_fdi ?? '');
     const [findingSurfaces, setFindingSurfaces] = useState<string[]>(restored?.surfaces ?? ['W']);
-    const [findingCode, setFindingCode] = useState(restored?.finding_code ?? 'caries');
+    const [findingCode, setFindingCode] = useState(restored?.finding_code ?? '');
     const [findingNotes, setFindingNotes] = useState(restored?.notes ?? '');
     const [findingDetails, setFindingDetails] = useState<Record<string, string>>(restored?.details ?? {});
     const [showExternalPrescription, setShowExternalPrescription] = useState(false);
     const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
+    const [resumeFinalizeAfterConsent, setResumeFinalizeAfterConsent] = useState(false);
+    const [signingVerified, setSigningVerified] = useState(initialSigningVerified);
     const [nurseDialogOpen, setNurseDialogOpen] = useState(false);
     const [findingDialogOpen, setFindingDialogOpen] = useState(Boolean(restored));
     const [consentUrl, setConsentUrl] = useState<string | null>(null);
@@ -275,6 +279,10 @@ export function DentalExamWorkspace({
     const [findingSaving, setFindingSaving] = useState(false);
     const [findingErrors, setFindingErrors] = useState<Record<string, string>>({});
 
+    useEffect(() => {
+        if (resumeFinalization && editable) setSignatureDialogOpen(true);
+    }, [editable, resumeFinalization]);
+
     const startForm = useForm({});
     const examForm = useForm({
         anamnesis: visit.examination?.anamnesis ?? visit.examinationFormDefaults.anamnesis ?? visit.screening?.complaint ?? '',
@@ -282,7 +290,6 @@ export function DentalExamWorkspace({
         pemeriksaan_fisik: [visit.examination?.extraoralExam, visit.examination?.physicalExam].filter(Boolean).join('\n'),
         diagnosis_banding: visit.examination?.differentialDiagnosis ?? '',
         ringkasan_odontogram: visit.examination?.odontogramSummary ?? '',
-        oral_hygiene_index: visit.examination?.oralHygieneIndex != null ? String(visit.examination.oralHygieneIndex) : '',
         dental_follow_up: visit.examination?.dentalFollowUp ?? (visit.examination?.followUpDate ? 'kontrol' : 'selesai'),
         dental_follow_up_notes: visit.examination?.dentalFollowUpNotes ?? '',
         kontrol_berikutnya: visit.examination?.followUpDate ?? '',
@@ -324,9 +331,16 @@ export function DentalExamWorkspace({
         signature_password: '',
     });
 
+    useEffect(() => {
+        if (!initialSigningVerified) return;
+        setSigningVerified(true);
+        finalizeForm.setData('signature_password', '');
+    }, [initialSigningVerified]);
+
     const prescriptionPending = Boolean(rxForm.data.obat_id || rxForm.data.nama_obat.trim() || rxForm.data.aturan_pakai.trim());
     const pendingEntry = diagnosisPending || procedurePending || prescriptionPending || findingPending;
     const effectiveSurfaces = dentalOptions.wholeToothFindings?.includes(findingCode) ? ['W'] : findingSurfaces;
+    const selectedToothFinding = odontogram.find((item) => item.toothFdi === selectedTooth && item.findingCode === findingCode && effectiveSurfaces.includes(item.surface));
     const finding = {
         tooth_fdi: selectedTooth,
         surfaces: effectiveSurfaces,
@@ -347,6 +361,10 @@ export function DentalExamWorkspace({
         void draft.save();
         setFindingDialogOpen(false);
         setStep(next);
+        const section = ['anamnesis', 'odontogram', 'tindakan', 'konfirmasi'][next];
+        const sectionUrl = new URL(window.location.href);
+        sectionUrl.searchParams.set('tab', section);
+        router.replace({ url: `${sectionUrl.pathname}${sectionUrl.search}`, props: props => ({ ...props, initialTab: section }), preserveState: true, preserveScroll: true });
         window.requestAnimationFrame(() => {
             const element = document.getElementById(target);
             element?.focus({ preventScroll: true });
@@ -354,15 +372,16 @@ export function DentalExamWorkspace({
         });
     };
 
-    const selectTooth = (tooth: string, recorded?: DentalFinding) => {
-        if (findingSaving || (findingPending && !window.confirm('Batalkan isian temuan yang belum ditambahkan?'))) return;
+    const selectTooth = (tooth: string, recorded?: DentalFinding): boolean => {
+        if (findingSaving || (findingPending && !window.confirm('Batalkan isian temuan yang belum ditambahkan?'))) return false;
         setSelectedTooth(tooth);
         setFindingSurfaces([recorded?.surface ?? 'W']);
-        setFindingCode(recorded?.findingCode ?? 'caries');
+        setFindingCode(recorded?.findingCode ?? '');
         setFindingNotes(recorded?.notes ?? '');
         setFindingDetails(recorded?.details ?? {});
         setFindingPending(false);
         setFindingErrors({});
+        return true;
     };
     const counselingOnly = examForm.data.clinical_assessment.encounter_scope.mode === 'counseling';
 
@@ -383,10 +402,11 @@ export function DentalExamWorkspace({
         return () => controller.abort();
     }, [consentUrl]);
 
-    const openProcedureConsent = (url: string) => {
+    const openProcedureConsent = (url: string, fromSignature = false) => {
         setConsentDetails(null);
         setConsentLoadFailed(false);
-        setConsentUrl(url);
+        setResumeFinalizeAfterConsent(fromSignature);
+        setConsentUrl(fromSignature ? `${url}${url.includes('?') ? '&' : '?'}finalisasi=1` : url);
     };
 
     const selectedMedicine = useMemo(
@@ -405,12 +425,10 @@ export function DentalExamWorkspace({
         rxForm.clearErrors('allergy_override_reason');
     }, [rxForm.data.obat_id, rxForm.data.nama_obat, showExternalPrescription]);
     const medicalRecordUrl = visit.recordUrl ?? (!visit.canClaim ? `/pelayanan/pasien/${visit.patient.id}/rekam-medis` : null);
+    const pendingConsentProcedures = visit.treatments.filter((item) => !consentAllowsExecution(item.consent));
+    const pendingStarts = pendingDoctorStarts(visit.treatments);
+    const proceduresPending = pendingConsentProcedures.length > 0 || pendingStarts.length > 0;
     const doctorProceduresCount = visit.treatments.filter((item) => item.executionRole === 'dokter').length;
-    const pendingConsentProcedures = visit.treatments.filter((item) => {
-        if (!item.consent) return false;
-        return !(item.consent.planMatches && ['accepted', 'oral', 'not_required', 'emergency'].includes(item.consent.decision));
-    });
-
     const screeningMeasures = visit.screening
         ? [
               {
@@ -659,6 +677,17 @@ export function DentalExamWorkspace({
                                 Ringkasan pengkajian
                             </Button>
                             <Button asChild size="sm" variant="secondary">
+                                <Link href={`/pelayanan/pasien/${visit.patient.id}`}>
+                                    <UserRound className="size-4" />
+                                    Profil pasien
+                                </Link>
+                            </Button>
+                            {medicalRecordUrl && (
+                                <Button asChild size="sm" variant="secondary">
+                                    <Link href={medicalRecordUrl}>Riwayat RME</Link>
+                                </Button>
+                            )}
+                            <Button asChild size="sm" variant="secondary">
                                 <Link href="/pelayanan/pemeriksaan" onClick={(event) => handleBackNavigation(event, '/pelayanan/pemeriksaan')}>
                                     <ArrowLeft className="size-4" />
                                     Kembali
@@ -798,12 +827,19 @@ export function DentalExamWorkspace({
                     </>
                 )}
                 {editable && (allergyWarning || visit.patient.maternal?.hasRisk) && (
-                    <p role="alert" className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                        <AlertTriangle className="size-4 shrink-0" />
-                        {[allergyWarning && `Alergi: ${allergyWarning}`, visit.patient.maternal?.hasRisk && visit.patient.maternal.summaryText]
-                            .filter(Boolean)
-                            .join(' · ')}
-                    </p>
+                    <div role="alert" className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                            <AlertTriangle aria-hidden="true" className="size-4" />
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                            <p className="font-semibold">{allergyWarning ? 'Peringatan alergi' : 'Perhatian kesehatan'}</p>
+                            <p className="text-sm leading-relaxed text-amber-900 dark:text-amber-100">
+                                {[allergyWarning && `Alergi: ${allergyWarning}`, visit.patient.maternal?.hasRisk && visit.patient.maternal.summaryText]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </p>
+                        </div>
+                    </div>
                 )}
                 {visit.screeningSubmitted && visit.screening?.dentalHypertensionAlert && (
                     <Alert dismissible={false} variant="destructive">
@@ -1011,32 +1047,32 @@ export function DentalExamWorkspace({
                                             </Button>
                                         </div>
                                     )}
-                                    <DentalSurfaceChart
-                                        findings={odontogram}
-                                        findingLabels={dentalOptions.findings}
-                                        surfaceLabels={dentalOptions.surfaces}
-                                        selectedTooth={selectedTooth}
-                                        selectionMode={toothSelectionMode}
-                                        selectedTeeth={procedureTeeth}
-                                        onToggleTooth={(tooth) =>
-                                            setProcedureTeeth((teeth) =>
-                                                teeth.includes(tooth) ? teeth.filter((item) => item !== tooth) : [...teeth, tooth],
-                                            )
-                                        }
-                                        disabled={!editable || findingSaving}
-                                        onSelect={(tooth, surface) => {
-                                            if (findingPending) {
-                                                setFindingDialogOpen(true);
-                                                return;
+                                    <section aria-label="Peta gigi FDI" className="min-w-0">
+                                        <DentalSurfaceChart
+                                            findings={odontogram}
+                                            findingLabels={dentalOptions.findings}
+                                            selectedTooth={selectedTooth}
+                                            selectionMode={toothSelectionMode}
+                                            selectedTeeth={procedureTeeth}
+                                            onToggleTooth={(tooth) =>
+                                                setProcedureTeeth((teeth) =>
+                                                    teeth.includes(tooth) ? teeth.filter((item) => item !== tooth) : [...teeth, tooth],
+                                                )
                                             }
-                                            const recorded =
-                                                odontogram.find((item) => item.toothFdi === tooth && item.surface === surface) ??
-                                                odontogram.find((item) => item.toothFdi === tooth && item.surface === 'W');
-                                            selectTooth(tooth, recorded);
-                                            setFindingSurfaces([recorded?.surface ?? surface]);
-                                            setFindingDialogOpen(true);
-                                        }}
-                                    />
+                                            disabled={!editable || findingSaving}
+                                            onSelect={(tooth, surface) => {
+                                                if (findingPending) {
+                                                    setFindingDialogOpen(true);
+                                                    return;
+                                                }
+                                                const recorded = preferredOdontogramFinding(odontogram, tooth, surface);
+                                                if (selectTooth(tooth, recorded)) {
+                                                    setFindingSurfaces([recorded?.surface ?? surface]);
+                                                    setFindingDialogOpen(true);
+                                                }
+                                            }}
+                                        />
+                                    </section>
                                     <div className="space-y-4">
                                         {editable && (
                                             <Dialog open={findingDialogOpen} onOpenChange={setFindingDialogOpen}>
@@ -1068,7 +1104,7 @@ export function DentalExamWorkspace({
                                                                         setFindingNotes('');
                                                                         setFindingDetails({});
                                                                         setFindingSurfaces(['W']);
-                                                                        setFindingCode('caries');
+                                                                        setFindingCode('');
                                                                         setFindingPending(false);
                                                                         setFindingErrors({});
                                                                     }}
@@ -1077,241 +1113,48 @@ export function DentalExamWorkspace({
                                                                 </Button>
                                                             </div>
                                                         )}
-                                                        {[false, true].map((whole) => {
-                                                            const choices = Object.entries(dentalOptions.findings).filter(
-                                                                ([code]) => Boolean(dentalOptions.wholeToothFindings?.includes(code)) === whole,
-                                                            );
-                                                            const options = (
-                                                                <div
-                                                                    role="radiogroup"
-                                                                    aria-label={whole ? 'Kondisi seluruh gigi' : 'Kondisi permukaan gigi'}
-                                                                    className="grid gap-2 sm:grid-cols-2"
-                                                                >
-                                                                    {choices.map(([code, label]) => (
-                                                                        <button
-                                                                            key={code}
-                                                                            type="button"
-                                                                            role="radio"
-                                                                            aria-checked={findingCode === code}
-                                                                            disabled={findingSaving}
-                                                                            className={cn(
-                                                                                'flex items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-500',
-                                                                                findingCode === code
-                                                                                    ? 'border-neutral-500 bg-neutral-900 text-neutral-50 dark:bg-neutral-800'
-                                                                                    : 'bg-neutral-50 text-neutral-800 hover:border-neutral-300 hover:bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800',
-                                                                            )}
-                                                                            onClick={() => {
-                                                                                setFindingCode(code);
-                                                                                setFindingDetails({});
-                                                                                setFindingPending(true);
-                                                                            }}
-                                                                        >
-                                                                            <span
-                                                                                className="size-3 shrink-0 rounded-full border border-neutral-300"
-                                                                                style={{ backgroundColor: findingColors[code] ?? '#a78bfa' }}
-                                                                            />
-                                                                            {label}
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                            );
-                                                            return whole ? (
-                                                                <details
-                                                                    key="whole"
-                                                                    open={dentalOptions.wholeToothFindings?.includes(findingCode)}
-                                                                    className="group/disclosure space-y-3"
-                                                                >
-                                                                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                                                                        <span>Kondisi seluruh gigi</span>
-                                                                        {disclosureToggle}
-                                                                    </summary>
-                                                                    {options}
-                                                                </details>
-                                                            ) : (
-                                                                <div key="surface">{options}</div>
-                                                            );
-                                                        })}
-                                                        {selectedTooth && !(dentalOptions.wholeToothFindings ?? []).includes(findingCode) && (
-                                                            <DentalClinicalControls
-                                                                mode="surface"
-                                                                details={findingDetails}
-                                                                disabled={!editable || findingSaving}
-                                                                finding={findingCode}
-                                                                onChange={(details) => {
-                                                                    setFindingDetails(details);
-                                                                    setFindingPending(true);
-                                                                }}
-                                                                onSurface={(surface) => {
-                                                                    const nextSurfaces =
-                                                                        surface === 'W'
-                                                                            ? ['W']
-                                                                            : findingSurfaces.includes(surface)
-                                                                              ? findingSurfaces.filter((s) => s !== surface)
-                                                                              : [...findingSurfaces.filter((s) => s !== 'W'), surface];
-                                                                    setFindingSurfaces(nextSurfaces.length > 0 ? nextSurfaces : ['W']);
-                                                                    setFindingPending(true);
-                                                                }}
-                                                                selectedSurfaces={effectiveSurfaces}
-                                                                surface={findingSurfaces[0] ?? 'W'}
-                                                                tooth={selectedTooth}
-                                                            />
-                                                        )}
-
-                                                        {[
-                                                            'caries',
-                                                            'restored',
-                                                            'temporary_restoration',
-                                                            'crown',
-                                                            'bridge_pontic',
-                                                            'bridge_abutment',
-                                                            'root_canal',
-                                                            'non_vital',
-                                                            'partial_erupted',
-                                                            'impacted',
-                                                            'malposition',
-                                                            'anomaly',
-                                                            'removable_denture',
-                                                        ].includes(findingCode) && (
-                                                            <details
-                                                                className="group/disclosure space-y-3"
-                                                                open={findingCode === 'caries' && workflow.gigi_caries_details_required === true}
-                                                            >
-                                                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                                                                    <span>
-                                                                        Rincian kondisi{' '}
-                                                                        {findingCode === 'caries' && workflow.gigi_caries_details_required
-                                                                            ? '(diperlukan sebelum finalisasi)'
-                                                                            : ''}
-                                                                    </span>
-                                                                    {disclosureToggle}
-                                                                </summary>
-                                                                <div className="grid gap-3 sm:grid-cols-2">
-                                                                    {(findingCode === 'caries'
-                                                                        ? [
-                                                                              'site',
-                                                                              'activity',
-                                                                              'icdas',
-                                                                              'depth',
-                                                                              ...(findingDetails.site === 'root' ? ['root_severity'] : []),
-                                                                              'pulpal',
-                                                                              'periapical',
-                                                                              'black_class',
-                                                                          ]
-                                                                        : ((
-                                                                              {
-                                                                                  restored: ['material', 'restoration_state'],
-                                                                                  temporary_restoration: ['material'],
-                                                                                  crown: ['material', 'prosthesis'],
-                                                                                  bridge_pontic: ['material', 'prosthesis'],
-                                                                                  bridge_abutment: ['material', 'prosthesis'],
-                                                                                  root_canal: ['endodontic'],
-                                                                                  non_vital: ['endodontic'],
-                                                                                  partial_erupted: ['eruption'],
-                                                                                  impacted: ['eruption'],
-                                                                                  malposition: ['position'],
-                                                                                  anomaly: ['morphology'],
-                                                                                  removable_denture: ['prosthesis', 'material', 'prosthesis_region'],
-                                                                              } as Record<string, string[]>
-                                                                          )[findingCode] ?? [])
-                                                                    ).map(
-                                                                        (key) =>
-                                                                            dentalOptions.detailOptions?.[key] && (
-                                                                                <Field
-                                                                                    key={key}
-                                                                                    htmlFor={`odo-detail-${key}`}
-                                                                                    label={
-                                                                                        (
-                                                                                            {
-                                                                                                site: 'Jenis / lokasi lesi',
-                                                                                                activity: 'Aktivitas lesi',
-                                                                                                icdas: 'ICDAS',
-                                                                                                depth: 'Kedalaman',
-                                                                                                root_severity: 'Kavitas lesi akar',
-                                                                                                pulpal: 'Kondisi pulpa',
-                                                                                                periapical: 'Kondisi apikal',
-                                                                                                black_class: 'Kelas Black',
-                                                                                                material: 'Bahan',
-                                                                                                restoration_state: 'Status restorasi',
-                                                                                                prosthesis: 'Prostesis',
-                                                                                                prosthesis_region: 'Rahang prostesis',
-                                                                                                endodontic: 'Status endodontik',
-                                                                                                eruption: 'Status erupsi',
-                                                                                                position: 'Posisi',
-                                                                                                morphology: 'Bentuk gigi',
-                                                                                            } as Record<string, string>
-                                                                                        )[key]
-                                                                                    }
-                                                                                >
-                                                                                    <Select
-                                                                                        id={`odo-detail-${key}`}
-                                                                                        value={findingDetails[key] ?? ''}
-                                                                                        onChange={(event) => {
-                                                                                            setFindingDetails((data) => ({
-                                                                                                ...data,
-                                                                                                [key]: event.target.value,
-                                                                                            }));
-                                                                                            setFindingPending(true);
-                                                                                        }}
-                                                                                    >
-                                                                                        <option value="">Belum dinilai</option>
-                                                                                        {Object.entries(dentalOptions.detailOptions[key]).map(
-                                                                                            ([value, label]) => (
-                                                                                                <option key={value} value={value}>
-                                                                                                    {label}
-                                                                                                </option>
-                                                                                            ),
-                                                                                        )}
-                                                                                    </Select>
-                                                                                </Field>
-                                                                            ),
-                                                                    )}
-                                                                </div>
-                                                            </details>
-                                                        )}
-                                                        <details
-                                                            className="group/disclosure space-y-3"
-                                                            hidden={[
-                                                                'implant',
-                                                                'bridge_pontic',
-                                                                'removable_denture',
-                                                                'missing',
-                                                                'extracted',
-                                                                'unerupted',
-                                                            ].includes(findingCode)}
-                                                        >
-                                                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                                                                <span>Tes klinis</span>
-                                                                {disclosureToggle}
-                                                            </summary>
-                                                            <DentalClinicalControls
-                                                                mode="tests"
-                                                                tooth={selectedTooth}
-                                                                surface={findingSurfaces[0] ?? 'W'}
-                                                                finding={findingCode}
-                                                                details={findingDetails}
-                                                                disabled={findingSaving}
-                                                                onSurface={() => undefined}
-                                                                onChange={(details) => {
-                                                                    setFindingDetails(details);
-                                                                    setFindingPending(true);
-                                                                }}
-                                                            />
-                                                        </details>
-                                                        <Field htmlFor="odo-notes" label="Catatan temuan">
-                                                            <Input
-                                                                disabled={!selectedTooth || findingSaving}
-                                                                id="odo-notes"
-                                                                maxLength={2000}
-                                                                onChange={(event) => {
-                                                                    setFindingNotes(event.target.value);
-                                                                    setFindingPending(true);
-                                                                }}
-                                                                placeholder="Keterangan klinis tambahan untuk gigi ini"
-                                                                value={findingNotes}
-                                                            />
-                                                        </Field>
-
-                                                        <div className="flex flex-wrap justify-end gap-2">
+                                                        <DentalFindingEditor
+                                                            tooth={selectedTooth}
+                                                            surface={findingSurfaces[0] ?? 'W'}
+                                                            selectedSurfaces={effectiveSurfaces}
+                                                            findingCode={findingCode}
+                                                            details={findingDetails}
+                                                            notes={findingNotes}
+                                                            findings={odontogram}
+                                                            findingLabels={dentalOptions.findings}
+                                                            detailOptions={dentalOptions.detailOptions ?? {}}
+                                                            wholeToothFindings={dentalOptions.wholeToothFindings ?? ['missing', 'unerupted']}
+                                                            selectedFinding={selectedToothFinding}
+                                                            disabled={findingSaving}
+                                                            requiredCariesDetails={workflow.gigi_caries_details_required === true}
+                                                            errors={findingErrors}
+                                                            onSelectExisting={(recorded) => {
+                                                                if (selectTooth(recorded.toothFdi, recorded)) setFindingDialogOpen(true);
+                                                            }}
+                                                            onFindingChange={(code) => {
+                                                                setFindingCode(code);
+                                                                setFindingDetails({});
+                                                                if (code) setFindingPending(true);
+                                                            }}
+                                                            onSurfaceChange={(surface) => {
+                                                                const nextSurfaces = surface === 'W'
+                                                                    ? ['W']
+                                                                    : findingSurfaces.includes(surface)
+                                                                        ? findingSurfaces.filter((item) => item !== surface)
+                                                                        : [...findingSurfaces.filter((item) => item !== 'W'), surface];
+                                                                setFindingSurfaces(nextSurfaces.length > 0 ? nextSurfaces : ['W']);
+                                                                setFindingPending(true);
+                                                            }}
+                                                            onDetailsChange={(details) => {
+                                                                setFindingDetails(details);
+                                                                setFindingPending(true);
+                                                            }}
+                                                            onNotesChange={(notes) => {
+                                                                setFindingNotes(notes);
+                                                                setFindingPending(true);
+                                                            }}
+                                                        />
+                                                        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-700">
                                                             {selectedTooth && (
                                                                 <Button
                                                                     type="button"
@@ -1328,7 +1171,7 @@ export function DentalExamWorkspace({
                                                                 </Button>
                                                             )}
                                                             <Button
-                                                                disabled={!selectedTooth || findingSaving || draft.saving}
+                                                                disabled={!selectedTooth || !findingCode || findingSaving || draft.saving}
                                                                 size="sm"
                                                                 type="submit"
                                                             >
@@ -1341,7 +1184,7 @@ export function DentalExamWorkspace({
                                             </Dialog>
                                         )}
 
-                                        <section className="space-y-2.5" aria-labelledby="dental-recorded-findings-title">
+                                        <section className="space-y-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-700" aria-labelledby="dental-recorded-findings-title">
                                             <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-findings-title">
                                                 Temuan odontogram tercatat ({odontogram.length})
                                             </h4>
@@ -1352,8 +1195,8 @@ export function DentalExamWorkspace({
                                                             <TableRow>
                                                                 <TableHead className="w-[18%] text-center">Gigi</TableHead>
                                                                 <TableHead className="w-[20%] text-center">Permukaan</TableHead>
-                                                                <TableHead className="w-[48%] text-left">Temuan &amp; catatan</TableHead>
-                                                                <TableHead className="w-[14%] text-center">Aksi</TableHead>
+                                                                <TableHead className="w-[42%] text-left">Temuan &amp; catatan</TableHead>
+                                                                <TableHead className="w-[20%] text-center">Aksi</TableHead>
                                                             </TableRow>
                                                         </TableHeader>
                                                         <TableBody>
@@ -1366,8 +1209,7 @@ export function DentalExamWorkspace({
                                                                                 size="sm"
                                                                                 type="button"
                                                                                 onClick={() => {
-                                                                                    selectTooth(finding.toothFdi, finding);
-                                                                                    setFindingDialogOpen(true);
+                                                                                    if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true);
                                                                                 }}
                                                                                 aria-label={`Pilih gigi ${finding.toothFdi}, permukaan ${finding.surface}`}
                                                                             >
@@ -1392,6 +1234,15 @@ export function DentalExamWorkspace({
                                                                         </TableCell>
                                                                         <TableCell className="px-2 align-top text-center">
                                                                             {editable && (
+                                                                                <div className="flex items-center justify-center gap-1">
+                                                                                <ActionButton
+                                                                                    action="edit"
+                                                                                    label={`Edit temuan gigi ${finding.toothFdi}`}
+                                                                                    onClick={() => {
+                                                                                        if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true);
+                                                                                    }}
+                                                                                    type="button"
+                                                                                />
                                                                                 <ActionButton
                                                                                     action="delete"
                                                                                     label={`Hapus temuan gigi ${finding.toothFdi}`}
@@ -1417,6 +1268,7 @@ export function DentalExamWorkspace({
                                                                                     }
                                                                                     type="button"
                                                                                 />
+                                                                                </div>
                                                                             )}
                                                                         </TableCell>
                                                                     </TableRow>
@@ -1439,21 +1291,7 @@ export function DentalExamWorkspace({
                                         </section>
                                     </div>
                                 </div>
-                                {(workflow.gigi_ohis || visit.examination?.oralHygieneIndex != null) && (
-                                    <div className="max-w-xs">
-                                        <Field htmlFor="dental-ohis" label="Skor OHI-S" error={examForm.errors.oral_hygiene_index}>
-                                            <Input
-                                                id="dental-ohis"
-                                                type="number"
-                                                min={0}
-                                                max={6}
-                                                step="0.1"
-                                                value={examForm.data.oral_hygiene_index}
-                                                onChange={(event) => examForm.setData('oral_hygiene_index', event.target.value)}
-                                            />
-                                        </Field>
-                                    </div>
-                                )}
+                                <div className="space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
                                 <Field htmlFor="dental-odontogram-summary" label="Ringkasan odontogram" error={examForm.errors.ringkasan_odontogram}>
                                     <Textarea
                                         id="dental-odontogram-summary"
@@ -1465,6 +1303,7 @@ export function DentalExamWorkspace({
                                         placeholder="Ringkasan kondisi gigi dan jaringan penyangga yang relevan"
                                     />
                                 </Field>
+                                </div>
                             </CardContent>
                         </Card>
 
@@ -1581,7 +1420,7 @@ export function DentalExamWorkspace({
                                                         </>
                                                     )}
 
-                                                    <div className="min-w-0">
+                                                    <div className="min-w-0 sm:col-span-2">
                                                         <Field error={rxForm.errors.jumlah} htmlFor="dental-rx-qty" label="Jumlah" required>
                                                             {!showExternalPrescription && selectedMedicine ? (
                                                                 <MedicineQuantity
@@ -1654,7 +1493,7 @@ export function DentalExamWorkspace({
                                                         </Field>
                                                     </Alert>
                                                 )}
-                                                <div className="flex flex-wrap justify-end gap-2">
+                                                <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4">
                                                     <Button
                                                         type="button"
                                                         size="sm"
@@ -1837,7 +1676,7 @@ export function DentalExamWorkspace({
                                 </div>
                             </section>
                             {Boolean(visit.cancelledDraftEntries?.length) && (
-                                <details className="group/disclosure rounded-xl bg-neutral-50/60 p-4 text-sm">
+                                <details className="group/disclosure space-y-3 border-t border-neutral-200 pt-4 text-sm dark:border-neutral-700">
                                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                                         <span>Riwayat pembatalan entri draf ({visit.cancelledDraftEntries?.length})</span>
                                         {disclosureToggle}
@@ -2060,8 +1899,16 @@ export function DentalExamWorkspace({
                     {consentDetails ? (
                         <ProcedureConsent
                             {...consentDetails}
-                            onSaved={() => {
+                            returnToFinalization={resumeFinalizeAfterConsent}
+                            credentialDraft={resumeFinalizeAfterConsent ? finalizeForm.data.signature_password : ''}
+                            onSaved={(credentialVerified) => {
                                 setConsentUrl(null);
+                                if (resumeFinalizeAfterConsent) {
+                                    setResumeFinalizeAfterConsent(false);
+                                    setSigningVerified(credentialVerified);
+                                    if (credentialVerified) finalizeForm.setData('signature_password', '');
+                                    setSignatureDialogOpen(true);
+                                }
                             }}
                         />
                     ) : consentLoadFailed ? (
@@ -2083,7 +1930,9 @@ export function DentalExamWorkspace({
                     <DialogHeader>
                         <DialogTitle>Selesaikan pemeriksaan</DialogTitle>
                         <DialogDescription>
-                            {signingConfig.usesPin
+                            {signingVerified
+                                ? 'Periksa kembali seluruh hasil dan lanjutkan pengesahan pemeriksaan.'
+                                : signingConfig.usesPin
                                 ? 'Tinjau kembali hasil pemeriksaan, lalu masukkan PIN pengesahan klinis pribadi Anda untuk menandatangani.'
                                 : 'Tinjau kembali hasil pemeriksaan, lalu masukkan kata sandi akun Anda untuk menandatangani.'}
                         </DialogDescription>
@@ -2115,7 +1964,7 @@ export function DentalExamWorkspace({
                                                     onClick={() => {
                                                         if (item.consent?.url) {
                                                             setSignatureDialogOpen(false);
-                                                            openProcedureConsent(item.consent.url);
+                                                            openProcedureConsent(item.consent.url, true);
                                                         }
                                                     }}
                                                     size="sm"
@@ -2130,6 +1979,9 @@ export function DentalExamWorkspace({
                                 </Alert>
                             )}
 
+                            {pendingStarts.map((procedure) => (
+                                <ProcedureStartConfirmation key={procedure.consentId} visitId={visit.id} procedure={procedure} />
+                            ))}
                             {Object.keys(finalizeForm.errors).length > 0 && (
                                 <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800" role="alert">
                                     <ul className="list-inside list-disc space-y-1">
@@ -2174,7 +2026,7 @@ export function DentalExamWorkspace({
                                 {doctorProceduresCount > 0 && (
                                     <label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3.5 leading-6">
                                         <Checkbox
-                                            checked={finalizeForm.data.review_performed_procedures}
+                                            disabled={proceduresPending} checked={finalizeForm.data.review_performed_procedures}
                                             className="mt-1"
                                             onCheckedChange={(checked) => finalizeForm.setData('review_performed_procedures', checked === true)}
                                             required
@@ -2226,30 +2078,18 @@ export function DentalExamWorkspace({
                                 </div>
                             )}
 
-                            <Field
-                                error={finalizeForm.errors.signature_password}
-                                htmlFor="dental-sign-credential"
-                                label={signingConfig.label}
-                                required
-                            >
-                                <Input
-                                    autoComplete={signingConfig.autoComplete}
-                                    id="dental-sign-credential"
-                                    inputMode={signingConfig.usesPin ? 'numeric' : undefined}
-                                    onChange={(event) => finalizeForm.setData('signature_password', event.target.value)}
-                                    placeholder={signingConfig.placeholder}
-                                    required
-                                    type="password"
-                                    value={finalizeForm.data.signature_password}
-                                />
-                                <p className="text-xs text-neutral-500">{signingConfig.description}</p>
-                            </Field>
+                            {signingVerified
+                                ? <p className="rounded-lg bg-neutral-50 p-3 text-sm text-neutral-600" role="status">PIN pengesahan klinis sudah dikonfirmasi untuk kunjungan ini.</p>
+                                : <Field error={finalizeForm.errors.signature_password} htmlFor="dental-sign-credential" label={signingConfig.label} required>
+                                    <Input autoComplete={signingConfig.autoComplete} id="dental-sign-credential" inputMode={signingConfig.usesPin ? 'numeric' : undefined} onChange={(event) => finalizeForm.setData('signature_password', event.target.value)} placeholder={signingConfig.placeholder} required type="password" value={finalizeForm.data.signature_password} />
+                                    <p className="text-xs text-neutral-500">{signingConfig.description}</p>
+                                </Field>}
 
-                            <div className="flex justify-end gap-2">
+                            <div className="flex justify-end gap-2 border-t border-neutral-200 pt-4">
                                 <Button onClick={() => setSignatureDialogOpen(false)} type="button" variant="secondary">
                                     Batal
                                 </Button>
-                                <Button disabled={finalizeForm.processing} type="submit">
+                                <Button disabled={proceduresPending || finalizeForm.processing} type="submit">
                                     <Check className="size-4" />
                                     {finalizeForm.processing ? 'Menandatangani…' : 'Tandatangani pemeriksaan'}
                                 </Button>

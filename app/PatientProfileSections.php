@@ -285,8 +285,11 @@ final class PatientProfileSections
         if ($note !== null && in_array($section, ['odontogram', 'tindakan', 'obat'], true)) {
             $key = ['odontogram' => 'odontogram', 'tindakan' => 'treatments', 'obat' => 'prescriptions'][$section];
             $snapshotRows = collect($note[$key] ?? [])->map(fn ($item): array => match ($section) {
-                'odontogram' => $row('Gigi '.$item['tooth_fdi'], OdontogramFinding::surfaceLabels()[$item['surface']] ?? $item['surface'],
-                    implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])), $doctor, $actions),
+                'odontogram' => array_merge(
+                    $row('Gigi '.$item['tooth_fdi'], OdontogramFinding::surfaceLabel($item['tooth_fdi'], $item['surface']),
+                        implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])), $doctor, $actions),
+                    ['toothFdi' => (string) $item['tooth_fdi']],
+                ),
                 'tindakan' => $row($item['name'], 'Rencana tindakan final', implode(' · ', array_filter([$item['code'] ?? null, $item['note'] ?? null])), $doctor, $actions),
                 'obat' => $row($item['name'], ! empty($item['external']) ? 'Resep luar' : 'Resep klinik',
                     trim(($item['quantity'] ?? '').' '.($item['unit'] ?? '')).' · '.($item['instructions'] ?? 'Aturan pakai belum dicatat'),
@@ -302,10 +305,13 @@ final class PatientProfileSections
                 $visit->screening?->petugas?->nama, [...$actions, $record], $visit->screening?->submitted_at?->format('d/m/Y H:i'))],
             'catatan-medis' => [$row('Catatan pemeriksaan dokter', $visit->pemeriksaan?->signed_at ? 'Final' : 'Draf',
                 $note !== null ? ($note['anamnesis'] ?? null) : $visit->pemeriksaan?->anamnesis, $doctor, $actions)],
-            'odontogram' => $visit->odontogramFindings->map(fn ($item): array => $row('Gigi '.$item->tooth_fdi,
-                OdontogramFinding::surfaceLabels()[$item->surface] ?? $item->surface,
-                implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item->finding_code] ?? $item->finding_code, $item->notes])),
-                $item->recordedBy?->name, $actions))->all() ?: [$row('Odontogram kunjungan', 'Riwayat tersimpan', $visit->pemeriksaan?->ringkasan_odontogram ?: 'Buka detail untuk entri dibatalkan.', $doctor, $actions)],
+            'odontogram' => $visit->odontogramFindings->map(fn ($item): array => array_merge(
+                $row('Gigi '.$item->tooth_fdi,
+                    OdontogramFinding::surfaceLabel($item->tooth_fdi, $item->surface),
+                    implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item->finding_code] ?? $item->finding_code, DentalAssessment::detailSummary($item->details), $item->notes])),
+                    $item->recordedBy?->name, $actions),
+                ['toothFdi' => (string) $item->tooth_fdi],
+            ))->all() ?: [$row('Odontogram kunjungan', 'Riwayat tersimpan', $visit->pemeriksaan?->ringkasan_odontogram ?: 'Buka detail untuk entri dibatalkan.', $doctor, $actions)],
             'tindakan' => $visit->tindakanKunjungan->map(fn ($item): array => $row(
                 $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama ?? 'Tindakan medis',
                 match ($item->execution_status) {

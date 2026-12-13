@@ -61,11 +61,11 @@ class PharmacyClinicalReviewService
         $data = $request->validate([
             'recipient_name' => ['required', 'string', 'max:200'], 'recipient_relationship' => ['required', 'string', 'max:200'],
             'recipient_verified' => ['required', 'accepted'], 'counseling_completed' => ['required', 'accepted'],
-            'counseling_notes' => ['required', 'string', 'min:10', 'max:2000'],
+            'counseling_notes' => ['nullable', 'string', 'max:2000'],
         ]);
         $data['recipient_name'] = trim($data['recipient_name']);
         $data['recipient_relationship'] = trim($data['recipient_relationship']);
-        $data['counseling_notes'] = trim($data['counseling_notes']);
+        $data['counseling_notes'] = filled($data['counseling_notes'] ?? null) ? trim($data['counseling_notes']) : null;
         PharmacyClinicalReview::create(['kunjungan_id' => $visit->id, 'credential_id' => $staff->id, 'actor_id' => $request->user()->id,
             'source_hash' => $review->source_hash, 'decision' => 'delivered', 'recorded_at' => now(),
             'data' => ['review_id' => $review->id, 'recipient' => $data, 'qualification' => $staff->qualification]]);

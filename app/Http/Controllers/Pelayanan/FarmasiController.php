@@ -52,7 +52,8 @@ class FarmasiController extends Controller
             ->latest('tanggal')->latest('id')
             ->paginate(10)
             ->withQueryString();
-        $activeVisits = Kunjungan::query()->forClinicType($poli)->where('status', 'farmasi')
+        $clinicVisits = $visits->filtered(array_intersect_key($filters, ['poliklinik_id' => true]))->forClinicType($poli);
+        $activeVisits = (clone $clinicVisits)->where('status', 'farmasi')
             ->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'selesai'));
         $todayActive = (clone $activeVisits)->whereDate('tanggal', today());
         $todayVisits = (clone $todayActive)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'farmasi', 'resep.resepObat'])
@@ -73,10 +74,10 @@ class FarmasiController extends Controller
             'clinicType' => $poli,
             'pharmacyStatus' => $pharmacyStatus ?? '',
             'stats' => [
-                'today' => $pharmacyVisits(Kunjungan::query()->forClinicType($poli)->whereDate('tanggal', today()))->count(),
+                'today' => $pharmacyVisits((clone $clinicVisits)->whereDate('tanggal', today()))->count(),
                 'waiting' => (clone $todayActive)->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'diproses'))->count(),
                 'processing' => (clone $todayActive)->whereHas('farmasi', fn (Builder $records) => $records->where('status', 'diproses'))->count(),
-                'completed' => Farmasi::query()->whereHas('kunjungan', fn (Builder $query) => $query->forClinicType($poli))
+                'completed' => Farmasi::query()->whereIn('kunjungan_id', (clone $clinicVisits)->select('id'))
                     ->where('status', 'selesai')->whereDate('dispensed_at', today())->count(),
             ],
             'todayVisits' => [
@@ -122,7 +123,8 @@ class FarmasiController extends Controller
         $records = $query($this->searchPrescriptions($visits, $filters)->forClinicType($poli))
             ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'resep.resepObat.farmasiResepLuar'])
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
-        $todayRecords = $query(Kunjungan::query()->forClinicType($poli)->whereDate('tanggal', today()))
+        $clinicRecords = $query($visits->filtered(array_intersect_key($filters, ['poliklinik_id' => true]))->forClinicType($poli));
+        $todayRecords = (clone $clinicRecords)->whereDate('tanggal', today())
             ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'resep.resepObat.farmasiResepLuar'])
             ->orderBy('created_at')->orderBy('id')->paginate(10, ['*'], 'today_page')->withQueryString();
         $mapRecord = fn (Kunjungan $visit): array => [
@@ -147,8 +149,8 @@ class FarmasiController extends Controller
         return Inertia::render('farmasi/resep-luar', [
             'clinicType' => $poli,
             'stats' => [
-                'today' => $query(Kunjungan::query()->forClinicType($poli)->whereDate('tanggal', today()))->count(),
-                'all' => $query(Kunjungan::query()->forClinicType($poli))->count(),
+                'today' => $todayRecords->total(),
+                'all' => $clinicRecords->count(),
             ],
             'filters' => ['search' => $filters['search'] ?? '', 'tanggal' => $filters['tanggal'] ?? ''],
             'todayRecords' => $page($todayRecords),

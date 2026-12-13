@@ -3,6 +3,13 @@ interface FindingLocation {
     surface: string;
 }
 
+export function preferredOdontogramFinding<T extends FindingLocation>(findings: T[], toothFdi: string, surface: string): T | undefined {
+    const toothFindings = findings.filter((finding) => finding.toothFdi === toothFdi);
+
+    return toothFindings.find((finding) => finding.surface === surface)
+        ?? (surface === 'W' ? toothFindings[0] : toothFindings.find((finding) => finding.surface === 'W'));
+}
+
 export function selectedOdontogramTeeth(findings: FindingLocation[], selectedKeys: string[]): string[] {
     const keys = new Set(selectedKeys);
     return [...new Set(findings.filter((finding) => keys.has(`${finding.toothFdi}-${finding.surface}`)).map((finding) => finding.toothFdi))];

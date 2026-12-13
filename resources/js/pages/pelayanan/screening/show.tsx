@@ -345,11 +345,6 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         || Boolean(manualNarrative(form.data.kelainan_mukosa).trim() || form.data.observasi_mulut.trim() || form.data.extraoral_symmetry || form.data.extraoral_swelling || form.data.extraoral_notes)
         || Object.keys(form.errors).some((key) => key.startsWith('mukosa_mulut') || ['kelainan_mukosa', 'observasi_mulut', 'extraoral_symmetry', 'extraoral_swelling', 'extraoral_notes'].includes(key))
     );
-    const hasDentalAdditional = isDental && (
-        Boolean(form.data.skrining_gizi || form.data.pemeriksaan_fisik.trim())
-        || ['mobility', 'special_needs_status', 'special_needs'].some((field) => Boolean(String(originalGeneral[field] ?? '').trim() || String(form.data.general_assessment[field] ?? '').trim()))
-        || ['skrining_gizi', 'pemeriksaan_fisik', 'general_assessment.mobility', 'general_assessment.special_needs_status', 'general_assessment.special_needs'].some((key) => Boolean(formErrors[key]))
-    );
     const showGeneralComplaintDetails = !isDental && (workflow.umum_complaint_details === 'perawat' || hasGeneralComplaintDetails);
     const showGeneralSystems = !isDental && (['perawat', 'keduanya'].includes(workflow.umum_system_review) || hasGeneralSystems);
     const showGeneralNutrition = !isDental && (workflow.umum_nutrition_needs === 'perawat' || hasGeneralNutrition);
@@ -361,7 +356,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     const showDentalHistory = isDental && (workflow.gigi_dental_history === 'perawat' || hasDentalHistory);
     const showDentalPainDetails = isDental && (workflow.gigi_pain_details === 'perawat' || hasDentalPainDetails);
     const showDentalMucosa = isDental && (['perawat', 'keduanya'].includes(workflow.gigi_mucosa_observation) || hasDentalMucosa);
-    const showDentalAdditional = isDental && (workflow.gigi_additional_assessment === 'perawat' || hasDentalAdditional);
+    const showDentalAdditional = isDental && workflow.gigi_additional_assessment === 'perawat';
     const showDentalDiagnosis = isDental && (workflow.gigi_nursing_diagnosis === 'perawat' || form.data.diagnosa_asuhan_gigi.length > 0 || Boolean(formErrors.diagnosa_asuhan_gigi));
     const showDentalDhe = isDental && (workflow.gigi_dhe === 'perawat' || Boolean(form.data.dhe_status || form.data.dhe_catatan || formErrors.dhe_status || formErrors.dhe_catatan));
     const showNutrition = isDental ? showDentalAdditional : showGeneralNutrition;
@@ -596,7 +591,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     });
     const dentalProgression = <GeneralNursingAssessment section="complaint" dental value={form.data.general_assessment} complaint="" errors={form.errors} onChange={value => form.setData('general_assessment', value)} />;
     const dentalHistoryFields = <>
-        {text('riwayat_perawatan_gigi', 'Riwayat perawatan gigi di luar klinik ini', false, true, true)}
+        {text('riwayat_perawatan_gigi', 'Riwayat perawatan gigi di luar klinik.', false, true, true)}
         <p className="-mt-2 text-xs leading-5 text-neutral-600">Catat jenis perawatan, fasilitas dan waktu bila diketahui, serta keluhan atau komplikasi setelah perawatan.</p>
         <label className="flex items-start gap-2 text-sm leading-6">
             <Checkbox id="riwayat_perawatan_gigi-none" className="mt-1 shrink-0"
@@ -894,7 +889,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         content: assessmentNoteField,
     });
 
-    const dentalSectionOrder: Section[] = ['complaint', 'vitals', 'history', 'dental_history', 'dental_pain', 'mucosa', 'diagnosis', 'anthropometry', 'nutrition', 'triage', 'assessment_note'];
+    const dentalSectionOrder: Section[] = ['complaint', 'history', 'dental_history', 'vitals', 'dental_pain', 'mucosa', 'diagnosis', 'anthropometry', 'nutrition', 'triage', 'assessment_note'];
     const assessment = isDental
         ? [...parts].sort((a, b) => dentalSectionOrder.indexOf(a.id) - dentalSectionOrder.indexOf(b.id)).map(({ id, title, description, content }) => (
             <Card key={id} id={`dental-nurse-${id}`} className="min-w-0 scroll-mt-24">
@@ -1011,7 +1006,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                         <p>Riwayat penyakit keluarga: {form.data.riwayat_penyakit_keluarga === noFamilyHistory ? 'Tidak ada' : form.data.riwayat_penyakit_keluarga || 'Belum tercatat'}</p>
                         {isDental && <>
                             <p>Penggunaan obat: {form.data.status_riwayat_obat === 'ada' ? form.data.riwayat_obat || dentalMedicationHistory || 'Ada, rincian belum tercatat' : form.data.status_riwayat_obat === 'tidak_ada' ? 'Tidak menggunakan obat' : 'Belum dikonfirmasi'}</p>
-                            <p>Riwayat perawatan gigi di luar klinik ini: {form.data.riwayat_perawatan_gigi === noDentalHistory ? 'Tidak ada' : form.data.riwayat_perawatan_gigi || 'Belum tercatat'}</p>
+                            <p>Riwayat perawatan gigi di luar klinik. {form.data.riwayat_perawatan_gigi === noDentalHistory ? 'Tidak ada' : form.data.riwayat_perawatan_gigi || 'Belum tercatat'}</p>
                             <p>Kebiasaan: {dentalHabitHistory || form.data.kebiasaan_gigi || 'Belum tercatat'}</p>
                             {form.data.kebiasaan_perawatan_mulut && <p>Perawatan mulut sehari-hari: {form.data.kebiasaan_perawatan_mulut}</p>}
                         </>}

@@ -6,6 +6,7 @@ use App\ClinicalNoteRecorder;
 use App\Exports\ScreeningExport;
 use App\GeneralAssessment;
 use App\Models\ClinicalNoteVersion;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Pasien;
@@ -259,6 +260,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
     #[TestWith(['gigi'])]
     public function test_shared_handover_is_validated_saved_and_received_by_doctor(string $clinicType): void
     {
+        KlinikSetting::create(['nama_klinik' => 'Klinik Uji', 'clinical_workflow' => ['gigi_additional_assessment' => 'perawat']]);
         [$nurse, $doctor, $visit] = $this->context($clinicType);
         $handover = ['needs_status' => 'ada', 'needs' => 'Perlu bantuan mobilisasi', 'initial_actions_status' => 'ada', 'initial_actions' => 'Dibantu duduk, pasien nyaman', 'handover_follow_up' => 'Temuan disampaikan kepada dokter'];
         $handover = [...$handover, 'general_condition' => 'baik', 'progression' => 'memburuk', 'progression_notes' => 'Nyeri bertambah sejak tadi malam'];

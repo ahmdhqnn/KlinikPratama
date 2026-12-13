@@ -153,6 +153,115 @@ class DentalDoctorWorkflowRevampTest extends TestCase
         $this->assertSame('pemeriksaan', $visit->fresh()->status);
     }
 
+    public function test_dental_oral_consent_returns_to_finalization_without_requiring_a_pin_for_consent(): void
+    {
+        [$doctor, $visit, $exam] = $this->seedDentalDoctorVisit();
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [
+            'is_manual' => true, 'nama_diagnosa' => 'Kalkulus gigi', 'jenis' => 'utama',
+        ])->assertSessionHasNoErrors();
+
+        $treatment = Tindakan::create([
+            'kode' => 'UJI-LISAN-GIGI', 'nama' => 'Tindakan rutin sintetis', 'kategori' => 'medis',
+            'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true, 'can_delegate_to_nurse' => true,
+            'consent_mode' => 'oral',
+        ]);
+        $procedure = $visit->tindakanKunjungan()->create([
+            'tindakan_id' => $treatment->id, 'nama_tindakan' => $treatment->nama, 'jumlah' => 1,
+            'execution_role' => 'dokter', 'execution_status' => 'pending', 'consent_review_required' => true,
+            'coding_status' => 'manual',
+        ]);
+        $consent = [
+            'request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'current_id' => null,
+            'plan_hash' => app(ProcedureConsentService::class)->planHash($procedure),
+            'text_version' => ProcedureConsentService::VERSION,
+            'decision' => 'oral',
+            'explained' => true,
+            'signer_relationship' => 'patient',
+            'explanation' => [
+                'indication' => 'Indikasi klinis dijelaskan.', 'method' => 'Metode tindakan dijelaskan.',
+                'benefits' => 'Manfaat tindakan dijelaskan.', 'risks' => 'Risiko tindakan dijelaskan.',
+                'alternatives' => 'Alternatif tindakan dijelaskan.', 'without_procedure' => 'Dampak tanpa tindakan dijelaskan.',
+                'prognosis' => 'Prognosis dijelaskan.',
+            ],
+            'return_to_finalization' => true,
+        ];
+        $this->post(route('procedure-consent.store', [$visit, $procedure]), $consent)->assertSessionHasNoErrors();
+        $this->get(route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan', 'finalisasi' => 1]))
+            ->assertInertia(fn ($page) => $page->where('resumeFinalization', true)->where('signingVerified', false));
+
+        $finalization = [
+            'review_final_plan' => true,
+            'review_dental_assessment' => true,
+            'review_performed_procedures' => true,
+            'screening_revision' => $visit->fresh()->screening->revisionToken(),
+        ];
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $finalization)->assertSessionHasErrors('signature_password');
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [...$finalization, 'signature_password' => 'password'])->assertSessionHasNoErrors();
+
+        $this->assertNotNull($exam->fresh()->signed_at);
+        $this->assertSame('selesai', $visit->fresh()->status);
+    }
+
+    public function test_dental_written_paper_consent_returns_to_finalization_and_reuses_the_pin(): void
+    {
+        [$doctor, $visit, $exam] = $this->seedDentalDoctorVisit();
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [
+            'is_manual' => true, 'nama_diagnosa' => 'Karies gigi dalam evaluasi', 'jenis' => 'utama',
+        ])->assertSessionHasNoErrors();
+
+        $treatment = Tindakan::create([
+            'kode' => 'UJI-TERTULIS-GIGI', 'nama' => 'Tindakan tertulis sintetis', 'kategori' => 'medis',
+            'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true, 'can_delegate_to_nurse' => false,
+            'consent_mode' => 'written',
+        ]);
+        $procedure = $visit->tindakanKunjungan()->create([
+            'tindakan_id' => $treatment->id, 'nama_tindakan' => $treatment->nama, 'jumlah' => 1,
+            'execution_role' => 'dokter', 'execution_status' => 'pending', 'consent_review_required' => true,
+            'coding_status' => 'manual',
+        ]);
+        $consent = [
+            'request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'current_id' => null,
+            'plan_hash' => app(ProcedureConsentService::class)->planHash($procedure),
+            'text_version' => ProcedureConsentService::VERSION,
+            'decision' => 'accepted',
+            'signature_password' => 'password',
+            'signer_relationship' => 'patient',
+            'witness_name' => 'Saksi Klinis Uji',
+            'reason' => 'Pasien menyetujui tindakan tertulis setelah penjelasan.',
+            'explained' => true,
+            'explanation' => [
+                'indication' => 'Indikasi klinis dijelaskan.', 'method' => 'Metode tindakan dijelaskan.',
+                'benefits' => 'Manfaat tindakan dijelaskan.', 'risks' => 'Risiko tindakan dijelaskan.',
+                'alternatives' => 'Alternatif tindakan dijelaskan.', 'without_procedure' => 'Dampak tanpa tindakan dijelaskan.',
+                'prognosis' => 'Prognosis dijelaskan.',
+            ],
+            'evidence' => \Illuminate\Http\UploadedFile::fake()->createWithContent('persetujuan.pdf', "%PDF-1.4\nUji sintetis\n%%EOF"),
+            'return_to_finalization' => true,
+        ];
+        $this->post(route('procedure-consent.store', [$visit, $procedure]), $consent)->assertSessionHasNoErrors();
+        $record = InformedConsent::sole();
+        $this->assertSame('accepted', $record->decision);
+        $this->assertSame($visit->pasien->nama, $record->nama_penandatangan);
+        $this->assertNotNull($record->evidence_path);
+        $this->get(route('pelayanan.pemeriksaan.show', ['kunjungan' => $visit, 'tab' => 'tindakan', 'finalisasi' => 1]))
+            ->assertInertia(fn ($page) => $page->where('resumeFinalization', true)->where('signingVerified', true));
+
+        $this->post(route('pelayanan.pemeriksaan.tindakan.start', [$visit, $procedure]), [
+            'consent_id' => $record->id, 'confirmed' => true,
+        ])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [
+            'review_final_plan' => true,
+            'review_dental_assessment' => true,
+            'review_performed_procedures' => true,
+            'screening_revision' => $visit->fresh()->screening->revisionToken(),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertNotNull($exam->fresh()->signed_at);
+        $this->assertSame('selesai', $visit->fresh()->status);
+    }
+
     public function test_counseling_can_finish_without_inventing_physical_findings_and_nurses_cannot_sign(): void
     {
         [$doctor, $visit, $exam, $clinic] = $this->seedDentalDoctorVisit();
