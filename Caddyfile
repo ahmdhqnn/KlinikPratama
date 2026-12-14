@@ -5,6 +5,13 @@
 rmeklinikpratama.web.id {
 	encode zstd gzip
 
+	# Batas unggahan: PHP-FPM menerima maksimum 12 MB per berkas dan 20 MB
+	# per permintaan. Caddy menolak lebih awal agar badan permintaan raksasa
+	# tidak pernah mencapai FPM.
+	request_body {
+		max_size 32MB
+	}
+
 	root * /var/www/html/public
 	php_fastcgi app:9000
 	file_server
