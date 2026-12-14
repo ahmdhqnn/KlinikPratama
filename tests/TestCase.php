@@ -15,6 +15,7 @@ use App\ProcedureConsentService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -24,6 +25,13 @@ abstract class TestCase extends BaseTestCase
     protected function refreshApplication(): void
     {
         parent::refreshApplication();
+
+        // Independent PHPUnit runs otherwise clean the same Storage::fake root.
+        // Keep Laravel's native worker token when running through ParaTest.
+        if (! ParallelTesting::token()) {
+            ParallelTesting::resolveTokenUsing(static fn () => 'pid_'.getmypid());
+            config(['view.compiled' => storage_path('framework/testing/views-pid_'.getmypid())]);
+        }
 
         // A cached config (`artisan optimize`) makes phpunit's forced env vars
         // inert, so the suite would run against the clinical database and

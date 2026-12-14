@@ -1,5 +1,8 @@
 import { consentAllowsExecution, pendingDoctorStarts, ProcedureStartConfirmation } from '@/components/pemeriksaan/procedure-start-confirmation';
 import { DentalExamWorkspace, type DentalWorkspaceProps } from '@/components/pemeriksaan/dental-exam-workspace';
+import { DoctorPatientHeader } from '@/components/pemeriksaan/doctor-patient-header';
+import { NurseAssessmentSummary } from '@/components/pemeriksaan/nurse-assessment-summary';
+import { NurseImportantNotes } from '@/components/pemeriksaan/nurse-important-notes';
 import { ExaminationScopeFields } from '@/components/anatomy/examination-scope-fields';
 import { visitServiceContext } from '@/lib/visit-service-context';
 import { SearchSelect } from '@/components/ui/search-select';
@@ -18,7 +21,6 @@ import { legacyClinicalWorkflow, resolveClinicalWorkflow, type ClinicalWorkflowC
 import { BodyExaminationRecord } from '@/components/anatomy/body-examination-record';
 import { PhysicalExaminationWorkspace } from '@/components/anatomy/physical-examination-workspace';
 import { Pagination } from '@/components/dashboard/pagination';
-import { StatusBadge } from '@/components/dashboard/status-badge';
 import { AssistanceReasonField } from '@/components/kunjungan/assistance-reason-field';
 import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
@@ -368,6 +370,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
     });
     const [showPhysicalNurseReference, setShowPhysicalNurseReference] = useState(workflow.dokter_acuan_perawat_terbuka);
     const [examSummaryDialogOpen, setExamSummaryDialogOpen] = useState(false);
+    const [showNurseReferenceAfterStart, setShowNurseReferenceAfterStart] = useState(false);
     const [finalizedDentalOdontogramOpen, setFinalizedDentalOdontogramOpen] = useState(isFinalizedDental && initialTab === 'odontogram');
     const [dentalFindingDialogOpen, setDentalFindingDialogOpen] = useState(false);
     const oralObservations = isDental ? Object.entries(visit.screening?.summary ?? {}).filter(([label, value]) =>
@@ -380,7 +383,10 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
         'Catatan pengkajian': visit.screening?.summary?.['Catatan Pengkajian'],
         'Catatan verifikasi alergi': visit.screening?.summary?.['Catatan verifikasi alergi'],
         'Catatan visual ekstraoral awal perawat': isDental ? visit.screening?.summary?.['Catatan visual ekstraoral awal perawat'] : null,
-    }).filter(([, value]) => normalizeClinicalAnswer(value));
+    }).flatMap(([label, value]): Array<[string, string]> => {
+        const note = normalizeClinicalAnswer(value);
+        return note ? [[label, note]] : [];
+    });
     const physicalForm = useForm({
         section: 'pemeriksaan',
         supporting_exams: visit.examination?.supportingExams ?? {} as Record<string, string>,
@@ -807,7 +813,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
     }
 
     function renderTabTrigger({ id, icon: Icon, label }: (typeof tabs)[number]) {
-        return <TabsTrigger className="min-h-12 px-3 sm:px-4" key={id} value={id}>
+        return <TabsTrigger className="min-h-12 min-w-max flex-1 whitespace-nowrap px-2 sm:px-3" key={id} value={id}>
             <Icon aria-hidden="true" className="size-4" />{label}
             {id === 'diagnosa' && <Badge>{visit.diagnoses.length}</Badge>}
             {id === 'tindakan' && <Badge>{visit.treatments.length}</Badge>}
@@ -1009,6 +1015,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
     }
 
     const state = examinationState(visit);
+    const hasStarted = Boolean(visit.examination?.startedAt || visit.examination?.status || visit.examination?.signedAt);
     const canStart = state.canStart && (!isAdminAssistance || assistance?.active === true);
     const canEdit = state.canEdit && (!isAdminAssistance || assistance?.active === true);
     const { setData: setPhysicalData } = physicalForm;
@@ -1322,24 +1329,49 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
         (key) => Boolean(physicalForm.errors[key as keyof typeof physicalForm.errors]),
     );
     const disclosureToggle = <span className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}><span className="group-open/disclosure:hidden">Buka</span><span className="hidden group-open/disclosure:inline">Tutup</span><ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/disclosure:rotate-180" /></span>;
+    const nurseReference = (id = 'nurse-assessment-summary') => <NurseAssessmentSummary
+        id={id}
+        tone="card"
+        defaultOpen={!hasStarted || ['darurat', 'segera'].includes(visit.screening?.priority ?? '')}
+        preview={`TD: ${visit.screening ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : 'Belum diukur'} · Nadi: ${visit.screening?.pulse ?? 'Belum diukur'} · Alergi: ${visit.screening?.allergyHistory || 'Belum diketahui'} · Keluhan: ${visit.screening?.complaint || 'Belum dicatat'}`}
+    >
+        {visit.screening ? <>
+            {screeningMeasures.length > 0 && <section aria-label="Hasil pengukuran perawat" className="space-y-3"><h3 className="text-sm font-semibold text-neutral-800">Hasil pengukuran</h3><dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{screeningMeasures.map(({ label, value }) => <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4" key={label}><dt className="text-xs font-medium text-neutral-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-neutral-900">{value}</dd></div>)}</dl></section>}
+            {screeningSummaryGroups.length > 0 && <div className="min-w-0 space-y-4">
+                {screeningSummaryGroups.map((group) => <section className="min-w-0 space-y-3 border-t border-neutral-200 pt-4" key={group.title}>
+                    <h3 className="text-sm font-semibold text-neutral-900">{group.title}</h3>
+                    <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:[&>div:last-child:nth-child(odd)]:col-span-2">
+                        {group.rows.map(([label, value]) => <AssessmentNote key={label} label={label} value={value} />)}
+                    </dl>
+                </section>)}
+            </div>}
+            {screeningMeasures.length === 0 && screeningSummaryGroups.length === 0 && <Empty className="min-h-0 py-5" title="Belum ada isian pengkajian untuk ditampilkan" />}
+        </> : <Empty className="min-h-0 py-5" title="Pengkajian awal perawat belum tercatat" />}
+    </NurseAssessmentSummary>;
     return (
         <>
             <Head title={`Pemeriksaan ${visit.patient.name}`} />
-            <div className="space-y-6">
+            <div className="w-full min-w-0 space-y-6">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-neutral-700">{visit.clinic}</p>
-                        <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pemeriksaan {isDental ? 'poli gigi dan mulut' : 'poli umum'}</h2>
+                        <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pemeriksaan {isDental ? 'gigi dan mulut' : 'umum'}</h2>
                         <p className="mt-1 max-w-3xl text-sm text-neutral-500">{visit.number} · {visit.patient.name} · No. RM {visit.patient.medicalRecordNumber}{examinerName ? ` · ${examinerName}` : ''}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {hasStarted && !isDental && <Button type="button" size="sm" variant="secondary" onClick={() => setShowNurseReferenceAfterStart(true)}><ClipboardCheck className="size-4" />Ringkasan pengkajian</Button>}
+                        {hasStarted && !visit.canClaim && <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}
+                        {hasStarted && visit.canClaim && <Button disabled size="sm" title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien" variant="secondary"><UserRound className="size-4" />Profil pasien</Button>}
+                        {hasStarted && !visit.canClaim && medicalRecordUrl && <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button>}
                         <Button asChild size="sm" variant="secondary">
                             <Link href="/pelayanan/pemeriksaan" onClick={(event) => handleBackNavigation(event, '/pelayanan/pemeriksaan')}><ArrowLeft className="size-4" />Kembali</Link>
                         </Button>
                     </div>
                 </header>
-                {activeTab === 'diagnosa' && unresolvedDiagnoses.length > 0 && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Diagnosis perlu pemetaan ICD-10 WHO</AlertTitle><AlertDescription>{visit.examination?.signedAt ? 'Catatan ini ditandatangani dengan diagnosis unresolved pada kondisi darurat/downtime. Tindak lanjuti rekonsiliasi coding sesuai penugasan klinik.' : 'Diagnosis manual atau kode tanpa verifikasi katalog masih tersimpan sebagai draf. Tinjau pada bagian Diagnosis sebelum finalisasi normal.'}</AlertDescription></Alert>}
-                {!!visit.cancelledDraftEntries?.length && (
+                {isFinalizedDental && !visit.examination?.signedAt && <Alert dismissible={false} variant="warning"><AlertDescription>Catatan pemeriksaan ini belum memiliki tanda tangan final. Tinjau sebagai riwayat, bukan dokumen yang telah disahkan.</AlertDescription></Alert>}
+                {isFinalizedDental && visit.examination?.integrityValid === false && <Alert dismissible={false} variant="destructive"><AlertTitle>Catatan perlu diverifikasi</AlertTitle><AlertDescription>Integritas catatan final belum sesuai. Tinjau riwayat versi sebelum memakai dokumen ini sebagai acuan klinis.</AlertDescription></Alert>}
+                {hasStarted && activeTab === 'diagnosa' && unresolvedDiagnoses.length > 0 && <Alert dismissible={false} variant="default"><AlertTriangle className="size-4" /><AlertTitle>Diagnosis perlu pemetaan ICD-10 WHO</AlertTitle><AlertDescription>{visit.examination?.signedAt ? 'Catatan ini ditandatangani dengan diagnosis unresolved pada kondisi darurat/downtime. Tindak lanjuti rekonsiliasi coding sesuai penugasan klinik.' : 'Diagnosis manual atau kode tanpa verifikasi katalog masih tersimpan sebagai draf. Tinjau pada bagian Diagnosis sebelum finalisasi normal.'}</AlertDescription></Alert>}
+                {hasStarted && !!visit.cancelledDraftEntries?.length && (
                     <details className="group/disclosure min-w-0 rounded-xl bg-surface" id="cancelled-draft-entries">
                         <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 [&::-webkit-details-marker]:hidden">
                             <div className="min-w-0 text-sm leading-6">
@@ -1363,15 +1395,26 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                     </details>
                 )}
 
-                <Card><CardContent className="space-y-4 p-5 pt-5 sm:p-6 sm:pt-6">
-                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                        <div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-lg font-bold text-neutral-800">{visit.patient.name.slice(0, 1).toLocaleUpperCase()}</span><div className="min-w-0 text-left"><p className="text-xs font-medium text-neutral-500">{visit.number} · {visit.clinic}</p><h2 className="mt-0.5 text-lg font-semibold text-neutral-950">{visit.patient.name}</h2><p className="mt-1 text-sm text-neutral-600">{visit.patient.medicalRecordNumber} · {visit.patient.gender === 'L' ? 'Laki-laki' : visit.patient.gender === 'P' ? 'Perempuan' : 'Belum diketahui'} · {visit.patient.age === null ? 'umur belum diketahui' : `${visit.patient.age} th`} · Gol. {visit.patient.bloodType ?? 'Belum diketahui'}</p><div className="mt-2"><StatusBadge examinationStarted={Boolean(visit.examination)} reservation={visit.isReservation} status={visit.status} /></div>{visit.examination?.startedAt && <p className="mt-1 text-xs text-neutral-500">Pemeriksaan dimulai {visit.examination.startedAt}</p>}</div></div>
-                        <div className="flex shrink-0 flex-wrap justify-start gap-2 sm:justify-end">{visit.canClaim ? <Button size="sm" variant="secondary" disabled title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien"><UserRound className="size-4" />Profil pasien</Button> : <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}{medicalRecordUrl ? <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button> : <Button size="sm" variant="secondary" disabled title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis">Riwayat RME</Button>}{canStart && <Button disabled={startForm.processing || saving} onClick={() => confirmAction('Mulai pemeriksaan pasien ini?', () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }), 'Mulai pemeriksaan', 'Mulai pemeriksaan')} size="sm"><Play className="size-4" />{startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}</Button>}</div>
-                    </div>
-                    {allergyWarning && <Alert className="text-left" dismissible={false} variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>Peringatan alergi</AlertTitle><AlertDescription>{allergyWarning}</AlertDescription></Alert>}
-                </CardContent></Card>
+                {!hasStarted && <NurseImportantNotes notes={nurseNotes} />}
+                {!hasStarted && <DoctorPatientHeader
+                    clinic={visit.clinic}
+                    examinationStarted={hasStarted}
+                    medicalRecordNumber={visit.patient.medicalRecordNumber}
+                    patientName={visit.patient.name}
+                    reservation={visit.isReservation}
+                    serviceName={visit.serviceName}
+                    startedAt={visit.examination?.startedAt}
+                    status={visit.status}
+                    visitNumber={visit.number}
+                >
+                    {visit.canClaim ? <Button size="sm" variant="secondary" disabled title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien"><UserRound className="size-4" />Profil pasien</Button> : <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}
+                    {medicalRecordUrl ? <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button> : <Button size="sm" variant="secondary" disabled title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis">Riwayat RME</Button>}
+                    {canStart && <Button disabled={startForm.processing || saving} onClick={() => confirmAction('Mulai pemeriksaan pasien ini?', () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }), 'Mulai pemeriksaan', 'Mulai pemeriksaan')} size="sm"><Play className="size-4" />{startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}</Button>}
+                </DoctorPatientHeader>}
+                {!hasStarted && allergyWarning && <Alert dismissible={false} variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>Peringatan alergi</AlertTitle><AlertDescription>{allergyWarning}</AlertDescription></Alert>}
+                {!hasStarted && visit.patient.maternal?.hasRisk && <Alert dismissible={false} variant="warning"><AlertTriangle aria-hidden="true" /><AlertTitle>Perhatian kesehatan</AlertTitle><AlertDescription>{visit.patient.maternal.summaryText}</AlertDescription></Alert>}
 
-                {visit.incomingReferral && <Card>
+                {!hasStarted && visit.incomingReferral && <Card>
                     <CardHeader>
                         <CardTitle>Rujukan masuk</CardTitle>
                         <CardDescription>{[visit.incomingReferral.fromClinic, visit.incomingReferral.number, visit.incomingReferral.originVisit].filter(Boolean).join(' · ')}</CardDescription>
@@ -1390,30 +1433,27 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                 </CardContent></Card>}
 
 
-                {visit.screeningSubmitted && visit.screening?.dentalHypertensionAlert && <Alert dismissible={false} variant="destructive">
+                {!hasStarted && visit.screeningSubmitted && visit.screening?.dentalHypertensionAlert && <Alert dismissible={false} variant="destructive">
                     <AlertTriangle aria-hidden="true" /><AlertTitle>Peringatan hipertensi kritis Poli Gigi ({formatBloodPressure(visit.screening.systolic, visit.screening.diastolic)})</AlertTitle>
                     <AlertDescription>Tekanan darah â‰¥ 180/110 mmHg: tunda ekstraksi atau tindakan invasif berisiko perdarahan dan hindari anestesi lokal ber-adrenalin sebelum stabilisasi medis.</AlertDescription>
                 </Alert>}
-                {visit.screeningSubmitted && ['darurat', 'segera'].includes(visit.screening?.priority ?? '') && <Alert dismissible={false} variant={visit.screening?.priority === 'darurat' ? 'destructive' : 'default'}>
+                {!hasStarted && visit.screeningSubmitted && ['darurat', 'segera'].includes(visit.screening?.priority ?? '') && <Alert dismissible={false} variant={visit.screening?.priority === 'darurat' ? 'destructive' : 'default'}>
                     <AlertTriangle aria-hidden="true" /><AlertTitle>Prioritas pengkajian perawat · {visit.screening?.priority}</AlertTitle>
                     <AlertDescription>{visit.screening?.summary?.['Tanda bahaya gigi / mulut'] ?? visit.screening?.summary?.['Tanda bahaya / hasil penilaian'] ?? 'Tinjau hasil pengkajian sebelum melanjutkan.'}</AlertDescription>
                 </Alert>}
-                <details open={!visit.examination || ['darurat', 'segera'].includes(visit.screening?.priority ?? '')} id="nurse-assessment-summary" className="group/disclosure rounded-xl border border-neutral-200 bg-surface"><summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4 [&::-webkit-details-marker]:hidden"><div className="min-w-0 text-sm leading-6"><p className="font-semibold">Ringkasan pengkajian awal perawat</p><p className="line-clamp-2 text-neutral-600">TD: {visit.screening ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : 'Belum diukur'} | Nadi: {visit.screening?.pulse ?? 'Belum diukur'} | Alergi: {visit.screening?.allergyHistory || 'Belum diketahui'} | Keluhan: {visit.screening?.complaint || 'Belum dicatat'}</p></div>{disclosureToggle}</summary><div className="space-y-5 border-t border-neutral-200 p-4 sm:p-5">
-                    {visit.screening ? <>
-                        {screeningMeasures.length > 0 && <section aria-label="Hasil pengukuran perawat" className="space-y-3"><h3 className="text-sm font-semibold text-neutral-800">Hasil pengukuran</h3><dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{screeningMeasures.map(({ label, value }) => <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4" key={label}><dt className="text-xs font-medium text-neutral-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-neutral-900">{value}</dd></div>)}</dl></section>}
-                        {screeningSummaryGroups.length > 0 && <div className="grid min-w-0 grid-cols-1 gap-4">
-                            {screeningSummaryGroups.map((group) => <section className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5" key={group.title}>
-                                <h3 className="mb-4 text-sm font-semibold text-neutral-900">{group.title}</h3>
-                                <dl className="grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2 sm:[&>div:last-child:nth-child(odd)]:col-span-2">
-                                    {group.rows.map(([label, value]) => <AssessmentNote key={label} label={label} value={value} />)}
-                                </dl>
-                            </section>)}
-                        </div>}
-                        {screeningMeasures.length === 0 && screeningSummaryGroups.length === 0 && <Empty className="min-h-0 py-5" title="Belum ada isian pengkajian untuk ditampilkan" />}
-                    </> : <Empty className="min-h-0 py-5" title="Pengkajian awal perawat belum tercatat" />}
-                </div></details>
+                {!hasStarted && examinationNotice && <Alert autoDismissMs={examinationNotice.destructive || canStart ? 0 : 10000} dismissLabel={examinationNotice.destructive || canStart ? undefined : 'Tutup informasi pemeriksaan'} dismissible={!examinationNotice.destructive && !canStart} key={examinationNotice.title} persistent={canStart || examinationNotice.destructive} variant={examinationNotice.destructive ? 'destructive' : 'default'}>{examinationNotice.destructive && <AlertTriangle aria-hidden="true" />}<AlertTitle>{examinationNotice.title}</AlertTitle><AlertDescription>{examinationNotice.description}</AlertDescription></Alert>}
+                {!hasStarted && nurseReference()}
 
-                {examinationNotice && <Alert autoDismissMs={examinationNotice.destructive || canStart ? 0 : 10000} dismissLabel={examinationNotice.destructive ? undefined : 'Tutup informasi pemeriksaan'} dismissible={!examinationNotice.destructive} key={examinationNotice.title} variant={examinationNotice.destructive ? 'destructive' : 'default'}>{examinationNotice.destructive && <AlertTriangle aria-hidden="true" />}<AlertTitle>{examinationNotice.title}</AlertTitle><AlertDescription>{examinationNotice.description}</AlertDescription></Alert>}
+                <Dialog open={showNurseReferenceAfterStart} onOpenChange={setShowNurseReferenceAfterStart}>
+                    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
+                        <DialogHeader>
+                            <DialogTitle>Ringkasan pengkajian perawat</DialogTitle>
+                            <DialogDescription>Acuan pengkajian awal untuk pemeriksaan dokter.</DialogDescription>
+                        </DialogHeader>
+                        {nurseReference('nurse-assessment-summary-dialog')}
+                    </DialogContent>
+                </Dialog>
+
 
                 <Dialog open={examSummaryDialogOpen} onOpenChange={setExamSummaryDialogOpen}>
                     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
@@ -1503,15 +1543,6 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                 </AlertDialog>
 
                 {draftSaveStatus && draftSaveStatus !== 'Menyimpan draf…' && <Alert key={draftSaveStatus} autoDismissMs={9000} variant={draftSaveStatus === 'Draf pemeriksaan tersimpan' ? 'success' : 'warning'}><AlertDescription>{draftSaveStatus}</AlertDescription></Alert>}
-                {nurseNotes.length > 0 && (
-                    <Alert aria-label="Catatan penting dari perawat" autoDismissMs={15000} dismissLabel="Tutup catatan penting dari perawat" key={`nurse-notes-${visit.id}-${nurseNotes.length}`} variant="warning">
-                        <AlertTriangle aria-hidden="true" />
-                        <AlertTitle>Catatan penting dari perawat</AlertTitle>
-                        <dl className="mt-2 grid gap-3 sm:grid-cols-2">
-                            {nurseNotes.map(([label, value]) => <div key={label}><dt className="text-xs font-medium opacity-80">{label}</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}
-                        </dl>
-                    </Alert>
-                )}
                 {visit.examination?.signedAt && <Card>
                     <CardHeader>
                         <div className="flex items-start gap-3">
@@ -1726,7 +1757,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                         </section>
                     </CardContent>
                 </Card>}
-                {!isDental && <PatientContextBar
+                {!isDental && hasStarted && <PatientContextBar
                     serviceName={visit.serviceName}
                     age={visit.patient.age}
                     allergyText={allergyWarning ?? examinationForm.data.riwayat_alergi ?? visit.patient.allergies ?? visit.screening?.allergyHistory}
@@ -1745,14 +1776,14 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                     visitNumber={visit.number}
                     weight={visit.screening?.weight}
                 />}
-                {!isFinalizedDental && visit.serviceCode && <Alert autoDismissMs={10000} dismissLabel="Tutup panduan layanan" key={`${visit.id}-${visit.serviceCode}`} action={<><Button type="button" size="sm" variant="secondary" onClick={() => navigateSection(visitServiceContext(visit.serviceCode).tab)}>Buka {visitServiceContext(visit.serviceCode).label.toLocaleLowerCase('id')}</Button>{visitServiceContext(visit.serviceCode).expects === 'letter' && visit.examination?.signedAt && !isAdminAssistance && <Button asChild size="sm" variant="secondary"><Link href={`/persuratan?kunjungan_id=${visit.id}`}>Buka Persuratan</Link></Button>}</>}><AlertDescription>{visitServiceContext(visit.serviceCode).doctor}</AlertDescription></Alert>}
-                {(!isFinalizedDental || finalizedDentalOdontogramOpen) && <Card className="scroll-mt-6 overflow-hidden" id="pemeriksaan-sections">
+                {!isFinalizedDental && hasStarted && visit.serviceCode && <Alert autoDismissMs={10000} dismissLabel="Tutup panduan layanan" key={`${visit.id}-${visit.serviceCode}`} action={<><Button type="button" size="sm" variant="secondary" onClick={() => navigateSection(visitServiceContext(visit.serviceCode).tab)}>Buka {visitServiceContext(visit.serviceCode).label.toLocaleLowerCase('id')}</Button>{visitServiceContext(visit.serviceCode).expects === 'letter' && visit.examination?.signedAt && !isAdminAssistance && <Button asChild size="sm" variant="secondary"><Link href={`/persuratan?kunjungan_id=${visit.id}`}>Buka Persuratan</Link></Button>}</>}><AlertDescription>{visitServiceContext(visit.serviceCode).doctor}</AlertDescription></Alert>}
+                {(hasStarted || isFinalizedDental) && (!isFinalizedDental || finalizedDentalOdontogramOpen) && <Card className="scroll-mt-6 overflow-hidden" id="pemeriksaan-sections">
                     {isFinalizedDental && <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
                         <div><CardTitle>Temuan odontogram</CardTitle><CardDescription>Tinjau temuan gigi pada kunjungan ini.{canCorrect && ' Koreksi akan tercatat sebagai addendum.'}</CardDescription></div>
                         <Button onClick={() => setFinalizedDentalOdontogramOpen(false)} size="sm" type="button" variant="secondary">Tutup</Button>
                     </CardHeader>}
                     <Tabs value={isFinalizedDental ? 'odontogram' : activeTab} onValueChange={(value) => navigateSection(value as Tab)}>
-                    {!isFinalizedDental && <TabsList aria-label="Bagian pemeriksaan">
+                    {!isFinalizedDental && <TabsList aria-label="Bagian pemeriksaan" className="w-full border-neutral-200">
                         {showSoapTab && <TabsTrigger className="min-h-12 px-3 sm:px-4" value="soap"><FileText aria-hidden="true" className="size-4" />SOAP langsung</TabsTrigger>}{tabs.map(renderTabTrigger)}
                     </TabsList>}
 
@@ -2275,7 +2306,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                     </details>
                                 )}
                             </section>}
-                            <div className="flex justify-end"><Button disabled={!sectionSaveAllowed.anamnesis} type="submit">Simpan anamnesis</Button></div>
+                            <div className="flex justify-end border-t border-neutral-200 pt-4"><Button disabled={!sectionSaveAllowed.anamnesis} type="submit">Simpan anamnesis</Button></div>
                         </form></fieldset>
                         {renderTabNavigation('anamnesis', physicalTab)}
                     </TabsContent>
@@ -2357,7 +2388,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                             <p className="text-xs text-neutral-600">Memilih diagnosis utama baru akan memindahkan diagnosis utama sebelumnya menjadi diagnosis tambahan.</p>
                             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-3 border-t border-neutral-200 pt-4"><label className="mr-auto flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-neutral-800" htmlFor="diagnosis-manual"><Checkbox id="diagnosis-manual" checked={diagnosisForm.data.is_manual} onCheckedChange={(checked) => { const manual = checked === true; diagnosisForm.setData((data) => ({ ...data, is_manual: manual, kode_icd10: '', code_release: '', code_system: manual ? 'manual' : diagnosisCodeSystem })); diagnosisForm.clearErrors(); setIcdQuery(''); setIcdResults([]); }} />Input diagnosis manual</label><Button onClick={() => { diagnosisForm.reset(); diagnosisForm.clearErrors(); setIcdQuery(''); setIcdResults([]); }} type="button" variant="secondary">Batal tambah diagnosis</Button><Button disabled={!canSubmitEntry(diagnosisForm)} type="submit"><Plus className="size-4" />Tambah diagnosis</Button></div>
                         </form></fieldset>
-                        <section className="space-y-3" aria-labelledby="recorded-diagnoses-title">
+                        <section className="space-y-3 border-t border-neutral-200 pt-4" aria-labelledby="recorded-diagnoses-title">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900" id="recorded-diagnoses-title"><ClipboardPlus className="size-4" />Diagnosis tercatat</h4>
                                 {canCorrect && <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pemeriksaan/${visit.id}/diagnosa/koreksi`}>Koreksi coding diagnosis</Link></Button>}
@@ -2561,7 +2592,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                 </Button>
                             </div>
                         </form></fieldset>
-                        <section className="space-y-3" aria-labelledby="recorded-treatments-title">
+                        <section className="space-y-3 border-t border-neutral-200 pt-4" aria-labelledby="recorded-treatments-title">
                             <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900" id="recorded-treatments-title"><HeartPulse aria-hidden="true" className="size-4" />Tindakan tercatat</h4>
                             <div className="overflow-hidden rounded-xl border border-neutral-200">
                                 <TableScroll className="overflow-x-auto">
@@ -2637,13 +2668,15 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                     </TabsContent>
 
                     <TabsContent className="space-y-6 p-5 sm:p-6" value="resep">
-                        <div><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-resep"><Pill aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Resep obat klinik</h3><p className="mt-1 text-sm text-neutral-500">Pilih obat dari stok klinik; sistem memeriksa kecocokan alergi, stok layak pakai, kedaluwarsa batch, dan duplikasi zat aktif.</p></div>
+                        <div><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-resep"><Pill aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Resep obat klinik</h3><p className="mt-1 text-sm text-neutral-500">Resep tidak wajib. Jika diperlukan, pilih obat dari stok klinik; sistem memeriksa kecocokan alergi, stok layak pakai, kedaluwarsa batch, dan duplikasi zat aktif.</p></div>
                         {visit.patient.maternal?.hasRisk && <Alert dismissible={false} variant="warning"><AlertTriangle className="size-4" /><AlertTitle>Perhatian keamanan peresepan maternal / laktasi</AlertTitle><AlertDescription>{visit.patient.maternal.summaryText}. Pastikan obat aman sesuai kategori kehamilan dan laktasi.</AlertDescription></Alert>}
                         <fieldset className="min-w-0" disabled={saving}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, prescriptionForm, `/pelayanan/pemeriksaan/${visit.id}/resep`)}>
-                            <div className="grid items-start gap-4 md:grid-cols-2">
-                                <Field className="md:col-span-2" error={prescriptionForm.errors.obat_id} htmlFor="obat_id" label="Obat dari stok klinik" required><SearchSelect id="obat_id" value={prescriptionForm.data.obat_id} required placeholder="Cari nama, kode, atau kandungan obat" options={medicines.map((medicine) => ({ value: String(medicine.id), label: `${medicine.name} · stok ${medicine.stock} ${medicine.unit ?? ''}${medicine.isHighAlert ? ' [HIGH ALERT]' : ''}${medicine.isLasa ? ' [LASA]' : ''}`, keywords: `${medicine.code ?? ''} ${medicine.ingredients ?? ''}`, disabled: !medicine.unit }))} onChange={(id) => { const medicine = medicines.find((item) => String(item.id) === id); if (id !== prescriptionForm.data.obat_id) prescriptionForm.setData((data) => ({ ...data, obat_id: id, jumlah: '', satuan: medicine?.unit ?? '', aturan_pakai: '', catatan: '', allergy_override_reason: '' })); }} /></Field>
-                                <Field className="md:col-span-2" error={prescriptionForm.errors.jumlah} htmlFor="jumlah-obat" label="Jumlah" required><MedicineQuantity id="jumlah-obat" value={prescriptionForm.data.jumlah} onChange={(value) => prescriptionForm.setData('jumlah', value)} unit={selectedClinicMedicine?.unit} quantities={selectedClinicMedicine?.quantityChoices} /></Field>
-                                <Field error={prescriptionForm.errors.satuan} htmlFor="satuan-obat" label="Satuan otomatis"><Input id="satuan-obat" readOnly value={selectedClinicMedicine?.unit ?? ''} placeholder="Pilih obat terlebih dahulu" /></Field>
+                            <div className="space-y-4">
+                                <Field error={prescriptionForm.errors.obat_id} htmlFor="obat_id" label="Obat dari stok klinik" required><SearchSelect id="obat_id" value={prescriptionForm.data.obat_id} required placeholder="Cari nama, kode, atau kandungan obat" options={medicines.map((medicine) => ({ value: String(medicine.id), label: `${medicine.name} · stok ${medicine.stock} ${medicine.unit ?? ''}${medicine.isHighAlert ? ' [HIGH ALERT]' : ''}${medicine.isLasa ? ' [LASA]' : ''}`, keywords: `${medicine.code ?? ''} ${medicine.ingredients ?? ''}`, disabled: !medicine.unit }))} onChange={(id) => { const medicine = medicines.find((item) => String(item.id) === id); if (id !== prescriptionForm.data.obat_id) prescriptionForm.setData((data) => ({ ...data, obat_id: id, jumlah: '', satuan: medicine?.unit ?? '', aturan_pakai: '', catatan: '', allergy_override_reason: '' })); }} /></Field>
+                                <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                                    <Field error={prescriptionForm.errors.jumlah} htmlFor="jumlah-obat" label="Jumlah" required><MedicineQuantity id="jumlah-obat" value={prescriptionForm.data.jumlah} onChange={(value) => prescriptionForm.setData('jumlah', value)} unit={selectedClinicMedicine?.unit} quantities={selectedClinicMedicine?.quantityChoices} /></Field>
+                                    <Field error={prescriptionForm.errors.satuan} htmlFor="satuan-obat" label="Satuan"><Input id="satuan-obat" readOnly value={selectedClinicMedicine?.unit ?? ''} placeholder="Pilih obat terlebih dahulu" /></Field>
+                                </div>
                             </div>
                             {selectedClinicMedicine && (selectedClinicMedicine.isHighAlert || selectedClinicMedicine.isLasa || selectedClinicMedicine.nearExpiryDate || Number(prescriptionForm.data.jumlah) > selectedClinicMedicine.stock || duplicateClinicMedicine) && (
                                 <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950" role="status">
@@ -2704,7 +2737,10 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                         <div><h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950" id="tab-resep-luar"><Pill aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Resep luar</h3><p className="mt-1 text-sm text-neutral-500">Catat obat yang diresepkan untuk ditebus di luar klinik. Entri ini tidak mengurangi stok klinik.</p></div>
                         {visit.patient.maternal?.hasRisk && <Alert dismissible={false} variant="warning"><AlertTriangle className="size-4" /><AlertTitle>Perhatian keamanan peresepan maternal / laktasi</AlertTitle><AlertDescription>{visit.patient.maternal.summaryText}. Pastikan obat aman sesuai kategori kehamilan dan laktasi.</AlertDescription></Alert>}
                         <fieldset className="min-w-0" disabled={saving}><form className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" onSubmit={(event) => submitForm(event, externalPrescriptionForm, `/pelayanan/pemeriksaan/${visit.id}/resep`)}>
-                            <div className="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-4"><Field error={externalPrescriptionForm.errors.jenis} htmlFor="jenis-resep-luar" label="Jenis resep"><Select id="jenis-resep-luar" onChange={(event) => externalPrescriptionForm.setData('jenis', event.target.value)} value={externalPrescriptionForm.data.jenis}><option value="jadi">Obat jadi</option></Select></Field><Field error={externalPrescriptionForm.errors.nama_obat} htmlFor="nama-obat-luar" label="Nama obat" required><Input placeholder="Nama obat dan kekuatan sediaan" id="nama-obat-luar" onChange={(event) => externalPrescriptionForm.setData('nama_obat', event.target.value)} required value={externalPrescriptionForm.data.nama_obat} /></Field><Field className="xl:col-span-2" error={externalPrescriptionForm.errors.jumlah} htmlFor="jumlah-obat-luar" label="Jumlah" required><Input id="jumlah-obat-luar" min="0.01" onChange={(event) => externalPrescriptionForm.setData('jumlah', event.target.value)} required step="0.01" type="number" value={externalPrescriptionForm.data.jumlah} /></Field><Field error={externalPrescriptionForm.errors.satuan} htmlFor="satuan-obat-luar" label="Satuan"><Input id="satuan-obat-luar" onChange={(event) => externalPrescriptionForm.setData('satuan', event.target.value)} placeholder="Contoh: tablet, kapsul, atau botol" value={externalPrescriptionForm.data.satuan} /></Field></div>
+                            <div className="space-y-4">
+                                <div className="grid items-end gap-4 md:grid-cols-2"><Field error={externalPrescriptionForm.errors.jenis} htmlFor="jenis-resep-luar" label="Jenis resep"><Select id="jenis-resep-luar" onChange={(event) => externalPrescriptionForm.setData('jenis', event.target.value)} value={externalPrescriptionForm.data.jenis}><option value="jadi">Obat jadi</option></Select></Field><Field error={externalPrescriptionForm.errors.nama_obat} htmlFor="nama-obat-luar" label="Nama obat" required><Input placeholder="Nama obat dan kekuatan sediaan" id="nama-obat-luar" onChange={(event) => externalPrescriptionForm.setData('nama_obat', event.target.value)} required value={externalPrescriptionForm.data.nama_obat} /></Field></div>
+                                <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"><Field error={externalPrescriptionForm.errors.jumlah} htmlFor="jumlah-obat-luar" label="Jumlah" required><Input id="jumlah-obat-luar" min="0.01" onChange={(event) => externalPrescriptionForm.setData('jumlah', event.target.value)} required step="0.01" type="number" value={externalPrescriptionForm.data.jumlah} /></Field><Field error={externalPrescriptionForm.errors.satuan} htmlFor="satuan-obat-luar" label="Satuan"><Input id="satuan-obat-luar" onChange={(event) => externalPrescriptionForm.setData('satuan', event.target.value)} placeholder="Contoh: tablet, kapsul, atau botol" value={externalPrescriptionForm.data.satuan} /></Field></div>
+                            </div>
                             {(matchedExternalAllergy || Boolean(externalPrescriptionForm.errors.allergy_override_reason)) && (
                                 <div className="space-y-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-950" role="alert">
                                     <p className="font-semibold">Peringatan Alergi Obat: terdeteksi kecocokan dengan riwayat alergi pasien ({matchedExternalAllergy ?? 'riwayat tercatat'}).</p>
@@ -2758,7 +2794,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                     </Tabs>
                 </Card>}
             </div>
-            {canEdit && <footer className="rounded-xl bg-surface p-4 sm:sticky sm:bottom-3 sm:z-10 sm:p-5">
+            {canEdit && <footer className="mt-6 rounded-xl bg-surface p-4 sm:sticky sm:bottom-3 sm:z-10 sm:p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="text-xs leading-5 text-neutral-600" role="status">
                         <p>{draftSaveStatus || 'Simpan perubahan pemeriksaan sebagai draf sebelum meninggalkan halaman.'}</p>
@@ -2895,7 +2931,7 @@ function ConfirmedHistoryField({ id, kind, label, placeholder, value, onChange, 
 function renderPrescriptionItems(items: PrescriptionItem[], page: number, onPageChange: (page: number) => void, editable: boolean, onDelete: (url: string, confirmation: string) => void) {
     const paged = paginateItems(items, page, 5);
 
-    return <section className="space-y-3">
+    return <section className="space-y-3 border-t border-neutral-200 pt-4">
         <h4 className="flex items-center gap-2 text-sm font-semibold text-neutral-900"><Pill aria-hidden="true" className="size-4" />Resep tercatat</h4>
         <div className="overflow-hidden rounded-xl border border-neutral-200">
             <TableScroll className="overflow-x-auto">

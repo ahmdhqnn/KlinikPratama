@@ -15,13 +15,14 @@ interface Visit {
     doctorId: string;
     doctor?: { id: number; name: string } | null;
     date: string;
+    estimatedArrivalTime?: string | null;
     notes: string | null;
     pendingReservation?: boolean;
 }
 interface Props { visit: Visit; clinics: Clinic[]; clinicServices: { id: number; clinicId: number; name: string }[]; today: string; doctorsUrl: string; updateUrl: string; backUrl: string; clinicLocked?: boolean; scopedClinicId?: number | null }
 
 export default function EditRegistrationVisit({ visit, clinics, clinicServices, today, doctorsUrl, updateUrl, backUrl, clinicLocked = false }: Props) {
-    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, layanan_poli_id: visit.serviceId, dokter_id: visit.doctorId, catatan: visit.notes ?? '', tanggal: visit.date });
+    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, layanan_poli_id: visit.serviceId, dokter_id: visit.doctorId, catatan: visit.notes ?? '', tanggal: visit.date, estimated_arrival_time: visit.estimatedArrivalTime ?? '' });
 
     const plannedDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(visit.date + 'T00:00:00Z'));
 

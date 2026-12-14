@@ -72,7 +72,7 @@ export default function ExaminationsIndex({ visits, todayVisits, date: initialDa
                     <StatCard label="Kunjungan dokter hari ini" value={stats.total} description="Kunjungan yang sudah memasuki tahap dokter atau layanan selanjutnya" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                     <StatCard label="Menunggu pemeriksaan" value={stats.waiting} description="Belum mulai diperiksa dokter" icon={<Clock3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                     <StatCard label="Sedang diperiksa" value={stats.inProgress} description="Pemeriksaan dokter belum difinalisasi" icon={<Stethoscope className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
-                    <StatCard label="Pemeriksaan selesai hari ini" value={stats.completed} description="Sudah diteruskan ke tahap layanan berikutnya" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
+                    <StatCard label="Pemeriksaan selesai hari ini" value={stats.completed} description="Sudah ditandatangani dokter hari ini" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 </section>
                 <VisitList
                     description="Kunjungan yang menunggu atau sedang diperiksa dokter hari ini, dari waktu tunggu terlama."

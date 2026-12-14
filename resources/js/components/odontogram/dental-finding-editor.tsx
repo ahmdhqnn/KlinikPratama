@@ -108,6 +108,7 @@ export function DentalFindingEditor({
     errors = {},
     onSelectExisting,
     onFindingChange,
+    onCalculusCoverage,
     onSurfaceChange,
     onDetailsChange,
     onNotesChange,
@@ -128,6 +129,7 @@ export function DentalFindingEditor({
     errors?: Record<string, string | undefined>;
     onSelectExisting: (finding: DentalFinding) => void;
     onFindingChange: (code: string) => void;
+    onCalculusCoverage?: () => void;
     onSurfaceChange: (surface: string) => void;
     onDetailsChange: (details: Record<string, string>) => void;
     onNotesChange: (notes: string) => void;
@@ -161,9 +163,10 @@ export function DentalFindingEditor({
                 findings={findingLabels}
                 wholeToothFindings={wholeToothFindings}
                 onSelect={onFindingChange}
+                onCalculusCoverage={onCalculusCoverage}
             />
             {!wholeTooth && tooth && (
-                <div className="border-t border-neutral-200 pt-3 dark:border-neutral-700">
+                <div className="border-t border-neutral-200 pt-3">
                     <DentalClinicalControls
                         mode="surface"
                         tooth={tooth}
@@ -179,7 +182,7 @@ export function DentalFindingEditor({
             )}
             {detailKeys.length > 0 && (
                 <details
-                    className="group/disclosure space-y-3 border-t border-neutral-200 pt-3 dark:border-neutral-700"
+                    className="group/disclosure space-y-3 border-t border-neutral-200 pt-3"
                     open={hasClinicalDetails || (findingCode === 'caries' && requiredCariesDetails)}
                 >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
@@ -233,7 +236,7 @@ export function DentalFindingEditor({
                 </details>
             )}
             {naturalTooth && tooth && (
-                <details className="group/disclosure space-y-3 border-t border-neutral-200 pt-3 dark:border-neutral-700">
+                <details className="group/disclosure space-y-3 border-t border-neutral-200 pt-3">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                         <span>Tes klinis</span>
                         <span className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'shrink-0' })} aria-hidden="true">
@@ -255,7 +258,7 @@ export function DentalFindingEditor({
                     />
                 </details>
             )}
-            <div className="border-t border-neutral-200 pt-3 dark:border-neutral-700">
+            <div className="border-t border-neutral-200 pt-3">
                 <Field error={errors.notes} htmlFor="dental-finding-notes" label="Catatan temuan">
                     <Input disabled={disabled || !tooth} id="dental-finding-notes" maxLength={2000} placeholder="Keterangan klinis tambahan untuk gigi ini" value={notes} onChange={(event) => onNotesChange(event.target.value)} />
                 </Field>

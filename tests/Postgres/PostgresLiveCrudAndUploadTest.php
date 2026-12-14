@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PDO;
 use PDOException;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class PostgresLiveCrudAndUploadTest extends TestCase
@@ -88,6 +89,54 @@ class PostgresLiveCrudAndUploadTest extends TestCase
         }
 
         parent::tearDown();
+    }
+
+    public function test_patient_lock_serializes_cross_clinic_registration_and_allows_reentry(): void
+    {
+        if (! $this->usingPostgres) {
+            $this->markTestSkipped('Concurrency must be verified on PostgreSQL.');
+        }
+        $patient = Pasien::create(['no_rm' => 'RM-PG-RACE', 'nama' => 'Pasien konkurensi sintetis']);
+        $clinics = collect(['umum', 'gigi'])->map(fn ($type) => Poliklinik::create(['kode' => 'RACE-'.$type, 'nama' => 'Poli '.$type, 'jenis' => $type, 'is_active' => true]));
+        $date = today()->toDateString();
+        $worker = fn (int $clinicId) => new Process(
+            [PHP_BINARY, base_path('tests/support/postgres-registration-worker.php'), (string) $patient->id, (string) $clinicId, $date],
+            base_path(), ['APP_ENV' => 'testing', 'CLINIC_TEST_DB_CONFIG' => json_encode(config('database.connections.pgsql'), JSON_THROW_ON_ERROR)], timeout: 60,
+        );
+        $first = $worker($clinics[0]->id);
+        $second = $worker($clinics[1]->id);
+        DB::beginTransaction();
+        try {
+            Pasien::whereKey($patient->id)->lockForUpdate()->firstOrFail();
+            $first->start();
+            $second->start();
+            $waiting = 0;
+            $deadline = microtime(true) + 30;
+            do {
+                DB::select('SELECT pg_stat_clear_snapshot()');
+                $waiting = (int) DB::selectOne("SELECT COUNT(*) AS waiting FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'clinic_registration_race' AND wait_event_type = 'Lock'")->waiting;
+                if ($waiting < 2) {
+                    // This integration barrier observes real database lock contention.
+                    usleep(100000);
+                }
+            } while ($waiting < 2 && microtime(true) < $deadline);
+            $this->assertSame(2, $waiting, 'Both registrations must contend for the same patient lock.');
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertSame(0, $first->wait(), $first->getErrorOutput());
+        $this->assertSame(0, $second->wait(), $second->getErrorOutput());
+        $results = [$first->getOutput(), $second->getOutput()];
+        sort($results);
+        $this->assertSame(['blocked', 'created'], $results);
+        $this->assertSame(1, Kunjungan::where('pasien_id', $patient->id)->count());
+        foreach (['selesai', 'batal'] as $status) {
+            Kunjungan::where('pasien_id', $patient->id)->where('status', 'menunggu')->sole()->update(['status' => $status]);
+            $next = $worker($clinics[1]->id);
+            $this->assertSame(0, $next->run(), $next->getErrorOutput());
+            $this->assertSame('created', $next->getOutput());
+        }
+        $this->assertSame(3, Kunjungan::where('pasien_id', $patient->id)->count());
     }
 
     public function test_full_uploads_dashboards_case_insensitive_search_and_crud_work_on_postgresql(): void

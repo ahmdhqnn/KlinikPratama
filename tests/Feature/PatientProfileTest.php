@@ -229,6 +229,28 @@ class PatientProfileTest extends TestCase
                     === ['21 Insisal', '21 Labial', '46 Bukal', '46 Lingual', '65 Palatal']));
     }
 
+    public function test_dental_profile_groups_coverage_calculus_but_keeps_individual_findings(): void
+    {
+        $clinic = $this->clinic('gigi');
+        $user = User::factory()->create(['role' => 'perawat']);
+        Nakes::create(['kode' => 'PR-KAL', 'nama' => 'Perawat Gigi Uji', 'kategori' => 'paramedis',
+            'jabatan' => 'perawat', 'is_active' => true, 'user_id' => $user->id, 'poliklinik_id' => $clinic->id]);
+        $patient = Pasien::create(['no_rm' => 'RM-KAL', 'nama' => 'Pasien Kalkulus']);
+        $visit = $this->visit($patient, $clinic, 'KNJ-KAL');
+        foreach (['11', '12', '13'] as $tooth) {
+            $visit->odontogramFindings()->create(['tooth_fdi' => $tooth, 'surface' => 'W', 'finding_code' => 'calculus',
+                'details' => ['coverage_group_id' => 'group-test'], 'recorded_by_user_id' => $user->id]);
+        }
+        $visit->odontogramFindings()->create(['tooth_fdi' => '21', 'surface' => 'O', 'finding_code' => 'caries', 'recorded_by_user_id' => $user->id]);
+
+        $this->actingAs($user)->get(route('pelayanan.pasien.show', [$patient, 'bagian' => 'odontogram']))
+            ->assertInertia(fn (Assert $page) => $page->has('patient.visits.0.records', 2)
+                ->where('patient.visits.0.records.0.title', 'Kalkulus / karang gigi · 11–13')
+                ->where('patient.visits.0.records.0.toothRange', '11–13')
+                ->where('patient.visits.0.records.0.summary', '3 gigi · Lihat rincian per gigi di RME')
+                ->where('patient.visits.0.records.1.toothFdi', '21'));
+    }
+
     public function test_medical_letters_profile_lists_only_issued_letters_and_keeps_referrals_separate(): void
     {
         $clinic = $this->clinic('umum');

@@ -31,6 +31,7 @@ interface Visit {
     id: number;
     number: string;
     date: string;
+    estimatedArrivalTime?: string | null;
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
@@ -74,7 +75,7 @@ function QueueTable({ title, description, icon, visits }: { title: string; descr
                         <TableBody>
                             {visits.data.length ? visits.data.map((visit) => (
                                 <TableRow key={visit.id}>
-                                    <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell><TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
+                                    <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell><TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                     <TableCell><p className="font-medium">{visit.patient}</p><p className="font-sans tabular-nums text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                     <TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell><TableCell>{visit.doctor ?? 'Belum ditentukan'}</TableCell>
                                     <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>

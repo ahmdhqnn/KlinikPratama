@@ -102,7 +102,7 @@ class DentalCatalogSeeder extends Seeder
                     'default_dental_region' => $procedure['default_dental_region'],
                     'consent_mode' => $procedure['consent_mode'],
                     'can_delegate_to_nurse' => $procedure['can_delegate_to_nurse'],
-                    'is_active' => true,
+                    'is_active' => ! in_array($procedure['code'], ['PG-TDK-03', 'PG-TDK-04'], true),
                 ]);
             }
         }

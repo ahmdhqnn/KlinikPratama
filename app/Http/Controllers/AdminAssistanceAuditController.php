@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\AuditLogQuery;
 use App\ClinicScopeResolver;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,8 +58,11 @@ class AdminAssistanceAuditController extends Controller
                         'id' => (int) $event->id,
                         'action' => $event->action,
                         'label' => self::ACTION_LABELS[$event->action] ?? $event->action,
-                        'actor' => $event->actor_name,
-                        'occurredAt' => $event->occurred_at,
+                        'actor' => $event->actor_name ?? 'Akun tidak tersedia',
+                        'actorId' => $event->actor_id,
+                        'actorRole' => $event->actor_role,
+                        'requestId' => $event->request_id,
+                        'occurredAt' => Carbon::parse($event->occurred_at)->toIso8601String(),
                         'visitNumber' => $event->visit_number,
                         'clinic' => $event->clinic_name,
                         'reason' => null,
@@ -69,7 +73,12 @@ class AdminAssistanceAuditController extends Controller
                                 'validation_or_workflow' => 'Validasi atau tahapan layanan',
                                 default => 'Penyebab belum tercatat',
                             }
-                            : null,
+                            : match ($event->outcome) {
+                                'success' => 'Berhasil',
+                                'denied' => 'Ditolak',
+                                'failed', 'error' => 'Gagal',
+                                default => 'Hasil belum tercatat',
+                            },
                     ];
                 })->values(),
                 'currentPage' => $events->currentPage(),

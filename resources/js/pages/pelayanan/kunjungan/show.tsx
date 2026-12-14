@@ -1,7 +1,9 @@
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { consentLabels, type ConsentSummary } from './general-consent';
 import { AllergyHistory } from '@/components/kunjungan/allergy-history';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Check, ClipboardList, HeartPulse, ListChecks, Pencil, ShieldCheck, UserRound } from 'lucide-react';
 import { handleBackNavigation } from '@/lib/navigation';
 import { StatusBadge } from '@/components/dashboard/status-badge';
@@ -22,6 +24,10 @@ interface Visit {
     id: number;
     number: string;
     date: string | null;
+    estimatedArrivalTime?: string | null;
+    arrivalTime?: string | null;
+    registeredAt?: string | null;
+    arrivalDateTime?: string | null;
     status: string;
     examinationStarted?: boolean;
     screeningSubmitted?: boolean;
@@ -40,6 +46,8 @@ interface Visit {
 }
 
 interface VisitLinks {
+    arrival?: string | null;
+    arrivalCorrection?: string | null;
     edit: string | null;
     patient: string | null;
     screening: string | null;
@@ -48,6 +56,7 @@ interface VisitLinks {
 }
 
 export default function VisitDetail({ visit, permissions, backUrl, links, generalConsent }: { generalConsent?: ConsentSummary; visit: Visit; permissions: { editVisit: boolean; viewRme: boolean; processScreening: boolean }; backUrl: string; links: VisitLinks }) {
+    const correction = useForm({ arrival_time: visit.arrivalTime ?? '', reason: '' });
     const nextStep = permissions.processScreening && links.screening
         ? { label: visit.screeningSubmitted ? 'Perbarui pengkajian awal' : visit.status === 'screening' ? 'Lanjutkan pengkajian awal' : 'Mulai pengkajian awal', href: links.screening, icon: HeartPulse }
         : null;
@@ -56,7 +65,24 @@ export default function VisitDetail({ visit, permissions, backUrl, links, genera
         <>
             <Head title={`Kunjungan ${visit.number}`} />
             <div className="space-y-6">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-neutral-700">Detail layanan</p><h2 className="mt-1 font-sans tabular-nums text-2xl font-semibold tracking-tight text-neutral-950">{visit.number}</h2><p className="mt-1 text-sm text-neutral-500">{visit.date ?? 'Tanggal tidak tersedia'}</p></div><div className="flex flex-wrap gap-2"><Button asChild variant="secondary"><Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}><ArrowLeft className="size-4" />Kembali</Link></Button>{permissions.editVisit && links.edit && <Button asChild variant="secondary"><Link href={links.edit}><Pencil className="size-4" />Edit</Link></Button>}{generalConsent && <Button asChild variant="secondary"><Link href={generalConsent.url}>Tinjau persetujuan umum</Link></Button>}{links.screeningPrint && <Button asChild variant="secondary"><Link href={links.screeningPrint}>Cetak pengkajian</Link></Button>}{nextStep && <Button asChild><Link href={nextStep.href}><nextStep.icon className="size-4" />{nextStep.label}</Link></Button>}</div></div>
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-neutral-700">Detail layanan</p><h2 className="mt-1 font-sans tabular-nums text-2xl font-semibold tracking-tight text-neutral-950">{visit.number}</h2><p className="mt-1 text-sm text-neutral-500">{visit.date ?? 'Tanggal tidak tersedia'}</p>{visit.estimatedArrivalTime && <p className="text-sm text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</p>}</div><div className="flex flex-wrap gap-2"><Button asChild variant="secondary"><Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}><ArrowLeft className="size-4" />Kembali</Link></Button>{links.arrival && <Button onClick={() => router.post(links.arrival!, {}, { preserveScroll: true })}>Catat kedatangan</Button>}{permissions.editVisit && links.edit && <Button asChild variant="secondary"><Link href={links.edit}><Pencil className="size-4" />Edit</Link></Button>}{generalConsent && <Button asChild variant="secondary"><Link href={generalConsent.url}>Tinjau persetujuan umum</Link></Button>}{links.screeningPrint && <Button asChild variant="secondary"><Link href={links.screeningPrint}>Cetak pengkajian</Link></Button>}{nextStep && <Button asChild><Link href={nextStep.href}><nextStep.icon className="size-4" />{nextStep.label}</Link></Button>}</div></div>
+                <div className="text-sm text-neutral-500">
+                    {visit.registeredAt && <p>Didaftarkan {visit.registeredAt} WIB</p>}
+                    <p>Kedatangan {visit.arrivalDateTime ? `${visit.arrivalDateTime} WIB` : 'belum tercatat'}</p>
+                    {links.arrivalCorrection && <details className="mt-2">
+                        <summary className="cursor-pointer text-sm font-medium text-neutral-700">Sesuaikan waktu kedatangan jika diperlukan</summary>
+                        <form className="mt-3 max-w-xl space-y-3" onSubmit={(event) => { event.preventDefault(); correction.post(links.arrivalCorrection!, { preserveScroll: true, onSuccess: () => correction.reset('reason') }); }}>
+                            <p className="text-xs">Untuk koreksi atau pencatatan susulan pada tanggal kunjungan ini. Waktu pemeriksaan dan pengesahan tetap tercatat otomatis.</p>
+                            <Field htmlFor="arrival-correction" label="Waktu kedatangan (WIB)" error={correction.errors.arrival_time} required>
+                                <Input id="arrival-correction" type="time" required value={correction.data.arrival_time} onChange={(event) => correction.setData('arrival_time', event.target.value)} />
+                            </Field>
+                            <Field htmlFor="arrival-reason" label="Alasan penyesuaian" error={correction.errors.reason} required>
+                                <Input id="arrival-reason" required maxLength={500} value={correction.data.reason} onChange={(event) => correction.setData('reason', event.target.value)} />
+                            </Field>
+                            <Button type="submit" size="sm" variant="secondary" disabled={correction.processing}>Simpan penyesuaian</Button>
+                        </form>
+                    </details>}
+                </div>
                 {generalConsent && <Alert
                     action={generalConsent.required && generalConsent.status !== 'accepted' ? (
                         <Button asChild size="sm" variant="secondary">

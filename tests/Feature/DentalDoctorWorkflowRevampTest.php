@@ -11,17 +11,52 @@ use App\Models\OdontogramFinding;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
 use App\Models\Poliklinik;
+use App\Models\ProcedureConsentTemplate;
 use App\Models\Screening;
 use App\Models\Tindakan;
 use App\Models\User;
 use App\ProcedureConsentService;
 use Database\Seeders\DentalCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DentalDoctorWorkflowRevampTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_dental_subjective_prefill_uses_recorded_nurse_history_without_overwriting_doctor_notes(): void
+    {
+        [$doctor, $visit, $exam] = $this->seedDentalDoctorVisit();
+        $exam->update(['anamnesis' => null]);
+        $visit->screening->update([
+            'keluhan' => 'Kontrol rutin dan ingin membersihkan karang gigi',
+            'skala_nyeri' => 0,
+            'status_riwayat_penyakit' => 'ada',
+            'riwayat_penyakit' => 'Hipertensi',
+            'status_riwayat_obat' => 'ada',
+            'riwayat_obat' => 'Amlodipine 5 mg 1x sehari',
+            'kebiasaan_gigi' => 'Merokok dan minum teh',
+            'riwayat_perawatan_gigi' => 'Pernah pusing setelah anestesi lokal sekitar 4 tahun lalu',
+        ]);
+
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))
+            ->assertInertia(fn ($page) => $page
+                ->where('visit.examinationFormDefaults.anamnesis', fn ($value) =>
+                    str_contains($value, 'Kontrol rutin dan ingin membersihkan karang gigi')
+                    && str_contains($value, 'Skala nyeri: 0/10')
+                    && str_contains($value, 'Hipertensi')
+                    && str_contains($value, 'Amlodipine 5 mg 1x sehari')
+                    && str_contains($value, 'Merokok dan minum teh')
+                    && str_contains($value, 'Pernah pusing setelah anestesi lokal sekitar 4 tahun lalu'))
+                ->where('visit.examination.anamnesis', null));
+
+        $exam->update(['anamnesis' => 'Koreksi anamnesis oleh dokter']);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))
+            ->assertInertia(fn ($page) => $page->where('visit.examinationFormDefaults.anamnesis', 'Koreksi anamnesis oleh dokter'));
+    }
 
     public function test_single_objective_soap_is_signed_shown_in_rme_and_can_be_corrected_without_separate_extraoral(): void
     {
@@ -68,6 +103,170 @@ class DentalDoctorWorkflowRevampTest extends TestCase
         }
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien_id))->assertInertia(fn ($page) => $page
             ->has('visits.0.odontogram', 3));
+    }
+
+    public function test_calculus_coverage_includes_both_dentitions_and_preserves_existing_findings_idempotently(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $sound = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '16', 'surface' => 'W', 'finding_code' => 'sound', 'recorded_by_user_id' => $doctor->id,
+        ]);
+        $caries = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '17', 'surface' => 'W', 'finding_code' => 'caries', 'recorded_by_user_id' => $doctor->id,
+        ]);
+        $extracted = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '55', 'surface' => 'W', 'finding_code' => 'extracted', 'recorded_by_user_id' => $doctor->id,
+        ]);
+        $unerupted = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '65', 'surface' => 'W', 'finding_code' => 'unerupted', 'recorded_by_user_id' => $doctor->id,
+        ]);
+
+        $url = route('pelayanan.pemeriksaan.odontogram.calculus-coverage', $visit);
+        $this->actingAs($doctor)->post($url, ['scope' => 'ra'])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertNotNull($sound->refresh()->voided_at);
+        $this->assertNull($sound->active_slot);
+        $this->assertNotNull($caries->refresh()->active_slot);
+        $this->assertNotNull($extracted->refresh()->active_slot);
+        $this->assertNotNull($unerupted->refresh()->active_slot);
+
+        foreach (['11', '16', '21', '51', '61'] as $tooth) {
+            $this->assertSame(1, $visit->odontogramFindings()->where('tooth_fdi', $tooth)->where('finding_code', 'calculus')->whereNotNull('active_slot')->count(), $tooth);
+        }
+        foreach (['17', '55', '65'] as $tooth) {
+            $this->assertSame(0, $visit->odontogramFindings()->where('tooth_fdi', $tooth)->where('finding_code', 'calculus')->whereNotNull('active_slot')->count(), $tooth);
+        }
+
+        $activeCalculusCount = $visit->odontogramFindings()->where('finding_code', 'calculus')->whereNotNull('active_slot')->count();
+        $this->assertSame(23, $activeCalculusCount);
+        $this->post($url, ['scope' => 'ra'])->assertSessionHasNoErrors();
+        $this->assertSame($activeCalculusCount, $visit->odontogramFindings()->where('finding_code', 'calculus')->whereNotNull('active_slot')->count());
+    }
+
+    public function test_selected_calculus_coverage_validates_scope_and_preserves_extracted_teeth(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $extracted = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '55', 'surface' => 'W', 'finding_code' => 'extracted', 'recorded_by_user_id' => $doctor->id,
+        ]);
+        $url = route('pelayanan.pemeriksaan.odontogram.calculus-coverage', $visit);
+
+        $this->actingAs($doctor)->post($url, ['scope' => 'selected'])->assertSessionHasErrors('teeth');
+        $this->post($url, ['scope' => 'ra', 'teeth' => ['11']])->assertSessionHasErrors('teeth');
+        $this->post($url, ['scope' => 'selected', 'teeth' => ['55', '51']])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertNotNull($extracted->refresh()->active_slot);
+        $this->assertDatabaseHas('odontogram_findings', ['kunjungan_id' => $visit->id, 'tooth_fdi' => '51', 'finding_code' => 'calculus', 'active_slot' => 1]);
+        $this->assertDatabaseMissing('odontogram_findings', ['kunjungan_id' => $visit->id, 'tooth_fdi' => '55', 'finding_code' => 'calculus', 'active_slot' => 1]);
+    }
+
+    public function test_calculus_group_can_be_changed_and_cancelled_with_reason_without_touching_individual_findings(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $url = route('pelayanan.pemeriksaan.odontogram.calculus-coverage', $visit);
+        $this->actingAs($doctor)->post($url, ['scope' => 'selected', 'teeth' => ['11', '12', '13']])->assertSessionHasNoErrors();
+        $groupId = $visit->odontogramFindings()->where('tooth_fdi', '11')->whereNotNull('active_slot')->sole()->details['coverage_group_id'];
+        $this->assertSame(3, $visit->odontogramFindings()->whereNotNull('active_slot')->count());
+
+        $change = ['scope' => 'selected', 'group_id' => $groupId, 'teeth' => ['11', '12', '21']];
+        $this->post($url, $change)->assertSessionHasErrors('reason');
+        $this->post($url, [...$change, 'reason' => 'Gigi 13 tidak terkena kalkulus setelah pemeriksaan ulang.'])->assertSessionHasNoErrors();
+        $this->assertNull(OdontogramFinding::withoutGlobalScope('active_clinical_entries')->where('kunjungan_id', $visit->id)->where('tooth_fdi', '13')->sole()->active_slot);
+        $this->assertSame($groupId, $visit->odontogramFindings()->where('tooth_fdi', '21')->whereNotNull('active_slot')->sole()->details['coverage_group_id']);
+
+        $this->post($url, ['scope' => 'selected', 'group_id' => (string) Str::uuid(), 'delete_group' => true, 'reason' => 'Kelompok keliru.'])->assertSessionHasErrors('group_id');
+        $this->post($url, ['scope' => 'selected', 'group_id' => $groupId, 'delete_group' => true])->assertSessionHasErrors('reason');
+        $this->post($url, ['scope' => 'selected', 'group_id' => $groupId, 'delete_group' => true, 'reason' => 'Kelompok dibatalkan setelah pemeriksaan ulang.'])->assertSessionHasNoErrors();
+        $this->assertSame(0, $visit->odontogramFindings()->whereNotNull('active_slot')->count());
+        $this->assertSame(4, OdontogramFinding::withoutGlobalScope('active_clinical_entries')->where('kunjungan_id', $visit->id)->count());
+    }
+
+    public function test_legacy_calculus_batch_is_grouped_only_with_matching_audit_evidence(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $batchTime = now()->subMinutes(5)->startOfSecond();
+        foreach (['11', '12', '13'] as $tooth) {
+            $finding = $visit->odontogramFindings()->create([
+                'tooth_fdi' => $tooth, 'surface' => 'W', 'finding_code' => 'calculus', 'recorded_by_user_id' => $doctor->id,
+            ]);
+            DB::table('odontogram_findings')->where('id', $finding->id)->update(['created_at' => $batchTime]);
+        }
+        $visit->odontogramFindings()->where('tooth_fdi', '13')->sole()
+            ->voidClinicalEntry($doctor, 'Temuan satu gigi dibatalkan setelah pemeriksaan ulang.');
+        $individual = $visit->odontogramFindings()->create([
+            'tooth_fdi' => '14', 'surface' => 'W', 'finding_code' => 'calculus', 'recorded_by_user_id' => $doctor->id,
+        ]);
+        $eventId = DB::table('clinical_audit_events')->insertGetId([
+            'actor_id' => $doctor->id,
+            'kunjungan_id' => $visit->id,
+            'action' => 'odontogram.calculus_coverage',
+            'occurred_at' => $batchTime,
+            'metadata' => json_encode(['scope' => 'ra', 'saved_count' => 3], JSON_THROW_ON_ERROR),
+        ]);
+        $secondBatchTime = $batchTime->copy()->addMinute();
+        foreach (['31', '71'] as $tooth) {
+            $finding = $visit->odontogramFindings()->create([
+                'tooth_fdi' => $tooth, 'surface' => 'W', 'finding_code' => 'calculus', 'recorded_by_user_id' => $doctor->id,
+            ]);
+            DB::table('odontogram_findings')->where('id', $finding->id)->update(['created_at' => $secondBatchTime]);
+        }
+        DB::table('clinical_audit_events')->insert([
+            'actor_id' => $doctor->id,
+            'kunjungan_id' => $visit->id,
+            'action' => 'odontogram.calculus_coverage',
+            'occurred_at' => $secondBatchTime,
+            'metadata' => json_encode(['scope' => 'ra_rb', 'saved_count' => 2], JSON_THROW_ON_ERROR),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_14_180000_group_legacy_calculus_coverage_findings.php');
+        $migration->up();
+        $groupIds = $visit->odontogramFindings()->whereIn('tooth_fdi', ['11', '12'])->get()
+            ->map(fn (OdontogramFinding $finding) => $finding->details['coverage_group_id'])->unique();
+        $this->assertCount(1, $groupIds);
+        $this->assertSame($eventId, $visit->odontogramFindings()->where('tooth_fdi', '11')->sole()->details['coverage_audit_event_id']);
+        $this->assertSame('ra_rb', $visit->odontogramFindings()->where('tooth_fdi', '31')->sole()->details['coverage_scope']);
+        $this->assertSame($visit->odontogramFindings()->where('tooth_fdi', '31')->sole()->details['coverage_group_id'],
+            $visit->odontogramFindings()->where('tooth_fdi', '71')->sole()->details['coverage_group_id']);
+        $this->assertNotSame($groupIds->first(), $visit->odontogramFindings()->where('tooth_fdi', '31')->sole()->details['coverage_group_id']);
+        $this->assertNull(OdontogramFinding::withoutGlobalScope('active_clinical_entries')
+            ->where('kunjungan_id', $visit->id)->where('tooth_fdi', '13')->sole()->details);
+        $this->assertNull($individual->refresh()->details);
+
+        $migration->up();
+        $this->assertSame($groupIds->first(), $visit->odontogramFindings()->where('tooth_fdi', '12')->sole()->details['coverage_group_id']);
+    }
+
+    public function test_generic_scaling_action_requires_and_records_a_separate_arch_region(): void
+    {
+        [$doctor, $visit, , $clinic] = $this->seedDentalDoctorVisit();
+        $scaling = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-19')->sole();
+        $url = route('pelayanan.pemeriksaan.tindakan.store', $visit);
+        $base = ['tindakan_id' => $scaling->id, 'jumlah' => 1];
+
+        $this->actingAs($doctor)->post($url, $base)->assertSessionHasErrors('location_scope');
+        $this->post($url, [...$base, 'location_scope' => 'arch', 'dental_region' => 'Q1'])->assertRedirect()->assertSessionHasNoErrors();
+
+        $procedure = $visit->tindakanKunjungan()->sole();
+        $this->assertSame('Pembersihan Karang Gigi', $procedure->nama_tindakan);
+        $this->assertSame('Q1', $procedure->dental_region);
+        $this->assertNull($procedure->tooth_fdi);
+    }
+
+    public function test_generic_and_preset_scaling_cannot_duplicate_the_same_arch(): void
+    {
+        [$doctor, $visit, , $clinic] = $this->seedDentalDoctorVisit();
+        $generic = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-19')->sole();
+        $preset = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-03')->sole();
+        $url = route('pelayanan.pemeriksaan.tindakan.store', $visit);
+        $base = ['jumlah' => 1, 'location_scope' => 'arch', 'dental_region' => 'RA'];
+
+        $this->actingAs($doctor)->post($url, [...$base, 'tindakan_id' => $generic->id])->assertSessionHasNoErrors();
+        $this->assertFalse($preset->is_active);
+        $this->post($url, [...$base, 'tindakan_id' => $preset->id])->assertNotFound();
+        $this->post($url, [...$base, 'tindakan_id' => $generic->id, 'dental_region' => 'Q1'])->assertSessionHasErrors('tindakan_id');
+        $this->post($url, [...$base, 'tindakan_id' => $generic->id, 'dental_region' => 'Q3'])->assertSessionHasNoErrors();
+        $this->post($url, [...$base, 'tindakan_id' => $generic->id, 'dental_region' => 'RA+RB'])->assertSessionHasErrors('tindakan_id');
+        $this->assertSame(2, $visit->tindakanKunjungan()->count());
     }
 
     public function test_stepper_recovers_unconfirmed_tooth_without_recording_it_and_clears_it_after_confirmation(): void
@@ -171,7 +370,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
             'coding_status' => 'manual',
         ]);
         $consent = [
-            'request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'request_id' => (string) Str::uuid(),
             'current_id' => null,
             'plan_hash' => app(ProcedureConsentService::class)->planHash($procedure),
             'text_version' => ProcedureConsentService::VERSION,
@@ -197,7 +396,9 @@ class DentalDoctorWorkflowRevampTest extends TestCase
             'screening_revision' => $visit->fresh()->screening->revisionToken(),
         ];
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $finalization)->assertSessionHasErrors('signature_password');
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [...$finalization, 'signature_password' => 'password'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [...$finalization, 'signature_password' => 'password'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Pemeriksaan selesai. Kunjungan pasien telah selesai.');
 
         $this->assertNotNull($exam->fresh()->signed_at);
         $this->assertSame('selesai', $visit->fresh()->status);
@@ -221,7 +422,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
             'coding_status' => 'manual',
         ]);
         $consent = [
-            'request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'request_id' => (string) Str::uuid(),
             'current_id' => null,
             'plan_hash' => app(ProcedureConsentService::class)->planHash($procedure),
             'text_version' => ProcedureConsentService::VERSION,
@@ -237,7 +438,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
                 'alternatives' => 'Alternatif tindakan dijelaskan.', 'without_procedure' => 'Dampak tanpa tindakan dijelaskan.',
                 'prognosis' => 'Prognosis dijelaskan.',
             ],
-            'evidence' => \Illuminate\Http\UploadedFile::fake()->createWithContent('persetujuan.pdf', "%PDF-1.4\nUji sintetis\n%%EOF"),
+            'evidence' => UploadedFile::fake()->createWithContent('persetujuan.pdf', "%PDF-1.4\nUji sintetis\n%%EOF"),
             'return_to_finalization' => true,
         ];
         $this->post(route('procedure-consent.store', [$visit, $procedure]), $consent)->assertSessionHasNoErrors();
@@ -324,25 +525,27 @@ class DentalDoctorWorkflowRevampTest extends TestCase
             ->where('visits.0.treatments.0.name', 'Penambalan komposit'));
     }
 
-    public function test_scaling_can_cover_both_arches_and_corrected_name_is_retained_without_duplicate_from_other_preset(): void
+    public function test_scaling_can_cover_both_arches_with_one_action_and_preserve_legacy_names(): void
     {
         [$doctor, $visit, , $clinic] = $this->seedDentalDoctorVisit();
         $upper = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-03')->sole();
         $lower = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-04')->sole();
         $url = route('pelayanan.pemeriksaan.tindakan.store', $visit);
-        $base = ['tindakan_id' => $upper->id, 'jumlah' => 1, 'location_scope' => 'arch', 'dental_region' => 'RA+RB'];
+        $generic = Tindakan::query()->where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-19')->sole();
+        $base = ['tindakan_id' => $generic->id, 'jumlah' => 1, 'location_scope' => 'arch', 'dental_region' => 'RA+RB'];
         $this->actingAs($doctor)->post($url, [...$base, 'tooth_fdis' => ['16']])->assertSessionHasErrors('dental_region');
         $this->post($url, $base)->assertSessionHasNoErrors();
         $procedure = $visit->tindakanKunjungan()->sole();
         $this->assertSame('RA+RB', $procedure->dental_region);
-        $this->assertSame('Pembersihan Karang Gigi RA & RB', $procedure->nama_tindakan);
+        $this->assertSame('Pembersihan Karang Gigi', $procedure->nama_tindakan);
         $this->assertNull($procedure->tooth_fdis);
-        $this->post($url, [...$base, 'tindakan_id' => $lower->id])->assertSessionHasErrors('tindakan_id');
+        $this->post($url, [...$base, 'tindakan_id' => $lower->id])->assertNotFound();
         $this->assertSame(1, $visit->tindakanKunjungan()->count());
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien_id))->assertInertia(fn ($page) => $page
-            ->where('visits.0.treatments.0.name', 'Pembersihan Karang Gigi RA & RB')
+            ->where('visits.0.treatments.0.name', 'Pembersihan Karang Gigi')
             ->where('visits.0.treatments.0.dentalRegion', 'RA+RB'));
         $this->assertSame('Pembersihan Karang Gigi RA', $upper->refresh()->nama);
+        $this->assertFalse($upper->is_active);
     }
 
     public function test_dental_cancellations_require_nonblank_reason_but_accept_one_character_and_retain_originals(): void
@@ -401,7 +604,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
     public function test_master_arch_default_can_be_overridden_to_general_or_quadrant(): void
     {
         [$doctor, $visit, , $clinic] = $this->seedDentalDoctorVisit();
-        $master = Tindakan::where('poliklinik_id', $clinic->id)->where('default_dental_region', 'RA')->firstOrFail();
+        $master = Tindakan::where('poliklinik_id', $clinic->id)->where('kode', 'PG-TDK-14')->firstOrFail();
         $url = route('pelayanan.pemeriksaan.tindakan.store', $visit);
         $this->actingAs($doctor)->post($url, ['tindakan_id' => $master->id, 'jumlah' => 1, 'location_scope' => 'general'])->assertSessionHasNoErrors();
         $this->assertNull($visit->tindakanKunjungan()->sole()->dental_region);
@@ -533,9 +736,9 @@ class DentalDoctorWorkflowRevampTest extends TestCase
     {
         [$doctorUser, $visit, , $poliGigi] = $this->seedDentalDoctorVisit();
 
-        $scalingRa = Tindakan::query()
+        $scaling = Tindakan::query()
             ->where('poliklinik_id', $poliGigi->id)
-            ->where('kode', 'PG-TDK-03')
+            ->where('kode', 'PG-TDK-19')
             ->firstOrFail();
 
         $extraction = Tindakan::query()
@@ -545,10 +748,10 @@ class DentalDoctorWorkflowRevampTest extends TestCase
 
         $this->actingAs($doctorUser)
             ->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
-                'tindakan_id' => $scalingRa->id,
+                'tindakan_id' => $scaling->id,
                 'jumlah' => 1,
+                'location_scope' => 'arch',
                 'dental_region' => 'RA',
-                'tooth_fdis' => ['16', '17'],
                 'execution_role' => 'perawat',
             ])
             ->assertRedirect()
@@ -557,7 +760,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
         $this->assertSame(1, $visit->tindakanKunjungan()->count());
         $procedure = $visit->tindakanKunjungan()->firstOrFail();
         $this->assertSame('RA', $procedure->dental_region);
-        $this->assertSame(['16', '17'], $procedure->tooth_fdis);
+        $this->assertNull($procedure->tooth_fdis);
         $this->assertSame('perawat', $procedure->execution_role);
 
         $this->actingAs($doctorUser)
@@ -568,6 +771,21 @@ class DentalDoctorWorkflowRevampTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame(1, InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->count());
+        $this->post(route('pelayanan.pemeriksaan.tindakan.consent-inline', $procedure), ['confirmed' => true])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->count());
+
+        $oral = InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->firstOrFail();
+        $refusal = $oral->replicate(['id', 'request_id']);
+        $refusal->forceFill([
+            'request_id' => (string) Str::uuid(),
+            'supersedes_id' => $oral->id,
+            'decision' => 'refused',
+        ])->save();
+        $this->post(route('pelayanan.pemeriksaan.tindakan.consent-inline', $procedure), ['confirmed' => true])
+            ->assertStatus(422);
+        $this->assertSame('refused', InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->latest('id')->value('decision'));
+        $this->assertSame(2, InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->count());
 
         $this->actingAs($doctorUser)
             ->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
@@ -586,6 +804,30 @@ class DentalDoctorWorkflowRevampTest extends TestCase
                 'confirmed' => true,
             ])
             ->assertStatus(422);
+    }
+
+    public function test_inline_oral_consent_with_published_sop_remains_valid_for_execution(): void
+    {
+        [$doctor, $visit, , $poliGigi] = $this->seedDentalDoctorVisit();
+        $scaling = Tindakan::query()->where('poliklinik_id', $poliGigi->id)->where('kode', 'PG-TDK-19')->firstOrFail();
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
+            'tindakan_id' => $scaling->id, 'jumlah' => 1, 'location_scope' => 'arch', 'dental_region' => 'RA',
+        ])->assertSessionHasNoErrors();
+        $procedure = $visit->tindakanKunjungan()->firstOrFail();
+        $procedure->forceFill(['code_system' => 'icd9cm_procedure', 'code_release' => 'TEST', 'kode_icd9cm' => '96.54'])->save();
+        $template = ProcedureConsentTemplate::query()->create([
+            'code' => '96.54', 'release' => 'TEST', 'clinic_type' => 'gigi', 'version' => 'uji-v1',
+            'mode' => 'oral', 'sop_reference' => 'SOP-UJI',
+            'explanation' => ['indication' => 'Kalkulus tercatat', 'method' => 'Pembersihan karang gigi'],
+        ]);
+        $template->forceFill(['published_at' => now()])->save();
+
+        $this->post(route('pelayanan.pemeriksaan.tindakan.consent-inline', $procedure), ['confirmed' => true])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $consent = InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->sole();
+        $this->assertSame($template->id, $consent->procedure_snapshot['consent_template']['id']);
+        $this->assertSame($template->revision(), $consent->procedure_snapshot['consent_template']['revision']);
+        app(ProcedureConsentService::class)->ensureCanPerform($procedure->fresh());
     }
 
     public function test_dental_visit_finalizes_with_manual_diagnosis_manual_procedure_rujuk_foto_and_no_odontogram_or_caries_details(): void

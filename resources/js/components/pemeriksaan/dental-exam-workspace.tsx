@@ -1,10 +1,15 @@
 import { consentAllowsExecution, pendingDoctorStarts, ProcedureStartConfirmation } from '@/components/pemeriksaan/procedure-start-confirmation';
 import { useDentalDraft } from './use-dental-draft';
-import { StatusBadge } from '@/components/dashboard/status-badge';
+import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
 import { VisitAttachments, type ClinicalAttachment } from '@/components/kunjungan/visit-attachments';
+import { DoctorPatientHeader } from '@/components/pemeriksaan/doctor-patient-header';
+import { NurseAssessmentSummary } from '@/components/pemeriksaan/nurse-assessment-summary';
+import { NurseImportantNotes } from '@/components/pemeriksaan/nurse-important-notes';
+import { DentalCalculusCoverageDialog } from '@/components/pemeriksaan/dental-calculus-coverage-dialog';
 import { ConsentDialogSkeleton } from '@/components/loading-skeletons';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
+import { formatDentalToothRanges, groupDentalFindings } from '@/lib/dental-calculus-group';
 import { DentalFindingEditor } from '@/components/odontogram/dental-finding-editor';
 import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
 import type { DentalFinding } from '@/components/odontogram/dental-types';
@@ -59,7 +64,7 @@ import {
     Stethoscope,
     UserRound,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
 interface PrescriptionItem {
@@ -251,6 +256,7 @@ export function DentalExamWorkspace({
     const editable = visit.status === 'pemeriksaan' && visit.screeningSubmitted && hasStarted && !isFinalized && !visit.canClaim;
 
     const odontogram = safeDentalFindings(visit.odontogram);
+    const recordedFindingEntries = groupDentalFindings(odontogram);
     const restored = visit.examination?.findingDraft;
     const requestedStep = ({ anamnesis: 0, odontogram: 1, tindakan: 2, konfirmasi: 3 } as Record<string, number>)[initialTab ?? ''];
     const [step, setStep] = useRemember<number>(requestedStep ?? (restored ? 1 : 0), `dental-step:${visit.id}`);
@@ -260,16 +266,21 @@ export function DentalExamWorkspace({
     const [procedureTeeth, setProcedureTeeth] = useRemember<string[]>([], `dental-procedure-teeth:${visit.id}`);
     const [toothSelectionMode, setToothSelectionMode] = useState(false);
     const [selectedTooth, setSelectedTooth] = useState(restored?.tooth_fdi ?? '');
+    const [calculusInitialTooth, setCalculusInitialTooth] = useState('');
     const [findingSurfaces, setFindingSurfaces] = useState<string[]>(restored?.surfaces ?? ['W']);
     const [findingCode, setFindingCode] = useState(restored?.finding_code ?? '');
     const [findingNotes, setFindingNotes] = useState(restored?.notes ?? '');
     const [findingDetails, setFindingDetails] = useState<Record<string, string>>(restored?.details ?? {});
     const [showExternalPrescription, setShowExternalPrescription] = useState(false);
+    const [prescriptionFormOpen, setPrescriptionFormOpen] = useState(false);
     const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
     const [resumeFinalizeAfterConsent, setResumeFinalizeAfterConsent] = useState(false);
     const [signingVerified, setSigningVerified] = useState(initialSigningVerified);
     const [nurseDialogOpen, setNurseDialogOpen] = useState(false);
     const [findingDialogOpen, setFindingDialogOpen] = useState(Boolean(restored));
+    const [calculusCoverageOpen, setCalculusCoverageOpen] = useState(false);
+    const [editingCalculusGroup, setEditingCalculusGroup] = useState<{ id: string; teeth: string[] } | null>(null);
+    const [expandedCalculusGroups, setExpandedCalculusGroups] = useState<string[]>([]);
     const [consentUrl, setConsentUrl] = useState<string | null>(null);
     const [consentDetails, setConsentDetails] = useState<ProcedureConsentProps | null>(null);
     const [consentLoadFailed, setConsentLoadFailed] = useState(false);
@@ -456,6 +467,17 @@ export function DentalExamWorkspace({
 
     const screeningEntries = Object.entries(visit.screening?.summary ?? {}).filter(([, value]) => Boolean(normalizeClinicalAnswer(value)));
 
+    const nurseNotes = Object.entries({
+        'Catatan / hal yang perlu dikonfirmasi dokter gigi': visit.screening?.dentalNotes,
+        'Catatan penapisan': visit.screening?.summary?.['Catatan penapisan'],
+        'Catatan pengkajian': visit.screening?.summary?.['Catatan Pengkajian'],
+        'Catatan verifikasi alergi': visit.screening?.summary?.['Catatan verifikasi alergi'],
+        'Catatan visual ekstraoral awal perawat': visit.screening?.summary?.['Catatan visual ekstraoral awal perawat'],
+    }).flatMap(([label, value]): Array<[string, string]> => {
+        const note = normalizeClinicalAnswer(value);
+        return note ? [[label, note]] : [];
+    });
+
     const requestFinish = () => {
         if (!editable) return;
         if (pendingEntry || findingSaving) {
@@ -520,6 +542,7 @@ export function DentalExamWorkspace({
             onSuccess: () => {
                 rxForm.reset('obat_id', 'nama_obat', 'satuan', 'catatan', 'aturan_pakai', 'allergy_override_reason');
                 rxForm.setData('jumlah', 10);
+                setPrescriptionFormOpen(false);
             },
             onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Resep belum tersimpan.'),
         });
@@ -556,76 +579,49 @@ export function DentalExamWorkspace({
         </span>
     );
 
-    const nurseReference = (
-        <>
-            {/* Ringkasan Pengkajian Awal Perawat — konsisten dengan Poli Umum */}
-            <details className="group/disclosure min-w-0 rounded-lg bg-neutral-50" id="nurse-assessment-summary" open>
-                <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-                    <div className="min-w-0 text-sm leading-6">
-                        <p className="font-semibold">Ringkasan pengkajian awal perawat</p>
-                        <p className="line-clamp-2 text-neutral-600">
-                            TD: {visit.screening ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : 'Belum diukur'} | Suhu:{' '}
-                            {visit.screening?.temperature != null ? `${visit.screening.temperature} °C` : 'Belum diukur'} | Alergi:{' '}
-                            {visit.screening?.allergyHistory || 'Belum diketahui'}
-                        </p>
-                    </div>
-                    {disclosureToggle}
-                </summary>
-                <div className="space-y-5 border-t border-neutral-200 p-4 sm:p-5">
-                    {editable && (
-                        <div className="flex flex-wrap gap-1">
-                            <Button variant="ghost" size="sm" asChild>
-                                <Link href={`/pelayanan/pasien/${visit.patient.id}`}>Profil pasien</Link>
-                            </Button>
-                            {medicalRecordUrl && (
-                                <Button variant="ghost" size="sm" asChild>
-                                    <Link href={medicalRecordUrl}>Riwayat RME</Link>
-                                </Button>
-                            )}
-                        </div>
+    const nurseReference = (id = 'nurse-assessment-summary') => (
+        <NurseAssessmentSummary
+            id={id}
+            tone="card"
+            defaultOpen={!hasStarted || ['darurat', 'segera'].includes(visit.screening?.priority ?? '')}
+            preview={`TD: ${visit.screening ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : 'Belum diukur'} · Nadi: ${visit.screening?.pulse ?? 'Belum diukur'} · Alergi: ${visit.screening?.allergyHistory || 'Belum diketahui'} · Keluhan: ${visit.screening?.complaint || 'Belum dicatat'}`}
+        >
+            {visit.screening ? (
+                <>
+                    {screeningMeasures.length > 0 && (
+                        <section aria-label="Hasil pengukuran perawat" className="space-y-3">
+                            <h3 className="text-sm font-semibold text-neutral-800">Hasil pengukuran</h3>
+                            <dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                {screeningMeasures.map(({ label, value }) => (
+                                    <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4" key={label}>
+                                        <dt className="text-xs font-medium text-neutral-500">{label}</dt>
+                                        <dd className="mt-1 break-words text-sm font-semibold text-neutral-900">{value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </section>
                     )}
-                    {visit.screening ? (
-                        <>
-                            {screeningMeasures.length > 0 && (
-                                <section aria-label="Hasil pengukuran perawat" className="space-y-3">
-                                    <h3 className="text-sm font-semibold text-neutral-800">Hasil pengukuran</h3>
-                                    <dl className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                        {screeningMeasures.map(({ label, value }) => (
-                                            <div className="min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:p-4" key={label}>
-                                                <dt className="text-xs font-medium text-neutral-500">{label}</dt>
-                                                <dd className="mt-1 break-words text-sm font-semibold text-neutral-900">{value}</dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                </section>
-                            )}
-                            {screeningEntries.length > 0 ? (
-                                <section className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5">
-                                    <h3 className="mb-4 text-sm font-semibold text-neutral-900">Pengkajian gigi dan mulut</h3>
-                                    <dl className="grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2">
-                                        {screeningEntries.map(([label, value]) => (
-                                            <div className="min-w-0" key={label}>
-                                                <dt className="text-xs font-medium text-neutral-500">{label}</dt>
-                                                <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-800 [overflow-wrap:anywhere]">
-                                                    {value}
-                                                </dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                </section>
-                            ) : (
-                                screeningMeasures.length === 0 && (
-                                    <Empty className="min-h-0 py-5" title="Belum ada isian pengkajian untuk ditampilkan" />
-                                )
-                            )}
-                        </>
+                    {screeningEntries.length > 0 ? (
+                        <section className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5">
+                            <h3 className="mb-4 text-sm font-semibold text-neutral-900">Pengkajian gigi dan mulut</h3>
+                            <dl className="grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2">
+                                {screeningEntries.map(([label, value]) => (
+                                    <div className="min-w-0" key={label}>
+                                        <dt className="text-xs font-medium text-neutral-500">{label}</dt>
+                                        <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-800 [overflow-wrap:anywhere]">{value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </section>
                     ) : (
-                        <Empty className="min-h-0 py-5" title="Pengkajian awal perawat belum tercatat" />
+                        screeningMeasures.length === 0 && <Empty className="min-h-0 py-5" title="Belum ada isian pengkajian untuk ditampilkan" />
                     )}
-                </div>
-            </details>
+                </>
+            ) : <Empty className="min-h-0 py-5" title="Pengkajian awal perawat belum tercatat" />}
+        </NurseAssessmentSummary>
+    );
 
-            {visit.incomingReferral && (
+    const incomingReferral = visit.incomingReferral ? (
                 <details className="group/disclosure rounded-lg bg-neutral-50 p-3 text-sm">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                         <span>
@@ -653,219 +649,106 @@ export function DentalExamWorkspace({
                         )}
                     </div>
                 </details>
-            )}
-        </>
+    ) : null;
+
+    const renderFindingRow = (finding: DentalFinding, grouped = false) => (
+        <TableRow key={`${finding.toothFdi}-${finding.surface}-${finding.findingCode}`} className={grouped ? 'bg-neutral-50/60' : undefined}>
+            <TableCell className="align-top text-center font-semibold tabular-nums">
+                <Button variant="link" size="sm" type="button" onClick={() => { if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true); }} aria-label={`Pilih gigi ${finding.toothFdi}, permukaan ${finding.surface}`}>
+                    {finding.toothFdi}
+                </Button>
+            </TableCell>
+            <TableCell className="align-top text-center text-xs">{toothSurfaceLabel(finding.toothFdi, finding.surface)}</TableCell>
+            <TableCell className="align-top whitespace-normal text-left text-xs [overflow-wrap:anywhere]">
+                <p className="font-medium text-neutral-900">{dentalOptions.findings[finding.findingCode] ?? finding.findingCode}</p>
+                {finding.detailSummary && <p className="mt-1 whitespace-pre-wrap text-neutral-600">{finding.detailSummary}</p>}
+                {finding.notes && <p className="mt-0.5 text-neutral-600">{finding.notes}</p>}
+            </TableCell>
+            <TableCell className="px-2 align-top text-center">
+                {editable && <div className="flex items-center justify-center gap-1">
+                    <ActionButton action="edit" label={`Edit temuan gigi ${finding.toothFdi}`} onClick={() => { if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true); }} type="button" />
+                    <ActionButton action="delete" label={`Hapus temuan gigi ${finding.toothFdi}`} onClick={() => confirmReason(
+                        'Batalkan temuan gigi ini? Catatan asli tetap tersimpan.',
+                        (reason) => router.delete(`/pelayanan/pemeriksaan/${visit.id}/odontogram`, { data: { tooth_fdi: finding.toothFdi, surface: finding.surface, reason }, preserveScroll: true }),
+                        'Batalkan temuan', 'Alasan pembatalan', 1,
+                    )} type="button" />
+                </div>}
+            </TableCell>
+        </TableRow>
     );
 
     return (
         <>
             <Head title={`Pemeriksaan ${visit.patient.name}`} />
             <div className="w-full min-w-0 space-y-6">
-                {editable ? (
-                    <header className="flex flex-wrap items-end justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-neutral-700">{visit.clinic}</p>
-                            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pemeriksaan poli gigi dan mulut</h2>
-                            <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-                                {visit.number} · {visit.patient.name} · No. RM {visit.patient.medicalRecordNumber}
-                                {examinerName ? ` · ${examinerName}` : ''}
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Button type="button" variant="secondary" size="sm" onClick={() => setNurseDialogOpen(true)}>
-                                <ClipboardCheck className="size-4" />
-                                Ringkasan pengkajian
-                            </Button>
-                            <Button asChild size="sm" variant="secondary">
-                                <Link href={`/pelayanan/pasien/${visit.patient.id}`}>
-                                    <UserRound className="size-4" />
-                                    Profil pasien
-                                </Link>
-                            </Button>
-                            {medicalRecordUrl && (
-                                <Button asChild size="sm" variant="secondary">
-                                    <Link href={medicalRecordUrl}>Riwayat RME</Link>
-                                </Button>
-                            )}
-                            <Button asChild size="sm" variant="secondary">
-                                <Link href="/pelayanan/pemeriksaan" onClick={(event) => handleBackNavigation(event, '/pelayanan/pemeriksaan')}>
-                                    <ArrowLeft className="size-4" />
-                                    Kembali
-                                </Link>
-                            </Button>
-                        </div>
-                    </header>
-                ) : (
-                    <>
-                        <header className="flex flex-wrap items-end justify-between gap-4">
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-neutral-700">{visit.clinic}</p>
-                                <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pemeriksaan Medis · Poli Gigi</h2>
-                                <p className="mt-1 max-w-3xl text-sm text-neutral-500">
-                                    {visit.number} · {visit.patient.name} · No. RM {visit.patient.medicalRecordNumber}
-                                    {examinerName ? ` · ${examinerName}` : ''}
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button asChild size="sm" variant="secondary">
-                                    <Link href="/pelayanan/pemeriksaan" onClick={(event) => handleBackNavigation(event, '/pelayanan/pemeriksaan')}>
-                                        <ArrowLeft className="size-4" />
-                                        Kembali
-                                    </Link>
-                                </Button>
-                            </div>
-                        </header>
-
-                        {/* Card Profil Pasien — konsisten dengan Poli Umum */}
-                        <Card>
-                            <CardContent className="space-y-4 p-5 pt-5 sm:p-6 sm:pt-6">
-                                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                                    <div className="flex min-w-0 items-center gap-3">
-                                        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-lg font-bold text-neutral-800">
-                                            {visit.patient.name.slice(0, 1).toLocaleUpperCase()}
-                                        </span>
-                                        <div className="min-w-0 text-left">
-                                            <p className="text-xs font-medium text-neutral-500">
-                                                {visit.number} · {visit.clinic}
-                                            </p>
-                                            <h2 className="mt-0.5 text-lg font-semibold text-neutral-950">{visit.patient.name}</h2>
-                                            <p className="mt-1 text-sm text-neutral-600">
-                                                {visit.patient.medicalRecordNumber} ·{' '}
-                                                {visit.patient.gender === 'L'
-                                                    ? 'Laki-laki'
-                                                    : visit.patient.gender === 'P'
-                                                      ? 'Perempuan'
-                                                      : 'Belum diketahui'}{' '}
-                                                · {visit.patient.age === null ? 'umur belum diketahui' : `${visit.patient.age} th`} · Gol.{' '}
-                                                {visit.patient.bloodType ?? 'Belum diketahui'}
-                                            </p>
-                                            <div className="mt-2">
-                                                <StatusBadge
-                                                    examinationStarted={Boolean(visit.examination)}
-                                                    reservation={visit.isReservation}
-                                                    status={visit.status}
-                                                />
-                                            </div>
-                                            {visit.examination?.startedAt && (
-                                                <p className="mt-1 text-xs text-neutral-500">Pemeriksaan dimulai {visit.examination.startedAt}</p>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div className="flex shrink-0 flex-wrap justify-start gap-2 sm:justify-end">
-                                        {visit.canClaim ? (
-                                            <>
-                                                <Button
-                                                    disabled
-                                                    size="sm"
-                                                    title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien"
-                                                    variant="secondary"
-                                                >
-                                                    <UserRound className="size-4" />
-                                                    Profil pasien
-                                                </Button>
-                                                <Button
-                                                    onClick={() => router.post(`/pelayanan/pemeriksaan/${visit.id}/ambil`)}
-                                                    size="sm"
-                                                    type="button"
-                                                >
-                                                    Ambil kunjungan
-                                                </Button>
-                                            </>
-                                        ) : (
-                                            <Button asChild size="sm" variant="secondary">
-                                                <Link href={`/pelayanan/pasien/${visit.patient.id}`}>
-                                                    <UserRound className="size-4" />
-                                                    Profil pasien
-                                                </Link>
-                                            </Button>
-                                        )}
-                                        {medicalRecordUrl ? (
-                                            <Button asChild size="sm" variant="secondary">
-                                                <Link href={medicalRecordUrl}>Riwayat RME</Link>
-                                            </Button>
-                                        ) : (
-                                            <Button
-                                                disabled
-                                                size="sm"
-                                                title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis"
-                                                variant="secondary"
-                                            >
-                                                Riwayat RME
-                                            </Button>
-                                        )}
-                                        {canStart && (
-                                            <Button
-                                                disabled={startForm.processing}
-                                                onClick={() =>
-                                                    confirmAction(
-                                                        'Mulai pemeriksaan pasien ini?',
-                                                        () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }),
-                                                        'Mulai pemeriksaan',
-                                                        'Mulai pemeriksaan',
-                                                    )
-                                                }
-                                                size="sm"
-                                                type="button"
-                                            >
-                                                <Play className="size-4" />
-                                                {startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-                                {allergyWarning && (
-                                    <Alert className="text-left" dismissible={false} variant="destructive">
-                                        <AlertTriangle aria-hidden="true" />
-                                        <AlertTitle>Peringatan alergi</AlertTitle>
-                                        <AlertDescription>{allergyWarning}</AlertDescription>
-                                    </Alert>
-                                )}
-                            </CardContent>
-                        </Card>
-
-                        {nurseReference}
-                    </>
-                )}
-                {editable && (allergyWarning || visit.patient.maternal?.hasRisk) && (
-                    <div role="alert" className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                            <AlertTriangle aria-hidden="true" className="size-4" />
-                        </span>
-                        <div className="min-w-0 space-y-1">
-                            <p className="font-semibold">{allergyWarning ? 'Peringatan alergi' : 'Perhatian kesehatan'}</p>
-                            <p className="text-sm leading-relaxed text-amber-900 dark:text-amber-100">
-                                {[allergyWarning && `Alergi: ${allergyWarning}`, visit.patient.maternal?.hasRisk && visit.patient.maternal.summaryText]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                            </p>
-                        </div>
+                <header className="flex flex-wrap items-end justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-neutral-700">{visit.clinic}</p>
+                        <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pemeriksaan poli gigi dan mulut</h2>
+                        <p className="mt-1 max-w-3xl text-sm text-neutral-500">{visit.number} · {visit.patient.name} · No. RM {visit.patient.medicalRecordNumber}{examinerName ? ` · ${examinerName}` : ''}</p>
                     </div>
-                )}
-                {visit.screeningSubmitted && visit.screening?.dentalHypertensionAlert && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {editable && <Button type="button" variant="secondary" size="sm" onClick={() => setNurseDialogOpen(true)}><ClipboardCheck className="size-4" />Ringkasan pengkajian</Button>}
+                        {hasStarted && !visit.canClaim && <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}
+                        {hasStarted && !visit.canClaim && medicalRecordUrl && <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button>}
+                        <Button asChild size="sm" variant="secondary"><Link href="/pelayanan/pemeriksaan" onClick={(event) => handleBackNavigation(event, '/pelayanan/pemeriksaan')}><ArrowLeft className="size-4" />Kembali</Link></Button>
+                    </div>
+                </header>
+                {!hasStarted && visit.screeningSubmitted && visit.screening?.dentalHypertensionAlert && (
                     <Alert dismissible={false} variant="destructive">
                         <AlertTriangle aria-hidden="true" />
-                        <AlertTitle>
-                            Peringatan hipertensi kritis Poli Gigi ({formatBloodPressure(visit.screening.systolic, visit.screening.diastolic)})
-                        </AlertTitle>
-                        <AlertDescription>
-                            Tekanan darah ≥ 180/110 mmHg: tunda ekstraksi atau tindakan invasif berisiko perdarahan dan hindari anestesi lokal
-                            ber-adrenalin sebelum stabilisasi medis.
-                        </AlertDescription>
+                        <AlertTitle>Peringatan hipertensi kritis Poli Gigi ({formatBloodPressure(visit.screening.systolic, visit.screening.diastolic)})</AlertTitle>
+                        <AlertDescription>Tekanan darah ≥ 180/110 mmHg: tunda ekstraksi atau tindakan invasif berisiko perdarahan dan hindari anestesi lokal ber-adrenalin sebelum stabilisasi medis.</AlertDescription>
                     </Alert>
                 )}
-
-                {visit.screeningSubmitted && ['darurat', 'segera'].includes(visit.screening?.priority ?? '') && (
+                {!hasStarted && visit.screeningSubmitted && ['darurat', 'segera'].includes(visit.screening?.priority ?? '') && (
                     <Alert dismissible={false} variant={visit.screening?.priority === 'darurat' ? 'destructive' : 'default'}>
                         <AlertTriangle aria-hidden="true" />
                         <AlertTitle>Prioritas pengkajian perawat · {visit.screening?.priority}</AlertTitle>
-                        <AlertDescription>
-                            {visit.screening?.summary?.['Tanda bahaya gigi / mulut'] ??
-                                visit.screening?.summary?.['Tanda bahaya / hasil penilaian'] ??
-                                'Tinjau hasil pengkajian sebelum melanjutkan.'}
-                        </AlertDescription>
+                        <AlertDescription>{visit.screening?.summary?.['Tanda bahaya gigi / mulut'] ?? visit.screening?.summary?.['Tanda bahaya / hasil penilaian'] ?? 'Tinjau hasil pengkajian sebelum melanjutkan.'}</AlertDescription>
                     </Alert>
                 )}
-
+                {!hasStarted && allergyWarning && <Alert dismissible={false} variant="destructive"><AlertTriangle aria-hidden="true" /><AlertTitle>Peringatan alergi</AlertTitle><AlertDescription>{allergyWarning}</AlertDescription></Alert>}
+                {!hasStarted && visit.patient.maternal?.hasRisk && <Alert dismissible={false} variant="warning"><AlertTriangle aria-hidden="true" /><AlertTitle>Perhatian kesehatan</AlertTitle><AlertDescription>{visit.patient.maternal.summaryText}</AlertDescription></Alert>}
+                {!hasStarted && <NurseImportantNotes notes={nurseNotes} />}
+                {!hasStarted && <DoctorPatientHeader
+                    clinic={visit.clinic}
+                    examinationStarted={hasStarted}
+                    medicalRecordNumber={visit.patient.medicalRecordNumber}
+                    patientName={visit.patient.name}
+                    reservation={visit.isReservation}
+                    serviceName={visit.serviceName}
+                    startedAt={visit.examination?.startedAt}
+                    status={visit.status}
+                    visitNumber={visit.number}
+                >
+                    {visit.canClaim ? <>
+                        <Button disabled size="sm" title="Ambil kunjungan terlebih dahulu untuk membuka profil pasien" variant="secondary"><UserRound className="size-4" />Profil pasien</Button>
+                        <Button onClick={() => router.post(`/pelayanan/pemeriksaan/${visit.id}/ambil`)} size="sm" type="button">Ambil kunjungan</Button>
+                    </> : <Button asChild size="sm" variant="secondary"><Link href={`/pelayanan/pasien/${visit.patient.id}`}><UserRound className="size-4" />Profil pasien</Link></Button>}
+                    {medicalRecordUrl ? <Button asChild size="sm" variant="secondary"><Link href={medicalRecordUrl}>Riwayat RME</Link></Button> : <Button disabled size="sm" title="Mulai pemeriksaan terlebih dahulu untuk membuka rekam medis" variant="secondary">Riwayat RME</Button>}
+                    {canStart && <Button disabled={startForm.processing} onClick={() => confirmAction('Mulai pemeriksaan pasien ini?', () => startForm.post(`/pelayanan/pemeriksaan/${visit.id}/mulai`, { preserveScroll: true }), 'Mulai pemeriksaan', 'Mulai pemeriksaan')} size="sm" type="button"><Play className="size-4" />{startForm.processing ? 'Memulai…' : 'Mulai pemeriksaan'}</Button>}
+                </DoctorPatientHeader>}
+                {hasStarted && <PatientContextBar
+                    age={visit.patient.age}
+                    allergyText={allergyWarning ?? visit.patient.allergies ?? visit.screening?.allergyHistory}
+                    bloodPressure={visit.screening && (visit.screening.systolic !== null || visit.screening.diastolic !== null) ? formatBloodPressure(visit.screening.systolic, visit.screening.diastolic) : null}
+                    gender={visit.patient.gender}
+                    maternalRisk={Boolean(visit.patient.maternal?.hasRisk)}
+                    maternalSummary={visit.patient.maternal?.summaryText}
+                    medicalRecordNumber={visit.patient.medicalRecordNumber}
+                    oxygenSaturation={visit.screening?.oxygenSaturation}
+                    patientName={visit.patient.name}
+                    pulse={visit.screening?.pulse}
+                    serviceName={visit.serviceName}
+                    temperature={visit.screening?.temperature}
+                    triage={visit.screening?.triage}
+                    visitNumber={visit.number}
+                    weight={visit.screening?.weight}
+                />}
+                {!hasStarted && incomingReferral}
+                {canStart && <Alert persistent dismissible={false}><AlertTitle>Menunggu pemeriksaan</AlertTitle><AlertDescription>Pengkajian awal sudah selesai. Klik Mulai pemeriksaan saat Anda mulai memeriksa pasien.</AlertDescription></Alert>}
+                {!hasStarted && nurseReference()}
                 {isFinalized && (
                     <Alert dismissible={false}>
                         <AlertDescription>
@@ -937,6 +820,7 @@ export function DentalExamWorkspace({
                                             value={examForm.data.anamnesis}
                                             onChange={(event) => examForm.setData('anamnesis', event.target.value)}
                                         />
+                                        {!visit.examination?.anamnesis && visit.examinationFormDefaults.anamnesis && <p className="text-xs text-neutral-500">Draf dari pengkajian perawat. Konfirmasi dan sesuaikan dengan pasien sebelum disimpan.</p>}
                                     </Field>
                                     <Field error={examForm.errors.pemeriksaan_fisik} htmlFor="dental-objective" label="Objektif (O)">
                                         <Textarea
@@ -1038,6 +922,21 @@ export function DentalExamWorkspace({
                                         >
                                             Pilih elemen tindakan ({procedureTeeth.length})
                                         </Button>
+                                        {!toothSelectionMode && editable && (
+                                            <Button
+                                                className="sm:ml-auto"
+                                                size="sm"
+                                                type="button"
+                                                variant="secondary"
+                                                onClick={() => {
+                                                    setCalculusInitialTooth('');
+                                                    setEditingCalculusGroup(null);
+                                                    setCalculusCoverageOpen(true);
+                                                }}
+                                            >
+                                                Cakupan kalkulus
+                                            </Button>
+                                        )}
                                     </div>
                                     {procedureTeeth.length > 0 && (
                                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1131,6 +1030,12 @@ export function DentalExamWorkspace({
                                                             onSelectExisting={(recorded) => {
                                                                 if (selectTooth(recorded.toothFdi, recorded)) setFindingDialogOpen(true);
                                                             }}
+                                                            onCalculusCoverage={() => {
+                                                                setFindingDialogOpen(false);
+                                                                setCalculusInitialTooth(selectedTooth);
+                                                                setEditingCalculusGroup(null);
+                                                                setCalculusCoverageOpen(true);
+                                                            }}
                                                             onFindingChange={(code) => {
                                                                 setFindingCode(code);
                                                                 setFindingDetails({});
@@ -1154,7 +1059,7 @@ export function DentalExamWorkspace({
                                                                 setFindingPending(true);
                                                             }}
                                                         />
-                                                        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-700">
+                                                        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4">
                                                             {selectedTooth && (
                                                                 <Button
                                                                     type="button"
@@ -1183,8 +1088,18 @@ export function DentalExamWorkspace({
                                                 </DialogContent>
                                             </Dialog>
                                         )}
+                                        <DentalCalculusCoverageDialog
+                                            open={editable && calculusCoverageOpen}
+                                            onOpenChange={(open) => { setCalculusCoverageOpen(open); if (!open) setEditingCalculusGroup(null); }}
+                                            visitId={visit.id}
+                                            teeth={dentalOptions.teeth}
+                                            findings={odontogram}
+                                            findingLabels={dentalOptions.findings}
+                                            currentTooth={calculusInitialTooth}
+                                            editGroup={editingCalculusGroup}
+                                        />
 
-                                        <section className="space-y-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-700" aria-labelledby="dental-recorded-findings-title">
+                                        <section className="space-y-2.5 border-t border-neutral-200 pt-4" aria-labelledby="dental-recorded-findings-title">
                                             <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-findings-title">
                                                 Temuan odontogram tercatat ({odontogram.length})
                                             </h4>
@@ -1200,78 +1115,27 @@ export function DentalExamWorkspace({
                                                             </TableRow>
                                                         </TableHeader>
                                                         <TableBody>
-                                                            {odontogram.length > 0 ? (
-                                                                odontogram.map((finding) => (
-                                                                    <TableRow key={`${finding.toothFdi}-${finding.surface}-${finding.findingCode}`}>
-                                                                        <TableCell className="align-top text-center font-semibold tabular-nums">
-                                                                            <Button
-                                                                                variant="link"
-                                                                                size="sm"
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true);
-                                                                                }}
-                                                                                aria-label={`Pilih gigi ${finding.toothFdi}, permukaan ${finding.surface}`}
-                                                                            >
-                                                                                {finding.toothFdi}
-                                                                            </Button>
-                                                                        </TableCell>
-                                                                        <TableCell className="align-top text-center text-xs">
-                                                                            {toothSurfaceLabel(finding.toothFdi, finding.surface)}
-                                                                        </TableCell>
-                                                                        <TableCell className="align-top whitespace-normal text-left text-xs [overflow-wrap:anywhere]">
-                                                                            <p className="font-medium text-neutral-900">
-                                                                                {dentalOptions.findings[finding.findingCode] ?? finding.findingCode}
-                                                                            </p>
-                                                                            {finding.detailSummary && (
-                                                                                <p className="mt-1 whitespace-pre-wrap text-neutral-600">
-                                                                                    {finding.detailSummary}
-                                                                                </p>
-                                                                            )}
-                                                                            {finding.notes && (
-                                                                                <p className="mt-0.5 text-neutral-600">{finding.notes}</p>
-                                                                            )}
-                                                                        </TableCell>
-                                                                        <TableCell className="px-2 align-top text-center">
-                                                                            {editable && (
-                                                                                <div className="flex items-center justify-center gap-1">
-                                                                                <ActionButton
-                                                                                    action="edit"
-                                                                                    label={`Edit temuan gigi ${finding.toothFdi}`}
-                                                                                    onClick={() => {
-                                                                                        if (selectTooth(finding.toothFdi, finding)) setFindingDialogOpen(true);
-                                                                                    }}
-                                                                                    type="button"
-                                                                                />
-                                                                                <ActionButton
-                                                                                    action="delete"
-                                                                                    label={`Hapus temuan gigi ${finding.toothFdi}`}
-                                                                                    onClick={() =>
-                                                                                        confirmReason(
-                                                                                            'Batalkan temuan gigi ini? Catatan asli tetap tersimpan.',
-                                                                                            (reason) =>
-                                                                                                router.delete(
-                                                                                                    `/pelayanan/pemeriksaan/${visit.id}/odontogram`,
-                                                                                                    {
-                                                                                                        data: {
-                                                                                                            tooth_fdi: finding.toothFdi,
-                                                                                                            surface: finding.surface,
-                                                                                                            reason,
-                                                                                                        },
-                                                                                                        preserveScroll: true,
-                                                                                                    },
-                                                                                                ),
-                                                                                            'Batalkan temuan',
-                                                                                            'Alasan pembatalan',
-                                                                                            1,
-                                                                                        )
-                                                                                    }
-                                                                                    type="button"
-                                                                                />
+                                                            {recordedFindingEntries.length > 0 ? (
+                                                                recordedFindingEntries.map((entry) => entry.kind === 'finding' ? renderFindingRow(entry.finding) : (
+                                                                    <Fragment key={entry.id}>
+                                                                        <TableRow>
+                                                                            <TableCell className="align-top text-center text-xs font-semibold tabular-nums">{formatDentalToothRanges(entry.findings.map((finding) => finding.toothFdi))}</TableCell>
+                                                                            <TableCell className="align-top text-center text-xs">Seluruh gigi</TableCell>
+                                                                            <TableCell className="align-top text-left text-xs"><span className="font-medium text-neutral-900">Kalkulus / karang gigi</span><Badge className="ml-2" variant="secondary">{entry.findings.length} gigi</Badge></TableCell>
+                                                                            <TableCell className="px-2 align-top text-center">
+                                                                                <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                                                                    <ActionButton action="detail" label={expandedCalculusGroups.includes(entry.id) ? 'Tutup rincian kalkulus' : 'Lihat rincian kalkulus'} aria-expanded={expandedCalculusGroups.includes(entry.id)} onClick={() => setExpandedCalculusGroups((current) => current.includes(entry.id) ? current.filter((id) => id !== entry.id) : [...current, entry.id])} />
+                                                                                    {editable && <ActionButton action="edit" label="Ubah cakupan kalkulus" onClick={() => { setEditingCalculusGroup({ id: entry.id, teeth: entry.findings.map((finding) => finding.toothFdi) }); setCalculusCoverageOpen(true); }} />}
+                                                                                    {editable && <ActionButton action="delete" label="Hapus kelompok kalkulus" onClick={() => confirmReason(
+                                                                                        `Batalkan kelompok kalkulus pada ${entry.findings.length} gigi? Riwayat setiap temuan tetap tersimpan.`,
+                                                                                        (reason) => router.post(`/pelayanan/pemeriksaan/${visit.id}/odontogram/cakupan-kalkulus`, { scope: 'selected', group_id: entry.id, delete_group: true, reason }, { preserveScroll: true }),
+                                                                                        'Hapus kelompok', 'Alasan pembatalan', 1,
+                                                                                    )} />}
                                                                                 </div>
-                                                                            )}
-                                                                        </TableCell>
-                                                                    </TableRow>
+                                                                            </TableCell>
+                                                                        </TableRow>
+                                                                        {expandedCalculusGroups.includes(entry.id) && entry.findings.map((finding) => renderFindingRow(finding, true))}
+                                                                    </Fragment>
                                                                 ))
                                                             ) : (
                                                                 <TableRow className="hover:bg-transparent">
@@ -1291,7 +1155,7 @@ export function DentalExamWorkspace({
                                         </section>
                                     </div>
                                 </div>
-                                <div className="space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
+                                <div className="space-y-4 border-t border-neutral-200 pt-4">
                                 <Field htmlFor="dental-odontogram-summary" label="Ringkasan odontogram" error={examForm.errors.ringkasan_odontogram}>
                                     <Textarea
                                         id="dental-odontogram-summary"
@@ -1339,7 +1203,7 @@ export function DentalExamWorkspace({
                                                 </span>
                                                 <div className="min-w-0 space-y-1">
                                                     <CardTitle>Resep obat</CardTitle>
-                                                    <CardDescription>Tambahkan terapi obat minum klinik atau resep luar.</CardDescription>
+                                                    <CardDescription>Resep tidak wajib. Tambahkan terapi obat klinik atau resep luar bila diperlukan.</CardDescription>
                                                 </div>
                                             </div>
                                             <Badge variant={visit.prescription.items.length > 0 ? 'complete' : 'secondary'}>
@@ -1348,7 +1212,8 @@ export function DentalExamWorkspace({
                                         </div>
                                     </CardHeader>
                                     <CardContent className="space-y-4">
-                                        {editable && (
+                                        {editable && !prescriptionFormOpen && <Button type="button" size="sm" variant="secondary" onClick={() => setPrescriptionFormOpen(true)}><Plus className="size-4" />Tambah obat bila perlu</Button>}
+                                        {editable && prescriptionFormOpen && (
                                             <form className="space-y-4" onSubmit={submitPrescription}>
                                                 <div className="flex items-center gap-2">
                                                     <Button
@@ -1407,7 +1272,7 @@ export function DentalExamWorkspace({
                                                                     />
                                                                 </Field>
                                                             </div>
-                                                            <div className="min-w-0">
+                                                            <div className="min-w-0 sm:col-span-2">
                                                                 <Field error={rxForm.errors.satuan} htmlFor="dental-rx-unit" label="Satuan">
                                                                     <Input
                                                                         id="dental-rx-unit"
@@ -1499,7 +1364,7 @@ export function DentalExamWorkspace({
                                                         size="sm"
                                                         variant="secondary"
                                                         disabled={rxForm.processing}
-                                                        onClick={() => rxForm.reset()}
+                                                        onClick={() => { rxForm.reset(); setPrescriptionFormOpen(false); }}
                                                     >
                                                         Batal
                                                     </Button>
@@ -1676,7 +1541,7 @@ export function DentalExamWorkspace({
                                 </div>
                             </section>
                             {Boolean(visit.cancelledDraftEntries?.length) && (
-                                <details className="group/disclosure space-y-3 border-t border-neutral-200 pt-4 text-sm dark:border-neutral-700">
+                                <details className="group/disclosure space-y-3 border-t border-neutral-200 pt-4 text-sm">
                                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                                         <span>Riwayat pembatalan entri draf ({visit.cancelledDraftEntries?.length})</span>
                                         {disclosureToggle}
@@ -1766,16 +1631,14 @@ export function DentalExamWorkspace({
                                         'Odontogram',
                                         [
                                             examForm.data.ringkasan_odontogram,
-                                            ...odontogram.map((item) =>
-                                                [
-                                                    `Gigi ${item.toothFdi} (${item.surface})`,
-                                                    dentalOptions.findings[item.findingCode],
-                                                    item.detailSummary,
-                                                    item.notes,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · '),
-                                            ),
+                                            ...recordedFindingEntries.map((entry) => entry.kind === 'calculus-group'
+                                                ? `Kalkulus / karang gigi · ${formatDentalToothRanges(entry.findings.map((item) => item.toothFdi))} (${entry.findings.length} gigi)`
+                                                : [
+                                                    `Gigi ${entry.finding.toothFdi} (${entry.finding.surface})`,
+                                                    dentalOptions.findings[entry.finding.findingCode],
+                                                    entry.finding.detailSummary,
+                                                    entry.finding.notes,
+                                                ].filter(Boolean).join(' · ')),
                                         ]
                                             .filter(Boolean)
                                             .join('\n'),
@@ -1879,7 +1742,7 @@ export function DentalExamWorkspace({
                         <DialogTitle>Ringkasan pengkajian perawat gigi</DialogTitle>
                         <DialogDescription>Acuan pengkajian awal untuk pemeriksaan dokter.</DialogDescription>
                     </DialogHeader>
-                    {nurseReference}
+                    {nurseReference('nurse-assessment-summary-dialog')}
                     {Boolean(visit.attachments?.length || visit.attachmentArchive?.length) && (
                         <VisitAttachments archive={visit.attachmentArchive} attachments={visit.attachments} disabled />
                     )}

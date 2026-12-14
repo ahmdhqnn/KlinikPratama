@@ -62,7 +62,7 @@ interface Props {
 export function RegisteredPatientForm({ clinics, clinicServices, today, doctorsUrl, initialPatient = null, internalReferral, clinicLocked = false, scopedClinicId = null }: Props) {
     const form = useForm<PatientForm>({
         ...(internalReferral ? { rujukan_internal_id: internalReferral.id } : {}),
-        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', tanggal: today, catatan: '',
+        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', tanggal: today, estimated_arrival_time: '', catatan: '',
     });
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<PatientResult[]>([]);

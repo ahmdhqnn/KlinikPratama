@@ -23,6 +23,7 @@ interface Visit {
     serviceId: number | null;
     doctorId: number | null;
     date: string;
+    estimatedArrivalTime?: string | null;
     patientType: string;
     notes: string | null;
 }
@@ -48,6 +49,7 @@ export default function VisitForm({ patient, visit, patients, patientSearchUrl, 
         layanan_poli_id: visit?.serviceId?.toString() ?? '',
         dokter_id: visit?.doctorId?.toString() ?? '',
         tanggal: visit?.date ?? today,
+        estimated_arrival_time: visit?.estimatedArrivalTime ?? '',
         jenis_pasien: visit?.patientType ?? (patient ? 'lama' : 'baru'),
         catatan: visit?.notes ?? '',
     });

@@ -13,12 +13,14 @@ export function DentalConditionChoices({
     findingCode,
     disabled,
     onSelect,
+    onCalculusCoverage,
 }: {
     findings: Record<string, string>;
     wholeToothFindings?: string[];
     findingCode: string;
     disabled: boolean;
     onSelect: (code: string) => void;
+    onCalculusCoverage?: () => void;
 }) {
     const renderChoices = (whole: boolean) => (
         <div role="group" aria-label={whole ? 'Kondisi seluruh gigi' : 'Kondisi permukaan gigi'} className="grid gap-2 sm:grid-cols-2">
@@ -32,7 +34,13 @@ export function DentalConditionChoices({
                         disabled={disabled}
                         variant="secondary"
                         className={`h-auto min-h-11 w-full justify-start whitespace-normal px-3 py-2.5 text-left font-medium ${findingCode === code ? dentalSelectedButtonClassName : ''}`}
-                        onClick={() => onSelect(toggleDentalCondition(findingCode, code))}
+                        onClick={() => {
+                            if (code === 'calculus' && onCalculusCoverage) {
+                                onCalculusCoverage();
+                                return;
+                            }
+                            onSelect(toggleDentalCondition(findingCode, code));
+                        }}
                     >
                         <span className="size-3 shrink-0 rounded-full border border-neutral-300" style={{ backgroundColor: findingColors[code] ?? 'var(--clinic-surface)' }} />
                         {label}

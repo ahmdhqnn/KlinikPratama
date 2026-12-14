@@ -51,7 +51,8 @@ test('dental audit: stepper starts on SOAP and shows only one panel after starti
     assert.match(html, /Catatan Klinis \(SOAP\)/);
     for (const field of ['dental-anamnesis', 'dental-objective', 'dental-assessment', 'dental-notes', 'dental-diagnosis-preset']) assert.ok(ids.includes(field));
     assert.match(html, /Input manual/);
-    assert.match(html, /dental-rx-signa[^>]*><\/textarea>|id="dental-rx-signa"[^>]*value=""/);
+    assert.match(html, /Tambah obat bila perlu/);
+    assert.doesNotMatch(html, /id="dental-rx-signa"/);
     props.visit.examination.findingDraft = { tooth_fdi: '46', surfaces: ['O'], finding_code: 'caries', notes: 'Draf belum dikonfirmasi' };
     const restored = await renderPage('pelayanan/pemeriksaan/show', props);
     assert.match(restored, /aria-current="step" aria-controls="section-odontogram"/);
@@ -75,6 +76,43 @@ test('dental audit: SOAP has five sections and never copies the nurse objective'
     assert.doesNotMatch(html, /max-w-6xl/);
     assert.match(html, /Ringkasan pengkajian/);
     assert.doesNotMatch(html, /Lokasi gigi \/ rahang|Gunakan Gigi/);
+});
+
+test('dental clinical controls show nurse subjective prefill, explicit primary action and consistent dividers', async () => {
+    const props = examinationProps('gigi');
+    props.initialTab = 'anamnesis';
+    props.visit.examination.anamnesis = null;
+    props.visit.examinationFormDefaults.anamnesis = 'Keluhan menurut pengkajian perawat: Kontrol karang gigi. Skala nyeri: 0/10.';
+    props.visit.diagnoses.push({ id: 2, code: 'K03.6', name: 'Kalkulus gigi', type: 'tambahan' });
+    const clinical = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(clinical, /Kontrol karang gigi\. Skala nyeri: 0\/10/);
+    assert.match(clinical, /Draf dari pengkajian perawat\. Konfirmasi dan sesuaikan dengan pasien sebelum disimpan\./);
+    assert.match(clinical, /Jadikan utama/);
+    assert.doesNotMatch(clinical, /lucide-star/);
+    assert.match(clinical, /id="section-diagnosa"[^>]*border-t border-neutral-200/);
+
+    props.initialTab = 'tindakan';
+    props.visit.treatments = [{ id: 12, name: 'Pembersihan Karang Gigi', code: '96.54', quantity: 1, toothFdi: null, dentalRegion: 'RA', note: null, executionRole: 'dokter', inlineConsentUrl: '/consent-inline/12', consent: { decision: 'unreviewed', currentId: null, planMatches: false, requiredReview: true, effectiveMode: 'oral', url: '/consent/12' } }];
+    const treatment = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(treatment, /Setuju lisan/);
+    assert.doesNotMatch(treatment, /dark:border-neutral-700/);
+});
+
+test('dental RME groups coverage calculus with expandable tooth detail and keeps individual findings', async () => {
+    const { OdontogramRecord } = await server.ssrLoadModule('/resources/js/components/odontogram/odontogram-record.tsx');
+    const findings = ['11', '12', '13'].map((toothFdi) => ({ toothFdi, surface: 'W', findingCode: 'calculus', notes: null, details: { coverage_group_id: 'group-test' } }));
+    findings.push({ toothFdi: '21', surface: 'O', findingCode: 'caries', notes: 'Kavitas uji', details: {} });
+    const html = renderToString(createElement(OdontogramRecord, { grouped: true, findings, findingLabels: { calculus: 'Kalkulus / karang gigi', caries: 'Karies' }, children: null }));
+    assert.equal((html.match(/<details\b/g) ?? []).length, 1);
+    const summary = html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0] ?? '';
+    for (const value of ['Kalkulus / karang gigi', '11–13']) assert.ok(summary.includes(value), value);
+    assert.match(summary, /3[\s\S]*?gigi/);
+    assert.match(summary, /justify-between/);
+    assert.match(summary, /group-open\/disclosure:hidden[^>]*>Buka<\/span>/);
+    assert.match(summary, /group-open\/disclosure:inline[^>]*>Tutup<\/span>/);
+    assert.match(summary, /aria-hidden="true"/);
+    assert.match(html, /Karies/);
+    assert.match(html, /Kavitas uji/);
 });
 
 test('dental audit: surface chart uses all 52 FDI teeth and colors each recorded surface', async () => {
@@ -2343,8 +2381,9 @@ test('current dental workflow keeps recorded notes in the SOAP and treatment lis
     assert.match(treatment, /Tindakan uji/);
     assert.match(treatment, /Catatan tindakan tersimpan/);
     assert.match(treatment, /Gigi 46\(O\)/);
-    assert.match(treatment, /Resep klinik/);
-    assert.match(treatment, /Resep luar/);
+    assert.match(treatment, /Resep tidak wajib/);
+    assert.match(treatment, /Tambah obat bila perlu/);
+    assert.doesNotMatch(treatment, /id="dental-rx-med"|id="dental-rx-signa"/);
     assert.doesNotMatch(html, /role="tablist"|data-value="diagnosa"|data-value="tindakan"|id="pemeriksaan_fisik"/);
 });
 
@@ -2353,12 +2392,46 @@ test('current dental draft keeps diagnosis entry collapsed and empty treatment o
     assert.match(htmlElementById(html, 'section-diagnosa'), /Cari ICD-10/);
     assert.match(htmlElementById(html, 'section-diagnosa'), /Input manual/);
     assert.doesNotMatch(htmlElementById(html, 'section-diagnosa'), /id="dental-diag-name"|>Tambah diagnosis<\/button>/);
-    for (const label of ['Tambah tindakan', 'Tambah ke resep']) {
-        assert.match(submitButtonMarkup(html, label), /disabled=""/, label);
-    }
+    assert.match(submitButtonMarkup(html, 'Tambah tindakan'), /disabled=""/);
+    assert.match(html, /Tambah obat bila perlu/);
+    assert.doesNotMatch(html, /Tambah ke resep|id="dental-rx-med"/);
     const draftActions = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].filter(([button]) => button.includes('Simpan draf'));
     assert.equal(draftActions.length, 1);
     assert.doesNotMatch(html, /Simpan anamnesis|Simpan pemeriksaan fisik|Simpan diagnosis banding|Simpan resep luar/);
+});
+
+test('mass calculus findings use one expandable row while individual findings stay separate', async () => {
+    const groupId = '11111111-1111-4111-8111-111111111111';
+    const props = examinationProps('gigi');
+    props.initialTab = 'odontogram';
+    props.visit.odontogram = [
+        { toothFdi: '11', surface: 'W', findingCode: 'calculus', details: { coverage_group_id: groupId }, notes: null },
+        { toothFdi: '12', surface: 'W', findingCode: 'calculus', details: { coverage_group_id: groupId }, notes: null },
+        { toothFdi: '46', surface: 'O', findingCode: 'caries', notes: 'Temuan satuan' },
+    ];
+    const html = await renderPage('pelayanan/pemeriksaan/show', props);
+    const table = html.match(/<table[^>]*aria-label="Tabel temuan odontogram"[\s\S]*?<\/table>/)?.[0] ?? '';
+    assert.match(html, /<button[^>]*>Cakupan kalkulus<\/button>/);
+    assert.match(table, /11–12/);
+    assert.match(table, /2[\s\S]{0,30}gigi/);
+    assert.match(table, /aria-label="Lihat rincian kalkulus"/);
+    assert.match(table, /aria-label="Ubah cakupan kalkulus"/);
+    assert.match(table, /aria-label="Hapus kelompok kalkulus"/);
+    assert.doesNotMatch(table, />Lihat rincian<|>Ubah cakupan<|>Hapus kelompok</);
+    assert.match(table, /Temuan satuan/);
+    assert.doesNotMatch(table, /Hapus temuan gigi 11|Hapus temuan gigi 12/);
+    assert.match(html, /Kalkulus \/ karang gigi · 11–12 \(2 gigi\)/);
+    assert.doesNotMatch(html, /Gigi 11 \(W\) · Kalkulus/);
+    const { formatDentalToothRanges } = await server.ssrLoadModule('/resources/js/lib/dental-calculus-group.ts');
+    assert.equal(formatDentalToothRanges(['55', '12', '11', '54', '21']), '11–12, 21, 54–55');
+});
+
+test('dental waiting screen restores the established header and assessment card order', async () => {
+    const html = await renderPage('pelayanan/pemeriksaan/show', examinationProps('gigi', { examination: null }));
+    assert.match(html, /Pemeriksaan poli gigi dan mulut/);
+    assert.match(html, /id="nurse-assessment-summary" class="[^"]*rounded-lg bg-neutral-50/);
+    assert.match(html, /group-open\/disclosure:hidden">Buka/);
+    assert.ok(html.indexOf('Pengkajian awal sudah selesai') < html.indexOf('id="nurse-assessment-summary"'));
 });
 
 test('finalized dental history never restores the retired editor or offers a second finalization', async () => {
@@ -2425,7 +2498,7 @@ test('doctor handover shows only entered nursing answers and measured values', a
     assert.match(handover.match(/<details[^>]*>/)?.[0] ?? '', / open(?:=|>)/);
     assert.match(handover, /grid min-w-0 grid-cols-1 gap-4/);
     assert.match(handover, /Pengkajian tambahan/);
-    assert.match(html, /aria-label="Tutup informasi pemeriksaan"/);
+    assert.doesNotMatch(html, /aria-label="Tutup informasi pemeriksaan"/);
 });
 
 test('dental claim and integrity failures do not expose editable correction actions', async () => {
@@ -2740,7 +2813,8 @@ test('confirmed absence is displayed explicitly while real inherited histories r
     assert.match(history.match(/<button\b[^>]*id="riwayat-keluarga-none"[^>]*>/)?.[0], /aria-checked="false"/);
     assert.doesNotMatch(history.match(/<button\b[^>]*id="riwayat-keluarga-none"[^>]*>/)?.[0], /\sdisabled(?:=|\s|>)/);
     assert.match(history, /id="riwayat-alergi-dokter"[^>]*>Penisilin<\/textarea>/);
-    assert.match(html, /Peringatan alergi/);
+    assert.match(html, /Konteks klinis pasien/);
+    assert.match(html, /Penisilin/);
 });
 
 
@@ -4117,14 +4191,14 @@ for (const canClaim of [false, true]) {
         assert.match(html, />Menunggu pemeriksaan</);
         assert.match(html, /Mulai pemeriksaan<\/button>/);
         assert.match(html, /Klik Mulai pemeriksaan saat Anda mulai memeriksa pasien/);
-        assert.match(html, /<fieldset[^>]*disabled=""/);
+        assert.doesNotMatch(html, /id="pemeriksaan-sections"|<fieldset[^>]*disabled=""/);
         assert.doesNotMatch(html, />Sedang diperiksa<|>Ambil kunjungan</);
     });
 }
 
 test('started examinations show their active progress and no longer offer a start button', async () => {
     const html = await renderPage('pelayanan/pemeriksaan/show', examinationProps('umum'));
-    assert.match(html, />Sedang diperiksa</);
+    assert.match(html, /aria-label="Konteks klinis pasien"/);
     assert.doesNotMatch(html, /Mulai pemeriksaan<\/button>/);
     assert.match(html, /<fieldset class="[^"]*">/);
 });
@@ -4963,14 +5037,14 @@ test('printing leaves an already closed label window alone', async () => {
 
 for (const service of ['umum', 'gigi']) {
     test(`${service} doctor receives shared nursing handover without repeated entry`, async () => {
-        const props = examinationProps(service, service === 'gigi' ? { examination: null } : {});
+        const props = examinationProps(service, { examination: null });
         props.visit.screening = { dentalPainTriggers: [], dentalMedicalRisks: [], dentalInfectionHistory: [], ...props.visit.screening, summary: {
             'Masalah / kebutuhan teridentifikasi': 'Perlu bantuan mobilisasi',
             'Tindakan awal sesuai kewenangan': 'Dibantu duduk, pasien nyaman',
             'Tindak lanjut serah terima': 'Disampaikan kepada dokter pukul 09.15',
         } };
         const html = await renderPage('pelayanan/pemeriksaan/show', props);
-        assert.match(html, service === 'gigi' ? /Ringkasan pengkajian awal perawat/ : /Ringkasan dan serah terima perawat/);
+        assert.match(html, /Ringkasan pengkajian awal perawat/);
         assert.match(html, /Disampaikan kepada dokter pukul 09.15/);
         assert.doesNotMatch(html, /id="general-handover_follow_up"/);
     });
@@ -4990,6 +5064,44 @@ test('dental handover preserves nursing notes in the reference and keeps the exa
     const started = await renderPage('pelayanan/pemeriksaan/show', props);
     assert.match(started, /Ringkasan pengkajian/);
     assert.doesNotMatch(started, /id="nurse-assessment-summary"|Tampilkan acuan perawat|Sembunyikan acuan perawat/);
+});
+
+test('both clinics keep pre-start work focused on the patient and nurse handover', async () => {
+    for (const clinic of ['umum', 'gigi']) {
+        const props = examinationProps(clinic, { examination: null });
+        props.visit.screening = {
+            dentalPainTriggers: [], dentalMedicalRisks: [], dentalInfectionHistory: [],
+            complaint: 'Keluhan pasien', systolic: 122, diastolic: 79, pulse: 90, temperature: 36,
+            allergyHistory: 'Tidak ada alergi', dentalNotes: 'Konfirmasi keluhan sebelum pemeriksaan',
+            summary: { 'Catatan verifikasi alergi': 'Riwayat alergi sudah dikonfirmasi perawat' },
+        };
+        const html = await renderPage('pelayanan/pemeriksaan/show', props);
+        assert.match(html, /Identitas pasien dan kunjungan/);
+        assert.match(html, /Ringkasan pengkajian awal perawat/);
+        assert.match(html, /Catatan penting dari perawat/);
+        assert.match(html, /Menunggu pemeriksaan/);
+        assert.match(html, /Pengkajian awal sudah selesai/);
+        assert.ok(html.indexOf('Menunggu pemeriksaan') < html.indexOf('Ringkasan pengkajian awal perawat'));
+        assert.doesNotMatch(html, /aria-label="Konteks klinis pasien"/);
+        assert.doesNotMatch(html, /id="pemeriksaan-sections"|Resep obat klinik/);
+        assert.doesNotMatch(html, /Gol\. Belum diketahui/);
+    }
+});
+
+test('general doctor keeps the nurse reference out of the started examination until requested', async () => {
+    const html = await renderPage('pelayanan/pemeriksaan/show', examinationProps('umum'));
+    assert.match(html, /Ringkasan pengkajian/);
+    assert.match(html, /id="pemeriksaan-sections"/);
+    assert.doesNotMatch(html, /id="nurse-assessment-summary"|id="nurse-assessment-summary-dialog"/);
+});
+
+test('dashboard statistic cards reserve the same height when descriptions wrap', async () => {
+    const { StatCard } = await server.ssrLoadModule('/resources/js/components/dashboard/stat-card.tsx');
+    const props = { label: 'Total kunjungan', value: 23, description: 'Kunjungan selesai hari ini', icon: createElement('span'), iconClassName: 'bg-neutral-100' };
+    const short = renderToString(createElement(StatCard, props));
+    const wrapped = renderToString(createElement(StatCard, { ...props, description: 'Kunjungan dokter yang menunggu atau sedang diperiksa pasien pada hari ini' }));
+    assert.match(short, /min-h-\[9\.5rem\]/);
+    assert.match(wrapped, /min-h-\[9\.5rem\]/);
 });
 
 
@@ -6228,4 +6340,37 @@ test('odontogram procedure events synchronize chips, editable per-tooth prefill 
     const keywords = find(node => node.props?.id === 'dental-proc-selected').props.options[0].keywords;
     assert.match(keywords, /tambalan/);
     assert.match(keywords, /komposit/);
+});
+
+test('visit time correction stays collapsed outside the registration form', async () => {
+    const html = await renderPage('pelayanan/kunjungan/show', {
+        visit: { ...visitDetail, arrivalTime: '09:00', arrivalDateTime: '14/12/2026 09:00', registeredAt: '14/12/2026 09:00' },
+        backUrl: '/pendaftaran/kunjungan-per-poli',
+        permissions: { editVisit: true, viewRme: false, processScreening: false },
+        links: { edit: '/edit', patient: null, screening: null, medicalRecord: null, arrivalCorrection: '/arrival' },
+    });
+    assert.match(html, /<details[^>]*><summary/);
+    assert.doesNotMatch(html, /<details[^>]*\sopen/);
+    assert.match(html, /Sesuaikan waktu kedatangan jika diperlukan/);
+    assert.match(html, /Alasan penyesuaian/);
+    assert.match(html.replaceAll('<!-- -->', ''), /14\/12\/2026 09:00 WIB/);
+});
+
+test('dental estimated arrival is optional and general registration has no manual arrival input', async () => {
+    const { VisitFields } = await server.ssrLoadModule('/resources/js/components/pendaftaran/visit-fields.tsx');
+    const props = {
+        clinics: [{ id: 1, name: 'Poli Gigi', type: 'gigi' }], today: '2026-12-14', doctorsUrl: '/doctors',
+        values: { tanggal: '2026-12-14', poliklinik_id: '1', layanan_poli_id: '', dokter_id: '', catatan: '', estimated_arrival_time: '' },
+        errors: {}, onChange: () => {},
+    };
+    const dental = renderToString(createElement(VisitFields, props));
+    const input = dental.match(/<input[^>]*id="estimated-arrival-time"[^>]*>/)?.[0];
+    assert.ok(input);
+    assert.match(dental, /Perkiraan jam kedatangan/);
+    assert.doesNotMatch(dental, /Perkiraan jam kedatangan \(opsional\)/i);
+    assert.match(dental, /class="[^"]*md:col-span-2[^"]*"[^>]*>[\s\S]{0,300}<label[^>]*for="estimated-arrival-time"/);
+    assert.doesNotMatch(input, /required|aria-required="true"/);
+    assert.match(dental, /Pelayanan tetap mengikuti antrean dan prioritas klinis/);
+    const general = renderToString(createElement(VisitFields, { ...props, clinics: [{ id: 1, name: 'Poli Umum', type: 'umum' }] }));
+    assert.doesNotMatch(general, /estimated-arrival-time|arrival-correction/);
 });

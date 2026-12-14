@@ -44,7 +44,14 @@ class ProtectClinicalInformation
                         Gate::authorize('viewClinical', $visit);
                     }
                 } catch (AuthorizationException $exception) {
-                    app(ClinicalAuditRecorder::class)->record($request, 'access.denied', metadata: ['outcome' => 'denied', 'service' => $service]);
+                    $visit = $request->route('kunjungan');
+                    app(ClinicalAuditRecorder::class)->record($request, 'access.denied',
+                        $visit instanceof Kunjungan ? $visit->pasien_id : null,
+                        $visit instanceof Kunjungan ? $visit->id : null,
+                        ['outcome' => 'denied', 'service' => $service]);
+                    if (in_array($service, ['screening', 'examination', 'nursing', 'pharmacy'], true)) {
+                        app(AuditAdminAssistanceFailures::class)->recordFailure($request, 403);
+                    }
                     throw $exception;
                 }
             }

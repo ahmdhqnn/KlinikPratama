@@ -10,6 +10,7 @@ interface Ticket {
     queueNumber: number;
     visitNumber: string;
     date: string;
+    estimatedArrivalTime?: string | null;
     patient: string;
     medicalRecordNumber: string;
     clinic: string;
@@ -61,6 +62,7 @@ export default function QueueTicket({
                     </section>
                     <dl className="divide-y divide-neutral-200 border-y border-neutral-200">
                         <TicketField label="Tanggal kunjungan" value={ticket.date} />
+                        {ticket.estimatedArrivalTime && <TicketField label="Perkiraan kedatangan" value={ticket.estimatedArrivalTime} />}
                         <TicketField label="Nama pasien" value={ticket.patient} />
                         <TicketField label="No. rekam medis" value={ticket.medicalRecordNumber} />
                         <TicketField label="Poliklinik" value={ticket.clinic} />

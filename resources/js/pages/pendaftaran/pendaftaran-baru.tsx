@@ -68,7 +68,7 @@ export default function NewPatientRegistration({ clinics, clinicServices, today,
     const defaultData: PatientForm = {
         registration_type: 'directory', kepesertaan_id: '', nama: '', nik: '', nip: '', unit_kerja: '', tempat_lahir: '', tanggal_lahir: '', jenis_kelamin: '', golongan_darah: '',
         agama: '', telepon: '', alamat: '', rt: '', rw: '', kelurahan: '', kecamatan: '',
-        riwayat_alergi: '', poliklinik_id: (scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', tanggal: today, catatan: '',
+        riwayat_alergi: '', poliklinik_id: (scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', tanggal: today, estimated_arrival_time: '', catatan: '',
         general_consent_confirmed: '', general_consent_version: generalConsent?.version ?? '', general_consent_relationship: 'patient',
         general_consent_representative: '', general_consent_authority: '', satusehat_sharing_decision: 'undocumented',
     };

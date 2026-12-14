@@ -760,7 +760,7 @@ class RegistrationRoleTest extends TestCase
             'tanggal' => today(),
             'status' => 'selesai',
         ]);
-        $pemeriksaan = Pemeriksaan::create(['kunjungan_id' => $kunjungan->id]);
+        $pemeriksaan = Pemeriksaan::create(['kunjungan_id' => $kunjungan->id, 'status' => 'selesai']);
         Diagnosa::create([
             'pemeriksaan_id' => $pemeriksaan->id,
             'kode_icd10' => 'R50.9',

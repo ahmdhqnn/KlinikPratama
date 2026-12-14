@@ -3,13 +3,18 @@
 namespace Tests\Feature;
 
 use App\ClinicalAuditRecorder;
+use App\Exports\OperationalReportExport;
+use App\Models\Kunjungan;
 use App\Models\Nakes;
+use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Maatwebsite\Excel\Facades\Excel;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -67,6 +72,39 @@ class AdminActivityLogTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('events.total', 17)->where('events.currentPage', 2)->has('events.data', 2));
         $this->get(route('admin.log-aktivitas', ['q' => "' OR 1=1 --"]))->assertInertia(fn (Assert $page) => $page->where('events.total', 0));
         $this->get(route('admin.log-aktivitas', ['dari' => '2026-11-19', 'sampai' => '2026-11-18']))->assertSessionHasErrors(['dari', 'sampai']);
+    }
+
+    public function test_log_search_matches_visit_number_and_uuid_request_id_without_database_type_errors(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $clinic = Poliklinik::create(['kode' => 'AUD-SEARCH', 'nama' => 'Poli Audit', 'jenis' => 'gigi', 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'RM-AUD-SEARCH', 'nama' => 'Pasien Uji Audit']);
+        $visit = Kunjungan::create([
+            'no_kunjungan' => 'KNJ-AUDIT-SEARCH-001',
+            'pasien_id' => $patient->id,
+            'poliklinik_id' => $clinic->id,
+            'tanggal' => today(),
+            'status' => 'menunggu',
+        ]);
+        $requestId = (string) Str::uuid();
+        DB::table('clinical_audit_events')->insert([
+            'actor_id' => $admin->id,
+            'actor_role' => $admin->role,
+            'kunjungan_id' => $visit->id,
+            'action' => 'visit.registered',
+            'request_id' => $requestId,
+            'occurred_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.log-aktivitas', ['q' => 'KNJ-AUDIT-SEARCH-001']))
+            ->assertInertia(fn (Assert $page) => $page->where('events.total', 1)->where('events.data.0.visitNumber', 'KNJ-AUDIT-SEARCH-001'));
+        $this->get(route('admin.log-aktivitas', ['q' => $requestId]))
+            ->assertInertia(fn (Assert $page) => $page->where('events.total', 1)->where('events.data.0.requestId', $requestId));
+        $this->get(route('admin.log-aktivitas.print', ['q' => 'KNJ-AUDIT-SEARCH-001']))
+            ->assertInertia(fn (Assert $page) => $page->has('events', 1)->where('events.0.visitNumber', 'KNJ-AUDIT-SEARCH-001'));
+        Excel::fake();
+        $this->get(route('admin.log-aktivitas.export', ['q' => $requestId]))->assertOk();
+        Excel::assertDownloaded('log-aktivitas-'.today()->toDateString().'.xlsx', fn (OperationalReportExport $export): bool => $export->query()->count() === 1);
     }
 
     #[TestWith(['dokter'])]

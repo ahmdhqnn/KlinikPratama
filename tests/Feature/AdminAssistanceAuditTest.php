@@ -8,6 +8,7 @@ use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -21,12 +22,14 @@ class AdminAssistanceAuditTest extends TestCase
         $patient = Pasien::create(['no_rm' => 'RM-AUDIT-001', 'nama' => 'Pasien Tidak Ditampilkan']);
         $clinic = Poliklinik::create(['kode' => 'AUDIT', 'nama' => 'Poli Audit', 'jenis' => 'umum', 'is_active' => true]);
         $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-AUDIT-001', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'farmasi']);
+        $requestId = (string) Str::uuid();
         DB::table('clinical_audit_events')->insert([
             'actor_id' => $admin->id,
             'actor_role' => $admin->role,
             'patient_id' => $patient->id,
             'kunjungan_id' => $visit->id,
             'action' => 'pharmacy.dispensed',
+            'request_id' => $requestId,
             'route_name' => 'pelayanan.farmasi.selesai',
             'occurred_at' => now(),
             'metadata' => json_encode(['assistance_reason' => 'Petugas farmasi sedang tidak tersedia', 'patient_note' => 'Isi klinis rahasia'], JSON_THROW_ON_ERROR),
@@ -46,6 +49,14 @@ class AdminAssistanceAuditTest extends TestCase
             ->where('events.data.0.reason', null)
             ->missing('events.data.0.metadata')
             ->missing('events.data.0.patient'));
+        $this->get(route('admin.audit-bantuan', [
+            'dari' => today()->toDateString(),
+            'sampai' => today()->toDateString(),
+            'aksi' => 'pharmacy.dispensed',
+            'q' => $requestId,
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->where('events.total', 1)
+            ->where('events.data.0.requestId', $requestId));
     }
 
     public function test_assistance_audit_is_admin_only_and_excludes_non_admin_actors(): void

@@ -6,6 +6,9 @@ Bukti: regresi DiagnosisCodingCorrectionTest + RegistrationRoleTest lulus 21/21,
 
 Implementasi memakai ekspansi JSON database atas versi terakhir, tanpa indeks turunan atau migrasi data. Draft tetap memakai baris aktif. Halaman dokter dan query bersama halaman/ekspor pendaftaran memakai EffectiveDiagnosisReport. Pemeriksaan integritas dan kedua cabang query sekarang dibatasi oleh subquery kunjungan sesuai dokter/poli/periode. Catatan rusak di luar scope tidak menghalangi laporan petugas lain. Regresi scope/integritas serta laporan lulus 26/26, 723 assertions. SQL SQLite/MySQL/PostgreSQL disediakan; pembuktian mesin selain SQLite masih diperlukan. Rancangan indeks di bawah tetap opsi optimasi, bukan perubahan yang telah diterapkan.
 
+
+Pembaruan 14 Desember 2026: endpoint laporan pendaftaran/ekspor dan dokter kini membatasi populasi pada kunjungan nonbatal/nonpending dengan pemeriksaan bertanda tangan atau historis berstatus selesai. Draf pemeriksaan yang belum selesai tidak dimasukkan dalam rekap final. `EffectiveDiagnosisReport` tetap mendukung pembacaan baris draf untuk kebutuhan internal; pembatasan dilakukan pada populasi laporan. Lihat [audit revisi](audit-pendaftaran-aktivitas-laporan-2026-12-14.md) untuk bukti dan batas verifikasi terbaru.
+
 ## Jalur yang harus diperbaiki bersama
 
 - `DokterDashboardController::topDiagnoses`: agregasi langsung model Diagnosa.

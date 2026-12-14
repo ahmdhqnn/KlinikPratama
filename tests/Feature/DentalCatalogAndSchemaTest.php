@@ -69,13 +69,13 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->assertSame('89.03', $unrelated->fresh()->kode_icd9);
     }
 
-    public function test_dental_catalog_exposes_22_diagnoses_18_procedures_and_location_formatting(): void
+    public function test_dental_catalog_exposes_22_diagnoses_19_procedures_and_location_formatting(): void
     {
         $diagnoses = DentalCatalog::diagnoses();
         $procedures = DentalCatalog::procedures();
 
         $this->assertCount(22, $diagnoses);
-        $this->assertCount(18, $procedures);
+        $this->assertCount(19, $procedures);
 
         $diagnosisLabels = array_column($diagnoses, 'label');
         $this->assertContains('IP — Pulpitis Ireversibel (Irreversible Pulpitis)', $diagnosisLabels);
@@ -91,6 +91,7 @@ class DentalCatalogAndSchemaTest extends TestCase
 
         $scalingRa = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RA');
         $scalingRb = collect($procedures)->firstWhere('label', 'Pembersihan Karang Gigi RB');
+        $scalingAnyArch = collect($procedures)->firstWhere('code', 'PG-TDK-19');
         $extraction = collect($procedures)->firstWhere('label', 'Pencabutan Gigi Tetap (Anesthesi Topical / Injeksi)');
 
         $this->assertNotNull($scalingRa);
@@ -100,6 +101,8 @@ class DentalCatalogAndSchemaTest extends TestCase
 
         $this->assertNotNull($scalingRb);
         $this->assertSame('RB', $scalingRb['default_dental_region']);
+        $this->assertSame('Pembersihan Karang Gigi', $scalingAnyArch['label']);
+        $this->assertSame('general', $scalingAnyArch['default_dental_region']);
 
         $this->assertNotNull($extraction);
         $this->assertSame('written', $extraction['consent_mode']);
@@ -138,7 +141,7 @@ class DentalCatalogAndSchemaTest extends TestCase
 
         $this->seed(DentalCatalogSeeder::class);
 
-        $this->assertSame(18, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertSame(19, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
         $this->assertTrue(
             ClinicalTerminology::query()
                 ->where('code_system', 'icd10_who')
@@ -170,7 +173,7 @@ class DentalCatalogAndSchemaTest extends TestCase
         $this->seed(DentalCatalogSeeder::class);
 
         $scalingRa->refresh();
-        $this->assertSame(18, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
+        $this->assertSame(19, Tindakan::query()->where('poliklinik_id', $poliGigi->id)->count());
         $this->assertSame('written', $scalingRa->consent_mode);
         $this->assertFalse($scalingRa->can_delegate_to_nurse);
 

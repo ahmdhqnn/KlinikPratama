@@ -27,6 +27,13 @@ final class VisitSchedulingService
         });
     }
 
+    public function estimatedArrivalTimeRules(int $clinicId): array
+    {
+        return ['nullable', 'date_format:H:i', Rule::prohibitedIf(
+            ! Poliklinik::whereKey($clinicId)->where('jenis', 'gigi')->exists()
+        )];
+    }
+
     public function resolveDoctor(?int $doctorId, int $clinicId, string $date): int
     {
         Poliklinik::registrable()->findOrFail($clinicId);
@@ -71,7 +78,7 @@ final class VisitSchedulingService
      */
     public function ensureNoDuplicate(int $patientId, int $clinicId, string $date, ?int $exceptVisitId = null): void
     {
-        $query = Kunjungan::query()->where('pasien_id', $patientId)->where('poliklinik_id', $clinicId);
+        $query = Kunjungan::query()->where('pasien_id', $patientId);
         $query = $query->getConnection()->getDriverName() === 'sqlite'
             ? $query->whereDate('tanggal', $date)
             : $query->where('tanggal', $date);
@@ -79,7 +86,7 @@ final class VisitSchedulingService
             ->when($exceptVisitId, fn ($query) => $query->where('id', '!=', $exceptVisitId))->exists();
 
         if ($exists) {
-            throw ValidationException::withMessages(['tanggal' => 'Pasien sudah memiliki kunjungan aktif pada poli dan tanggal tersebut.']);
+            throw ValidationException::withMessages(['tanggal' => 'Pasien masih memiliki kunjungan aktif pada tanggal tersebut. Selesaikan atau batalkan kunjungan sebelumnya sebelum mendaftar ke poli yang sama maupun poli lain.']);
         }
     }
 
@@ -122,7 +129,7 @@ final class VisitSchedulingService
         try {
             $this->ensureNoDuplicate($source->pasien_id, $source->poliklinik_id, $date, $reservation?->id);
         } catch (ValidationException) {
-            throw ValidationException::withMessages(['kontrol_berikutnya' => 'Pasien sudah memiliki kunjungan aktif pada poli dan tanggal kontrol ini. Periksa reservasi yang sudah ada.']);
+            throw ValidationException::withMessages(['kontrol_berikutnya' => 'Pasien sudah memiliki kunjungan aktif pada tanggal kontrol ini. Periksa reservasi pada seluruh poli.']);
         }
 
         $reservation ??= new Kunjungan([
@@ -138,6 +145,7 @@ final class VisitSchedulingService
                 ?? LayananPoli::query()->whereKey($source->layanan_poli_id)->active()->value('id'),
             'dokter_id' => $source->dokter_id,
             'tanggal' => $date,
+            'estimated_arrival_time' => null,
             'status' => 'menunggu',
             'kontrol_pending' => true,
             'kontrol_catatan' => $notes,

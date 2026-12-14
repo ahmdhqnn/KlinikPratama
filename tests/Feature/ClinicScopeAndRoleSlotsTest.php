@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\ClinicScopeResolver;
 use App\Models\DepoObat;
+use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Poliklinik;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -25,6 +27,25 @@ use Tests\TestCase;
 class ClinicScopeAndRoleSlotsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_demo_timeline_stays_in_visit_day_when_seeded_after_midnight(): void
+    {
+        $this->travelTo('2026-12-14 00:10:00');
+        $this->seed(KemenparPreReleaseSeeder::class);
+        foreach (Kunjungan::with(['screening', 'pemeriksaan', 'generalConsent'])->where('no_kunjungan', 'like', 'KNJ-KP-%')->get() as $visit) {
+            $this->assertSame($visit->tanggal->toDateString(), $visit->arrived_at->toDateString());
+            $this->assertTrue($visit->arrived_at->lte(now()));
+            foreach ([$visit->screening?->started_at, $visit->pemeriksaan?->started_at, $visit->finished_at] as $eventTime) {
+                if ($eventTime) {
+                    $this->assertTrue($eventTime->gte($visit->arrived_at));
+                    $this->assertSame($visit->tanggal->toDateString(), $eventTime->toDateString());
+                }
+            }
+            if ($visit->screening?->started_at && $visit->generalConsent) {
+                $this->assertTrue($visit->generalConsent->recorded_at->lte($visit->screening->started_at));
+            }
+        }
+    }
 
     public function test_allows_one_super_admin_and_one_admin_and_registration_per_clinic(): void
     {
@@ -48,7 +69,7 @@ class ClinicScopeAndRoleSlotsTest extends TestCase
         $gigi = Poliklinik::forSeeding('gigi', 'Poli Gigi', 'PG');
         $super = User::factory()->create(['role' => 'super_admin']);
 
-        $this->actingAs($super)->get(route('users.index'))->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+        $this->actingAs($super)->get(route('users.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('occupiedRoleSlots.super_admin', true)
             ->where('occupiedRoleSlots.admin', [])
             ->where('occupiedRoleSlots.pendaftaran', [])
@@ -75,7 +96,7 @@ class ClinicScopeAndRoleSlotsTest extends TestCase
     {
         $umum = Poliklinik::forSeeding('umum', 'Poli Umum', 'PU');
         $super = User::factory()->create(['role' => 'super_admin']);
-        $this->actingAs($super)->get(route('master.nakes.index'))->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+        $this->actingAs($super)->get(route('master.nakes.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('clinicLocked', false)
             ->has('clinics', 1)
             ->where('loginPositions', fn ($positions) => collect($positions)->contains('pendaftaran')));

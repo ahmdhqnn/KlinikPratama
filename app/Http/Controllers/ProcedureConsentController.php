@@ -59,16 +59,28 @@ class ProcedureConsentController extends Controller
         ]);
 
         $decision = $requirement['mode'] === 'general_consent' ? 'not_required' : 'oral';
-        $plan = $service->plan($tindakan);
-        $planHash = $service->planHash($tindakan);
-        $template = $requirement['template'];
         $signerName = filled($data['signer_name'] ?? null)
             ? trim((string) $data['signer_name'])
             : ($visit->pasien?->nama ?? 'Pasien');
 
-        DB::transaction(function () use ($request, $visit, $tindakan, $decision, $plan, $planHash, $template, $requirement, $signerName, $data, $audit): void {
+        DB::transaction(function () use ($request, $visit, $tindakan, &$decision, $service, $signerName, $data, $audit): void {
             $lockedProcedure = TindakanKunjungan::query()->whereKey($tindakan->id)->lockForUpdate()->firstOrFail();
             abort_if($lockedProcedure->performed_at !== null || $lockedProcedure->execution_status === 'completed', 409, 'Tindakan sudah dilaksanakan.');
+            $requirement = $service->effectiveRequirement($visit, $lockedProcedure);
+            abort_if($requirement['mode'] === 'written' || $requirement['mode'] === 'conditional', 422, 'Buka halaman persetujuan tindakan untuk mengikuti ketentuan SOP.');
+            $decision = $requirement['mode'] === 'general_consent' ? 'not_required' : 'oral';
+            abort_if($decision === 'not_required' && ! $service->generalConsentPermitsRoutine($visit), 422, 'Persetujuan Umum belum aktif atau telah ditolak.');
+            abort_if($service->hasPendingSignature($lockedProcedure), 422, 'Selesaikan atau batalkan sesi tanda tangan tindakan yang masih terbuka.');
+            $template = $requirement['template'];
+            $plan = $service->plan($lockedProcedure);
+            $planHash = $service->planHash($lockedProcedure);
+            $latestConsent = InformedConsent::query()->where('tindakan_kunjungan_id', $lockedProcedure->id)->latest('id')->first();
+            abort_if(in_array($latestConsent?->decision, ['accepted', 'refused', 'withdrawn'], true), 422, 'Keputusan pasien sudah tercatat. Buka halaman persetujuan tindakan untuk meninjau riwayatnya.');
+            abort_if($decision === 'not_required' && $latestConsent?->decision === 'oral', 422, 'Persetujuan lisan sudah tercatat. Buka halaman persetujuan tindakan untuk meninjau riwayatnya.');
+            if ($latestConsent && $latestConsent->plan_hash === $planHash && $latestConsent->decision === $decision
+                && ($latestConsent->procedure_snapshot['consent_template']['revision'] ?? null) === $template?->revision()) {
+                return;
+            }
 
             InformedConsent::query()->create([
                 'kunjungan_id' => $visit->id,
@@ -101,6 +113,10 @@ class ProcedureConsentController extends Controller
                     'plan' => $plan,
                     'effective_mode' => $requirement['mode'],
                     'effective_source' => $requirement['source'],
+                    ...($template ? ['consent_template' => [
+                        ...$template->only(['id', 'version', 'mode', 'sop_reference', 'trigger_condition']),
+                        'revision' => $template->revision(),
+                    ]] : []),
                     'inline_confirmed' => true,
                     'recorded_by_role' => 'dokter',
                 ],

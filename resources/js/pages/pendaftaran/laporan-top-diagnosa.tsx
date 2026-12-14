@@ -66,7 +66,7 @@ export default function RegistrationTopDiagnoses({ filters: initialFilters, summ
                     <CardHeader className="border-b border-neutral-100">
                         <div className="flex items-start gap-3">
                             <span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><Activity className="size-5" /></span>
-                            <div><CardTitle>Daftar diagnosis</CardTitle><CardDescription className="mt-1">{describePeriod(initialFilters.tanggalMulai, initialFilters.tanggalSelesai)} · Diurutkan dari yang paling sering tercatat.</CardDescription></div>
+                            <div><CardTitle>Daftar diagnosis</CardTitle><CardDescription className="mt-1">{describePeriod(initialFilters.tanggalMulai, initialFilters.tanggalSelesai)} · Pemeriksaan final dan historis selesai; kunjungan batal serta draf belum selesai tidak dihitung.</CardDescription></div>
                         </div>
                     </CardHeader>
                     <CardContent className="p-0">

@@ -35,7 +35,7 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                     <StatCard description="Seluruh kunjungan yang ditugaskan kepada Anda" href="/dokter/kunjungan" icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.totalVisits} />
                     <StatCard description="Kunjungan yang ditugaskan kepada Anda hari ini" href="/dokter/kunjungan" icon={<CalendarClock className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Kunjungan saya hari ini" value={stats.visitsToday} />
                     <StatCard description="Menunggu atau sedang diperiksa dokter" href="/pelayanan/pemeriksaan" icon={<Stethoscope className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Antrean pemeriksaan dokter" value={stats.waitingExaminations} />
-                    <StatCard description="Pemeriksaan dokter selesai dan diteruskan ke tahap layanan berikutnya" href="/dokter/kunjungan" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan selesai" value={stats.completedToday} />
+                    <StatCard description="Pemeriksaan dokter sudah ditandatangani hari ini" href="/dokter/kunjungan" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan selesai" value={stats.completedToday} />
                 </section>
                 <FollowUp data={followUp} />
                 {pendingDirectMedicines > 0 && (

@@ -109,7 +109,9 @@ class NonPharmacologicalWorkflowTest extends TestCase
         $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), ['tindakan_id' => $catalog->id, 'jumlah' => 2, 'execution_role' => 'perawat'])->assertSessionHasNoErrors();
         $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), ['nama_tindakan_manual' => 'Evaluasi luka', 'jumlah' => 1])->assertSessionHasNoErrors();
         $this->classifySyntheticProceduresAsNotRequiringConsent($visit, $doctor);
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Pemeriksaan selesai. Pasien diteruskan ke perawat untuk tindakan.');
         $this->assertSame(10, (int) $supply->fresh()->stok);
         [$first, $second] = $visit->tindakanKunjungan()->orderBy('id')->get()->all();
         $this->actingAs($nurse)->post(route('pelayanan.tindakan.start', $visit))->assertSessionHasNoErrors();

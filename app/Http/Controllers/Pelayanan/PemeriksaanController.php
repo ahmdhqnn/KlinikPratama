@@ -46,6 +46,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -167,6 +168,7 @@ class PemeriksaanController extends Controller
 
         $tindakanList = Tindakan::where('is_active', true)->where('poliklinik_id', $kunjungan->poliklinik_id)
             ->where('kategori', 'medis')
+            ->when($kunjungan->poliklinik?->jenis === 'gigi', fn ($query) => $query->whereNotIn('kode', ['PG-TDK-03', 'PG-TDK-04']))
             ->orderBy('nama')->get();
         $diagnosisCodeSystems = collect([
             ['value' => 'icd10_who', 'label' => 'ICD-10 WHO'],
@@ -217,11 +219,30 @@ class PemeriksaanController extends Controller
                 $nurseCurrentIllness = $dentalParts !== [] ? implode('. ', $dentalParts).'.' : null;
             }
         }
+        $nurseDentalHistory = $kunjungan->poliklinik?->jenis === 'gigi' && $kunjungan->screening?->submitted_at
+            ? $kunjungan->screening->handoverSummary()
+            : [];
+        $nurseDentalSubjective = null;
+        if ($nurseDentalHistory !== []) {
+            $screening = $kunjungan->screening;
+            $nurseDentalSubjective = collect([
+                'Keluhan menurut pengkajian perawat' => $screening->keluhan,
+                'Keluhan tambahan' => $screening->keluhan_tambahan,
+                'Lama keluhan' => $screening->lama_keluhan,
+                'Skala nyeri' => $screening->skala_nyeri !== null ? $screening->skala_nyeri.'/10' : null,
+                'Riwayat kesehatan yang dilaporkan' => $screening->reportedMedicalHistory(),
+                'Obat yang dilaporkan' => $nurseDentalHistory['Obat yang digunakan'] ?? null,
+                'Kebiasaan gigi dan mulut' => $nurseDentalHistory['Kebiasaan terkait gigi dan mulut'] ?? null,
+                'Riwayat perawatan gigi di luar klinik' => $nurseDentalHistory['Riwayat perawatan gigi di luar klinik'] ?? null,
+            ])->filter(fn ($value): bool => ClinicalAnswer::normalize((string) $value) !== null)
+                ->map(fn ($value, string $label): string => $label.': '.rtrim(trim((string) $value), '. ').'.')
+                ->implode(' ');
+        }
         $examinationFormDefaults = [
             'reviewOfSystems' => is_array($effectiveNote) ? ($effectiveNote['review_of_systems'] ?? []) : ($kunjungan->pemeriksaan?->review_of_systems ?? []),
             'anamnesis' => is_array($effectiveNote)
                 ? ClinicalAnswer::normalize($effectiveNote['anamnesis'] ?? null)
-                : $firstRecordedValue($kunjungan->pemeriksaan?->anamnesis, $kunjungan->screening?->keluhan),
+                : $firstRecordedValue($kunjungan->pemeriksaan?->anamnesis, $nurseDentalSubjective, $kunjungan->screening?->keluhan),
             'localComplaint' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['keluhan_lokal'] ?? null) : $kunjungan->pemeriksaan?->keluhan_lokal),
             'currentHistory' => is_array($effectiveNote)
                 ? ClinicalAnswer::normalize($effectiveNote['riwayat_penyakit_sekarang'] ?? null)
@@ -234,9 +255,6 @@ class PemeriksaanController extends Controller
                 : $clinicalHistory['riwayat_penyakit_keluarga'],
             'allergyHistory' => ClinicalAnswer::normalize(is_array($effectiveNote) ? ($effectiveNote['riwayat_alergi'] ?? null) : $allergyHistory),
         ];
-        $nurseDentalHistory = $kunjungan->poliklinik?->jenis === 'gigi' && $kunjungan->screening?->submitted_at
-            ? $kunjungan->screening->handoverSummary()
-            : [];
         $nurseExtraoral = collect([
             'Simetri wajah' => $nurseDentalHistory['Visual ekstraoral awal perawat - simetri wajah'] ?? null,
             'Pembengkakan' => $nurseDentalHistory['Visual ekstraoral awal perawat - pembengkakan'] ?? null,
@@ -1196,6 +1214,7 @@ class PemeriksaanController extends Controller
             abort_if(($toothFdis->isNotEmpty() || filled($dentalRegion)) && ! $isDental, 422, 'Lokasi gigi hanya untuk kunjungan Poli Gigi.');
 
             $tindakanId = null;
+            $tindakanCode = null;
             $manualName = null;
             $treatmentName = $terminology?->display;
             $executionRole = $data['execution_role'] ?? ($isDental ? 'dokter' : 'perawat');
@@ -1209,6 +1228,7 @@ class PemeriksaanController extends Controller
                     throw ValidationException::withMessages(['execution_role' => 'Tindakan ini hanya boleh dilaksanakan oleh dokter dan tidak dapat didelegasikan ke perawat.']);
                 }
                 $tindakanId = $tindakan->id;
+                $tindakanCode = $tindakan->kode;
                 $treatmentName = $tindakan->nama;
                 if ($terminology === null && filled($tindakan->kode_icd9)) {
                     $terminology = ClinicalTerminology::query()
@@ -1242,7 +1262,12 @@ class PemeriksaanController extends Controller
                 }
             }
 
+            if ($isDental && $tindakanCode === 'PG-TDK-19' && ($data['location_scope'] ?? null) !== 'arch') {
+                throw ValidationException::withMessages(['location_scope' => 'Pilih rahang atau kuadran sebagai cakupan Pembersihan Karang Gigi.']);
+            }
+
             $isStandardScaling = $isDental && in_array($treatmentName, ['Pembersihan Karang Gigi RA', 'Pembersihan Karang Gigi RB'], true);
+            $isScaling = $isStandardScaling || ($isDental && $tindakanCode === 'PG-TDK-19');
             if ($isStandardScaling
                 && in_array($dentalRegion, ['RA', 'RB', 'RA+RB'], true)) {
                 $treatmentName = 'Pembersihan Karang Gigi '.($dentalRegion === 'RA+RB' ? 'RA & RB' : $dentalRegion);
@@ -1254,11 +1279,24 @@ class PemeriksaanController extends Controller
                 ? 'verified'
                 : ($allowDentalManual ? 'manual' : 'unresolved');
 
-            $duplicate = $kunjungan->tindakanKunjungan()
-                ->where('tooth_fdi', $singleToothFdi)
-                ->where('dental_region', $dentalRegion);
-            if ($isStandardScaling) {
-                $duplicate->where('nama_tindakan', $treatmentName);
+            $duplicate = $kunjungan->tindakanKunjungan()->where('tooth_fdi', $singleToothFdi);
+            if ($isScaling) {
+                $overlappingRegions = match ($dentalRegion) {
+                    'RA' => ['RA', 'RA+RB', 'Q1', 'Q2'],
+                    'RB' => ['RB', 'RA+RB', 'Q3', 'Q4'],
+                    'RA+RB' => ['RA', 'RB', 'RA+RB', 'Q1', 'Q2', 'Q3', 'Q4'],
+                    'Q1' => ['Q1', 'RA', 'RA+RB'],
+                    'Q2' => ['Q2', 'RA', 'RA+RB'],
+                    'Q3' => ['Q3', 'RB', 'RA+RB'],
+                    'Q4' => ['Q4', 'RB', 'RA+RB'],
+                    default => [$dentalRegion],
+                };
+                $duplicate->whereIn('dental_region', $overlappingRegions);
+            } else {
+                $duplicate->where('dental_region', $dentalRegion);
+            }
+            if ($isScaling) {
+                $duplicate->whereIn('nama_tindakan', ['Pembersihan Karang Gigi', 'Pembersihan Karang Gigi RA', 'Pembersihan Karang Gigi RB', 'Pembersihan Karang Gigi RA & RB']);
             } elseif ($tindakanId !== null) {
                 $duplicate->where('tindakan_id', $tindakanId);
             } elseif ($terminology !== null) {
@@ -1508,7 +1546,7 @@ class PemeriksaanController extends Controller
             'review_final_plan.accepted' => 'Konfirmasi diagnosis banding, edukasi, dan tindak lanjut sebelum menandatangani.',
         ]);
 
-        DB::transaction(function () use ($request, $kunjungan, $noteRecorder, $auditRecorder): void {
+        $nextStatus = DB::transaction(function () use ($request, $kunjungan, $noteRecorder, $auditRecorder): string {
             $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             $this->authorizeMutableVisit($lockedVisit);
             $assistedWrite = app(AdminClinicalAssistance::class)->latestWrite($lockedVisit);
@@ -1711,12 +1749,19 @@ class PemeriksaanController extends Controller
                 ]);
             }
             $auditRecorder->record($request, 'clinical_examination.finalize', $lockedVisit->pasien_id, $lockedVisit->id);
+            return $lockedVisit->status;
         });
 
         $verification->forget($request);
 
-        return redirect()->route('pelayanan.pemeriksaan.index')
-            ->with('success', 'Pemeriksaan selesai. Pasien diteruskan ke tahap berikutnya.');
+        $message = match ($nextStatus) {
+            'tindakan' => 'Pemeriksaan selesai. Pasien diteruskan ke perawat untuk tindakan.',
+            'farmasi' => 'Pemeriksaan selesai. Pasien diteruskan ke farmasi untuk resep klinik.',
+            'selesai' => 'Pemeriksaan selesai. Kunjungan pasien telah selesai.',
+            default => 'Pemeriksaan selesai. Status kunjungan telah diperbarui.',
+        };
+
+        return redirect()->route('pelayanan.pemeriksaan.index')->with('success', $message);
     }
 
     public function addendum(Request $request, Kunjungan $kunjungan, ClinicalNoteRecorder $noteRecorder, ClinicalAuditRecorder $auditRecorder): RedirectResponse
@@ -1951,6 +1996,128 @@ class PemeriksaanController extends Controller
         });
 
         return back()->with('success', 'Temuan odontogram tersimpan.');
+    }
+
+    public function storeCalculusCoverage(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        $this->authorizeMutableVisit($kunjungan);
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(['ra', 'rb', 'ra_rb', 'selected'])],
+            'group_id' => ['nullable', 'uuid'],
+            'delete_group' => ['sometimes', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+            'teeth' => ['nullable', 'array', 'max:52'],
+            'teeth.*' => ['required', 'string', 'distinct', Rule::in(OdontogramFinding::toothCodes())],
+        ]);
+        $scope = $data['scope'];
+        $groupId = $data['group_id'] ?? null;
+        $deleteGroup = (bool) ($data['delete_group'] ?? false);
+        if ($groupId !== null && $scope !== 'selected') {
+            throw ValidationException::withMessages(['scope' => 'Perubahan kelompok menggunakan pilihan beberapa gigi.']);
+        }
+        if ($deleteGroup && ($groupId === null || ! empty($data['teeth']))) {
+            throw ValidationException::withMessages(['group_id' => 'Pilih kelompok yang akan dibatalkan tanpa daftar gigi baru.']);
+        }
+        if (! $deleteGroup && $scope === 'selected' && empty($data['teeth'])) {
+            throw ValidationException::withMessages(['teeth' => 'Pilih minimal satu elemen gigi.']);
+        }
+        if ($scope !== 'selected' && ! empty($data['teeth'])) {
+            throw ValidationException::withMessages(['teeth' => 'Daftar gigi hanya digunakan untuk cakupan pilihan beberapa gigi.']);
+        }
+        $teeth = $deleteGroup ? [] : ($scope === 'selected'
+            ? array_values(array_unique($data['teeth']))
+            : DentalCatalog::teethForArchCoverage($scope));
+
+        $result = DB::transaction(function () use ($request, $kunjungan, $scope, $groupId, $deleteGroup, $teeth, $data, $auditRecorder): array {
+            $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            $this->authorizeMutableVisit($lockedVisit);
+            abort_unless($lockedVisit->poliklinik?->jenis === 'gigi', 422, 'Temuan kalkulus hanya untuk kunjungan Poli Gigi.');
+
+            $activeGroup = $groupId === null ? collect() : $lockedVisit->odontogramFindings()
+                ->where('surface', 'W')->where('finding_code', 'calculus')->whereNotNull('active_slot')->get()
+                ->filter(fn (OdontogramFinding $finding): bool => ($finding->details['coverage_group_id'] ?? null) === $groupId);
+            if ($groupId !== null && $activeGroup->isEmpty()) {
+                throw ValidationException::withMessages(['group_id' => 'Kelompok kalkulus sudah berubah atau tidak ditemukan. Muat ulang pemeriksaan.']);
+            }
+            $removed = $activeGroup->reject(fn (OdontogramFinding $finding): bool => in_array($finding->tooth_fdi, $teeth, true));
+            if ($removed->isNotEmpty() && blank(trim((string) ($data['reason'] ?? '')))) {
+                throw ValidationException::withMessages(['reason' => 'Alasan perubahan atau pembatalan cakupan wajib diisi.']);
+            }
+            $removed->each(fn (OdontogramFinding $finding) => $finding->voidClinicalEntry($request->user(), trim($data['reason'])));
+
+            $existingByTooth = $lockedVisit->odontogramFindings()
+                ->whereIn('tooth_fdi', $teeth)
+                ->where('surface', 'W')
+                ->whereNotNull('active_slot')
+                ->get()
+                ->keyBy('tooth_fdi');
+            $recordGroupId = $groupId ?? (string) Str::uuid();
+            $saved = 0;
+            $alreadyRecorded = 0;
+            $skipped = 0;
+
+            foreach ($teeth as $tooth) {
+                $existing = $existingByTooth->get($tooth);
+                if ($existing?->finding_code === 'calculus') {
+                    if (($existing->details['coverage_group_id'] ?? null) === $recordGroupId) {
+                        $alreadyRecorded++;
+                    } else {
+                        $skipped++;
+                    }
+
+                    continue;
+                }
+                if ($existing && $existing->finding_code !== 'sound') {
+                    $skipped++;
+
+                    continue;
+                }
+                $existing?->voidClinicalEntry($request->user(), 'Diganti dengan temuan kalkulus pada cakupan rahang.');
+                $lockedVisit->odontogramFindings()->create([
+                    'tooth_fdi' => $tooth,
+                    'surface' => 'W',
+                    'finding_code' => 'calculus',
+                    'details' => ['coverage_group_id' => $recordGroupId, 'coverage_scope' => $scope],
+                    'recorded_by_user_id' => $request->user()->id,
+                ]);
+                $saved++;
+            }
+
+            $auditRecorder->record($request, 'odontogram.calculus_coverage', $lockedVisit->pasien_id, $lockedVisit->id, [
+                'scope' => $scope,
+                'operation' => $deleteGroup ? 'delete' : ($groupId === null ? 'create' : 'update'),
+                'group_id' => $recordGroupId,
+                'requested_count' => count($teeth),
+                'saved_count' => $saved,
+                'already_calculus_count' => $alreadyRecorded,
+                'skipped_count' => $skipped,
+                'removed_count' => $removed->count(),
+            ]);
+
+            return ['saved' => $saved, 'alreadyRecorded' => $alreadyRecorded, 'skipped' => $skipped, 'removed' => $removed->count(), 'deleted' => $deleteGroup];
+        });
+
+        $parts = [];
+        if ($result['deleted']) {
+            return back()->with('success', "Kelompok kalkulus dibatalkan pada {$result['removed']} gigi. Riwayat tiap temuan tetap tersimpan.");
+        }
+        if ($result['saved'] > 0) {
+            $parts[] = "Kalkulus dicatat pada {$result['saved']} gigi";
+        }
+        if ($result['removed'] > 0) {
+            $parts[] = "Kalkulus dibatalkan pada {$result['removed']} gigi";
+        }
+        if ($result['alreadyRecorded'] > 0) {
+            $parts[] = "{$result['alreadyRecorded']} gigi sudah memiliki temuan kalkulus";
+        }
+        if ($result['skipped'] > 0) {
+            $parts[] = "Temuan lama pada {$result['skipped']} gigi dipertahankan dan tidak ditimpa";
+        }
+        if ($parts === []) {
+            $parts[] = 'Tidak ada gigi yang dapat diperbarui pada cakupan ini';
+        }
+
+        return back()->with('success', implode('. ', $parts).'.');
     }
 
     public function destroyOdontogram(Request $request, Kunjungan $kunjungan, ClinicalNoteRecorder $noteRecorder, ClinicalAuditRecorder $auditRecorder): RedirectResponse

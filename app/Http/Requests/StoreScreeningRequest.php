@@ -29,9 +29,6 @@ class StoreScreeningRequest extends FormRequest
             $this->merge(['general_assessment' => $general]);
         }
         if ($this->route('kunjungan')?->poliklinik?->jenis === 'gigi') {
-            if (! $this->filled('sumber_informasi') && $this->input('tindakan', 'kirim') === 'kirim') {
-                $this->merge(['sumber_informasi' => 'pasien']);
-            }
             $risks = $this->input('risiko_medis_gigi');
             if (! $this->filled('status_riwayat_penyakit') && is_array($risks) && $risks !== []) {
                 if ($risks === ['tidak_ada']) {

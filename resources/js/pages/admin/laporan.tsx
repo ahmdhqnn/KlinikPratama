@@ -37,7 +37,7 @@ export default function AdminReportsPage({
             <SummaryStatGrid ariaLabel="Ringkasan pusat laporan" columns={4}>
                 <StatCard label="Laporan tersedia" value={totalReports} description="Modul rekap siap unduh" icon={<BarChart3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 <StatCard label="Kelompok laporan" value={stats?.categories ?? groups.length} description="Kategori analitik klinik" icon={<FolderKanban className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
-                <StatCard label="Kunjungan bulan ini" value={stats?.visitsThisMonth ?? 0} description="Akumulasi layanan bulan berjalan" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
+                <StatCard label="Kunjungan bulan ini" value={stats?.visitsThisMonth ?? 0} description="Semua pendaftaran bulan berjalan, termasuk batal dan reservasi" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 <StatCard label="Obat & BHP aktif" value={stats?.activeMedicines ?? 0} description="Item aktif dalam katalog" icon={<Pill className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
             </SummaryStatGrid>
 

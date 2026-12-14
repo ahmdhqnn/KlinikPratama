@@ -119,6 +119,13 @@ export function DentalQuickProcedure({
     const [icd9Results, setIcd9Results] = useState<Icd9Suggestion[]>([]);
     const [selectedTerminology, setSelectedTerminology] = useState<Icd9Suggestion | null>(null);
     const [busyActionId, setBusyActionId] = useState<number | null>(null);
+    const [confirmedActionIds, setConfirmedActionIds] = useState<number[]>([]);
+    useEffect(() => {
+        setConfirmedActionIds((ids) => {
+            const pending = ids.filter((id) => !recordedProcedures.some((item) => item.id === id && item.consent?.planMatches && ['accepted', 'oral', 'not_required', 'emergency'].includes(item.consent.decision)));
+            return pending.length === ids.length ? ids : pending;
+        });
+    }, [recordedProcedures]);
 
     const form = useForm({
         tindakan_id: '' as string | number,
@@ -194,6 +201,7 @@ export function DentalQuickProcedure({
 
         const nextRole: 'dokter' | 'perawat' =
             form.data.execution_role === 'perawat' && item.canDelegateToNurse === false ? 'dokter' : form.data.execution_role;
+        const scalingNeedsRegion = item.name === 'Pembersihan Karang Gigi';
 
         form.setData((prev) => ({
             ...prev,
@@ -201,7 +209,7 @@ export function DentalQuickProcedure({
             terminology_id: '',
             nama_tindakan_manual: '',
             execution_role: nextRole,
-            location_scope:
+            location_scope: scalingNeedsRegion ? 'arch' :
                 item.defaultDentalRegion === 'tooth'
                     ? 'tooth'
                     : ['RA', 'RB', 'RA+RB', 'Q1', 'Q2', 'Q3', 'Q4'].includes(item.defaultDentalRegion ?? '')
@@ -257,7 +265,11 @@ export function DentalQuickProcedure({
     const confirmInlineConsent = (item: RecordedDentalProcedure) => {
         if (!item.inlineConsentUrl) return;
         setBusyActionId(item.id);
-        router.post(item.inlineConsentUrl, { confirmed: true }, { preserveScroll: true, onFinish: () => setBusyActionId(null) });
+        router.post(item.inlineConsentUrl, { confirmed: true }, {
+            preserveScroll: true,
+            onSuccess: () => setConfirmedActionIds((ids) => [...ids, item.id]),
+            onFinish: () => setBusyActionId(null),
+        });
     };
 
     const startDoctorProcedure = (item: RecordedDentalProcedure) => {
@@ -496,13 +508,6 @@ export function DentalQuickProcedure({
                                                         form.errors.location_scope}
                                                 </p>
                                             )}
-                                            {['Pembersihan Karang Gigi RA', 'Pembersihan Karang Gigi RB'].includes(selectedMaster?.name ?? '') &&
-                                                form.data.dental_region && (
-                                                    <p className="text-sm font-medium">
-                                                        Pembersihan Karang Gigi{' '}
-                                                        {form.data.dental_region === 'RA+RB' ? 'RA & RB' : form.data.dental_region}
-                                                    </p>
-                                                )}
                                             <p className="text-xs text-neutral-500">
                                                 Lokasi ini disimpan bersama tindakan dan persetujuannya. Ubah di sini bila sasaran tindakan berbeda
                                                 dari elemen terpilih.
@@ -563,7 +568,7 @@ export function DentalQuickProcedure({
                     </div>
                 )}
 
-                <section className="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-700" aria-labelledby="dental-recorded-procedures-title">
+                <section className="space-y-3 border-t border-neutral-200 pt-4" aria-labelledby="dental-recorded-procedures-title">
                     <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-procedures-title">
                         Tindakan tercatat
                     </h4>
@@ -629,14 +634,16 @@ export function DentalQuickProcedure({
                                             <div className="flex flex-wrap items-center justify-end gap-1.5">
                                                 {canInlineConfirm && (
                                                     <Button
-                                                        disabled={busyActionId === item.id}
+                                                        disabled={busyActionId !== null || confirmedActionIds.includes(item.id)}
                                                         onClick={() => confirmInlineConsent(item)}
                                                         size="sm"
                                                         type="button"
                                                         variant="default"
                                                     >
                                                         <CheckCircle2 className="size-3.5" />
-                                                        {effectiveMode === 'general_consent' ? 'Konfirmasi' : 'Setuju lisan'}
+                                                        {confirmedActionIds.includes(item.id)
+                                                            ? 'Tersimpan'
+                                                            : effectiveMode === 'general_consent' ? 'Konfirmasi' : 'Setuju lisan'}
                                                     </Button>
                                                 )}
                                                 {editable &&

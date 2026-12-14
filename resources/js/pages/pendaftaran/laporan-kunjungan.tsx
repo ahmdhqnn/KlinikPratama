@@ -31,6 +31,7 @@ interface Visit {
     serviceName?: string;
     doctor: string;
     date: string;
+    estimatedArrivalTime?: string | null;
     status: string;
     examinationStarted?: boolean;
     pendingReservation?: boolean;
@@ -143,7 +144,7 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                     {visits.data.length > 0 ? visits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>

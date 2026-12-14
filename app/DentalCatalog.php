@@ -2,6 +2,8 @@
 
 namespace App;
 
+use App\Models\OdontogramFinding;
+
 final class DentalCatalog
 {
     public const REGIONS = ['RA', 'RB', 'RA+RB', 'Q1', 'Q2', 'Q3', 'Q4'];
@@ -79,7 +81,7 @@ final class DentalCatalog
     }
 
     /**
-     * 18 tindakan/layanan Poli Gigi dengan saran ICD-9-CM, lokasi, persetujuan, dan delegasi.
+     * 19 tindakan/layanan Poli Gigi dengan saran ICD-9-CM, lokasi, persetujuan, dan delegasi.
      *
      * @return list<array{
      *     code: string,
@@ -113,7 +115,24 @@ final class DentalCatalog
             ['code' => 'PG-TDK-16', 'label' => 'Kuretase periodontal', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'written', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-SCALING', 'PG-CABUT']],
             ['code' => 'PG-TDK-17', 'label' => 'Sementasi gigi tiruan cekat (GTC)', 'default_icd9cm' => '23.42', 'icd9cm_display' => 'Insertion of fixed bridge', 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
             ['code' => 'PG-TDK-18', 'label' => 'Splinting gigi', 'default_icd9cm' => null, 'icd9cm_display' => null, 'default_dental_region' => 'tooth', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => false, 'service_tags' => ['PG-KONTROL']],
+            ['code' => 'PG-TDK-19', 'label' => 'Pembersihan Karang Gigi', 'default_icd9cm' => '96.54', 'icd9cm_display' => 'Dental scaling, polishing, and debridement', 'default_dental_region' => 'general', 'consent_mode' => 'oral', 'can_delegate_to_nurse' => true, 'service_tags' => ['PG-SCALING']],
         ];
+    }
+
+    /** @return list<string> */
+    public static function teethForArchCoverage(string $scope): array
+    {
+        $quadrants = match ($scope) {
+            'ra' => [1, 2, 5, 6],
+            'rb' => [3, 4, 7, 8],
+            'ra_rb' => [1, 2, 3, 4, 5, 6, 7, 8],
+            default => [],
+        };
+
+        return array_values(array_filter(
+            OdontogramFinding::toothCodes(),
+            fn (string $tooth): bool => in_array((int) $tooth[0], $quadrants, true),
+        ));
     }
 
     /**

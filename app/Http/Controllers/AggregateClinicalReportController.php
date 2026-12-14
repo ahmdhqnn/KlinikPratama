@@ -71,15 +71,17 @@ class AggregateClinicalReportController extends Controller
     public function exportDirectMedicines(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = $this->directMedicineFilters($request);
-        $audit->record($request, 'aggregate_direct_medicine.export', metadata: $filters);
         $query = $this->directMedicineBase($request, $filters)->selectRaw("poliklinik.id as clinic_id, poliklinik.nama as clinic, poliklinik.jenis as clinic_type, farmasi_mandiris.initiated_by_role as source, farmasi_mandiris.status, obat.id as medicine_id, obat.kode as medicine_code, obat.nama as medicine, obat.satuan_kecil as unit, COUNT(*) as total, SUM(CASE WHEN farmasi_mandiris.status = 'diserahkan' THEN farmasi_mandiris.jumlah ELSE 0 END) as quantity")
             ->join('obat', 'obat.id', '=', 'farmasi_mandiris.obat_id')
             ->groupBy('poliklinik.id', 'poliklinik.nama', 'poliklinik.jenis', 'farmasi_mandiris.initiated_by_role', 'farmasi_mandiris.status', 'obat.id', 'obat.kode', 'obat.nama', 'obat.satuan_kecil')
             ->orderBy('poliklinik.nama')->orderBy('poliklinik.id')->orderBy('farmasi_mandiris.initiated_by_role')->orderBy('farmasi_mandiris.status')->orderBy('obat.nama')->orderBy('obat.id');
 
-        return Excel::download(new OperationalReportExport($query, ['Poliklinik', 'Jenis poli', 'Sumber', 'Status', 'Kode obat', 'Nama obat', 'Satuan', 'Jumlah catatan', 'Jumlah diserahkan'],
+        $download = Excel::download(new OperationalReportExport($query, ['Poliklinik', 'Jenis poli', 'Sumber', 'Status', 'Kode obat', 'Nama obat', 'Satuan', 'Jumlah catatan', 'Jumlah diserahkan'],
             fn ($row): array => [$row->clinic, $row->clinic_type, $row->source, $row->status, $row->medicine_code, $row->medicine, $row->unit, (int) $row->total, (float) $row->quantity]),
             'laporan-obat-langsung-'.today()->toDateString().'.xlsx');
+        $audit->record($request, 'aggregate_direct_medicine.export', metadata: $filters);
+
+        return $download;
     }
 
     private function filters(Request $request): array
@@ -135,9 +137,9 @@ class AggregateClinicalReportController extends Controller
             ->when($group === 'rujukan', fn ($query) => $query->whereHas('suratMedis', fn ($row) => $row->externalReferral()
                 ->when($period->from, fn ($letters, $from) => $letters->whereDate('tanggal', '>=', $from))
                 ->when($period->to, fn ($letters, $to) => $letters->whereDate('tanggal', '<=', $to))))
-            ->selectRaw("poliklinik.nama as clinic, {$column} as status, COUNT(*) as total")
+            ->selectRaw("poliklinik.id as clinic_id, poliklinik.nama as clinic, {$column} as status, COUNT(*) as total")
             ->when($group === 'layanan', fn ($query) => $query->addSelect('layanan_poli.id as service_id', 'layanan_poli.kode as service_code'))
-            ->groupByRaw("poliklinik.nama, {$column}".($group === 'layanan' ? ', layanan_poli.id, layanan_poli.kode' : ''))->orderBy('clinic')->orderBy('status')
+            ->groupByRaw("poliklinik.id, poliklinik.nama, {$column}".($group === 'layanan' ? ', layanan_poli.id, layanan_poli.kode' : ''))->orderBy('clinic')->orderBy('poliklinik.id')->orderBy('status')
             ->when($group === 'layanan', fn ($query) => $query->orderBy('layanan_poli.id'));
     }
 
@@ -145,12 +147,13 @@ class AggregateClinicalReportController extends Controller
     {
         $period = DateRangeFilter::fromRequest($request);
         $filters = $this->filters($request);
-        $audit->record($request, 'aggregate_report.view', metadata: $filters);
+        $rows = $this->rows($request, $filters)->get();
+        $audit->record($request, 'aggregate_report.view', metadata: [...$filters, 'from' => $period->from, 'to' => $period->to]);
 
         return Inertia::render('laporan/agregat', [
             'canChooseGroup' => $request->user()->isAdmin(),
             'filters' => ['from' => $period->from ?? '', 'to' => $period->to ?? '', 'group' => $filters['kelompok'] ?? 'status', 'clinic' => $filters['poli'] ?? '', 'status' => $filters['status'] ?? '', 'unit' => $filters['unit_kerja'] ?? '', 'category' => $filters['kategori'] ?? '', 'employment' => $filters['status_kepegawaian'] ?? ''],
-            'rows' => $this->rows($request, $filters)->get()->map(fn ($row) => ['clinic' => $row->clinic, 'status' => $row->status, 'serviceId' => $row->service_id, 'serviceCode' => $row->service_code, 'total' => (int) $row->total]),
+            'rows' => $rows->map(fn ($row) => ['clinicId' => (int) $row->clinic_id, 'clinic' => $row->clinic, 'status' => $row->status, 'serviceId' => $row->service_id, 'serviceCode' => $row->service_code, 'total' => (int) $row->total]),
             'exportUrl' => route('laporan.kunjungan.export', [...$filters, 'dari' => $period->from, 'sampai' => $period->to]),
         ]);
     }
@@ -158,9 +161,13 @@ class AggregateClinicalReportController extends Controller
     public function export(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = $this->filters($request);
-        $audit->record($request, 'aggregate_report.export', metadata: $filters);
+        $query = $this->rows($request, $filters);
+        $period = DateRangeFilter::fromRequest($request);
 
-        return Excel::download(new OperationalReportExport($this->rows($request, $filters), ['Poliklinik', in_array($filters['kelompok'] ?? '', ['unit', 'kepesertaan', 'layanan'], true) ? 'Kelompok' : 'Status', 'Jumlah kunjungan'],
+        $download = Excel::download(new OperationalReportExport($query, ['Poliklinik', in_array($filters['kelompok'] ?? '', ['unit', 'kepesertaan', 'layanan'], true) ? 'Kelompok' : 'Status', 'Jumlah kunjungan'],
             fn ($row): array => [$row->clinic, $row->service_code ? $row->status.' ('.$row->service_code.')' : $row->status, (int) $row->total]), 'ringkasan-kunjungan-'.today()->toDateString().'.xlsx');
+        $audit->record($request, 'aggregate_report.export', metadata: [...$filters, 'from' => $period->from, 'to' => $period->to]);
+
+        return $download;
     }
 }

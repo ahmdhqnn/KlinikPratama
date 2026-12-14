@@ -1,5 +1,6 @@
 import { LoadingField } from '@/components/loading-skeletons';
 import { DatePicker } from '@/components/ui/date-picker';
+import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,6 +14,7 @@ interface Option {
 
 export interface VisitFormValues {
     tanggal: string;
+    estimated_arrival_time: string;
     poliklinik_id: string;
     layanan_poli_id: string;
     dokter_id: string;
@@ -128,7 +130,7 @@ export function VisitFields({ clinics, clinicServices = [], today, doctorsUrl, v
             <div className="grid gap-4 md:grid-cols-2">
                 <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required>
                     <Select disabled={clinicLocked} aria-describedby={errors.poliklinik_id ? 'poliklinik_id-error' : undefined} id="poliklinik_id" onChange={(event) => {
-                        onChange({ poliklinik_id: event.target.value, layanan_poli_id: '', dokter_id: '', tanggal: values.tanggal >= today ? values.tanggal : today });
+                        onChange({ estimated_arrival_time: '', poliklinik_id: event.target.value, layanan_poli_id: '', dokter_id: '', tanggal: values.tanggal >= today ? values.tanggal : today });
                     }} required value={values.poliklinik_id}>
                         <option value="">Pilih poliklinik</option>
                         {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
@@ -159,6 +161,10 @@ export function VisitFields({ clinics, clinicServices = [], today, doctorsUrl, v
                     <DatePicker id="reservation-date" min={today} required value={values.tanggal} onChange={(event) => onChange({ tanggal: event.target.value, dokter_id: plannedDoctor ? values.dokter_id || String(plannedDoctor.id) : '' })} />
                     <p className="text-xs leading-5 text-neutral-500">{plannedDoctor ? 'Gunakan tanggal pilihan dokter. Jika perlu dijadwalkan ulang, pilih tanggal sesuai jadwal praktik.' : isDental ? 'Poli Gigi tersedia untuk kunjungan hari ini atau tanggal berikutnya sesuai jadwal praktik.' : 'Poli Umum tersedia untuk kunjungan hari ini sesuai jadwal praktik.'}</p>
                 </Field>
+                {isDental && <Field className="md:col-span-2" error={errors.estimated_arrival_time} htmlFor="estimated-arrival-time" label="Perkiraan jam kedatangan">
+                    <Input id="estimated-arrival-time" type="time" value={values.estimated_arrival_time} onChange={(event) => onChange({ estimated_arrival_time: event.target.value })} />
+                    <p className="text-xs text-neutral-500">Pelayanan tetap mengikuti antrean dan prioritas klinis.</p>
+                </Field>}
                 <div className="rounded-xl bg-neutral-50 p-4 md:col-span-2"><p className="text-sm font-medium">Fasilitas klinik internal</p><p className="mt-1 text-xs text-neutral-500">Kunjungan dapat langsung didaftarkan sesuai jadwal praktik. Verifikasi kepesertaan internal dilakukan oleh admin.</p></div>
             </div>
             <Field error={errors.catatan} htmlFor="catatan" label="Catatan kunjungan">

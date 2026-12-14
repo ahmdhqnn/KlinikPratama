@@ -49,7 +49,7 @@ import {
 import { useEffect, useState, type ComponentType, type FormEvent } from 'react';
 
 interface Action { label: string; url: string | null; native?: boolean }
-interface SpecificRecord { title: string; category: string | null; summary: string | null; author: string | null; date: string | null; toothFdi?: string; actions: Action[] }
+interface SpecificRecord { title: string; category: string | null; summary: string | null; author: string | null; date: string | null; toothFdi?: string; toothRange?: string; actions: Action[] }
 interface Visit {
     id: number;
     number: string;
@@ -1204,7 +1204,7 @@ function VisitHistory({ visits, canSeeClinical, section }: { visits: Visit[]; ca
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-neutral-600">
                                 <p>{visit.date ?? 'Belum dicatat'}</p>
-                                {visit.time && <p className="mt-0.5 text-xs tabular-nums text-neutral-500">{visit.time}</p>}
+                                {visit.time && <p className="mt-0.5 text-xs tabular-nums text-neutral-500">{visit.time} WIB</p>}
                             </TableCell>
                             <TableCell>
                                 <p className="font-medium text-neutral-900">{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p>
@@ -1281,7 +1281,7 @@ function OdontogramVisitHistory({ visits }: { visits: Visit[] }) {
                 <TableBody>
                     {visits.length ? visits.map((visit) => {
                         const records = visit.records ?? [];
-                        const teeth = [...new Set(records.map((record) => record.toothFdi).filter((tooth): tooth is string => Boolean(tooth)))];
+                        const teeth = [...new Set(records.map((record) => record.toothRange ?? record.toothFdi).filter((tooth): tooth is string => Boolean(tooth)))];
                         const authors = [...new Set(records.map((record) => record.author).filter((author): author is string => Boolean(author)))];
 
                         return (

@@ -18,6 +18,8 @@ interface AuditEvent {
     id: number;
     label: string;
     actor: string;
+    actorId?: number | null;
+    requestId?: string | null;
     occurredAt: string;
     visitNumber: string | null;
     clinic: string | null;
@@ -58,13 +60,13 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
             <SummaryStatGrid ariaLabel="Ringkasan audit aktivitas" columns={3}>
                 <StatCard description="Total entri log sesuai filter aktif" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kegiatan" value={events.total} />
                 <StatCard description="Entri yang ditampilkan di halaman ini" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Baris ditampilkan" value={events.data.length} />
-                <StatCard description="Operator berbeda pada halaman ini" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Operator unik" value={new Set(events.data.map((item) => item.actor)).size} />
+                <StatCard description="Operator berbeda pada halaman ini" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Operator unik" value={new Set(events.data.filter((item) => item.actorId != null).map((item) => item.actorId)).size} />
             </SummaryStatGrid>
 
             <FilterPanel actions={activityLog && <div className="flex flex-wrap gap-2">{exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}{printUrl && <Button asChild size="sm" variant="secondary"><Link href={printUrl}><Printer className="size-4" />Cetak / PDF</Link></Button>}</div>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={applyFilters}>
                 <Field htmlFor="audit-period" label="Periode kegiatan"><DateRangePicker id="audit-period" from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></Field>
                 <Field htmlFor="audit-action" label="Jenis kegiatan"><Select id="audit-action" onChange={(event) => setAction(event.target.value)} value={action}><option value="">Semua kegiatan</option>{actions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</Select></Field>
-                <Field htmlFor="audit-search" label={activityLog ? 'Operator / No. kunjungan' : 'No. kunjungan'}><Input id="audit-search" onChange={(event) => setSearch(event.target.value)} placeholder="Cari nomor kunjungan" value={search} /></Field>
+                <Field htmlFor="audit-search" label="Operator / No. kunjungan / ID permintaan"><Input id="audit-search" onChange={(event) => setSearch(event.target.value)} placeholder="Cari operator, kunjungan, atau ID permintaan" value={search} /></Field>
                 <FilterSubmit />
             </form></FilterPanel>
 
@@ -72,10 +74,10 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
                 <Table className="min-w-[1050px]">
                     <TableHeader><TableRow><TableHead>Waktu</TableHead><TableHead>Kegiatan</TableHead>{activityLog && <TableHead>Objek</TableHead>}<TableHead>Hasil</TableHead><TableHead>Operator</TableHead><TableHead>No. kunjungan</TableHead><TableHead>Poliklinik</TableHead>{!activityLog && <TableHead>Alasan bantuan</TableHead>}</TableRow></TableHeader>
                     <TableBody>{events.data.length ? events.data.map((event) => <TableRow key={event.id}>
-                        <TableCell className="whitespace-nowrap">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(event.occurredAt))}</TableCell>
-                        <TableCell className="font-medium">{event.label}</TableCell>{activityLog && <TableCell>{event.subject ?? '—'}</TableCell>}
-                        <TableCell>{event.result ?? 'Berhasil'}</TableCell>
-                        <TableCell>{event.actor}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(event.occurredAt))}</TableCell>
+                        <TableCell className="font-medium">{event.label}{event.requestId && <span className="mt-1 block font-sans tabular-nums text-xs font-normal text-neutral-500">{event.requestId}</span>}</TableCell>{activityLog && <TableCell>{event.subject ?? '—'}</TableCell>}
+                        <TableCell>{event.result ?? 'Hasil belum tercatat'}</TableCell>
+                        <TableCell>{event.actor}{event.actorId != null && <span className="ml-1 text-xs text-neutral-500">(#{event.actorId})</span>}</TableCell>
                         <TableCell className="font-sans tabular-nums text-xs">{event.visitNumber ?? 'Tidak terhubung'}</TableCell>
                         <TableCell>{event.clinic ?? '—'}</TableCell>
                         {!activityLog && <TableCell className="max-w-xs whitespace-normal">{event.reason ?? 'Rincian dibatasi sesuai kewenangan'}</TableCell>}

@@ -12,6 +12,7 @@ export interface VisitFormData {
     layanan_poli_id: string;
     dokter_id: string;
     tanggal: string;
+    estimated_arrival_time: string;
     jenis_pasien: string;
     catatan: string;
 }
@@ -149,7 +150,7 @@ export function VisitFields({ today, data, errors, clinics, clinicServices = [],
                 </>
             )}
             {selectedPatient && <Field error={errors.pasien_id} htmlFor="pasien_id" label="Pasien" required><Input aria-readonly="true" readOnly value={`${selectedPatient.medicalRecordNumber ?? ''} · ${selectedPatient.name}`} /><input name="pasien_id" type="hidden" value={selectedPatient.id} /></Field>}
-            <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required><Select disabled={clinicLocked} id="poliklinik_id" onChange={(event) => { onChange('poliklinik_id', event.target.value); onChange('layanan_poli_id', ''); onChange('dokter_id', ''); onChange('tanggal', data.tanggal >= today ? data.tanggal : today); }} required value={data.poliklinik_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
+            <Field error={errors.poliklinik_id} htmlFor="poliklinik_id" label="Poliklinik tujuan" required><Select disabled={clinicLocked} id="poliklinik_id" onChange={(event) => { onChange('poliklinik_id', event.target.value); onChange('estimated_arrival_time', ''); onChange('layanan_poli_id', ''); onChange('dokter_id', ''); onChange('tanggal', data.tanggal >= today ? data.tanggal : today); }} required value={data.poliklinik_id}><option value="">Pilih poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</Select></Field>
             <Field error={errors.layanan_poli_id} htmlFor="layanan_poli_id" label="Jenis layanan" required><Select disabled={!data.poliklinik_id} id="layanan_poli_id" required value={data.layanan_poli_id} onChange={(event) => onChange('layanan_poli_id', event.target.value)}><option value="">Pilih jenis layanan</option>{clinicServices.filter((service) => String(service.clinicId) === data.poliklinik_id).map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</Select></Field>
             <Field error={doctorLoadError ? 'Jadwal dokter gagal dimuat. Ubah tanggal atau poliklinik untuk mencoba lagi.' : errors.dokter_id} htmlFor="dokter_id" label="Dokter" required>
                 <LoadingField label="Memuat jadwal dokter…" loading={loadingDoctors}>
@@ -160,6 +161,10 @@ export function VisitFields({ today, data, errors, clinics, clinicServices = [],
                 </LoadingField>
             </Field>
             <Field error={errors.tanggal} htmlFor="tanggal" label={isDental ? 'Tanggal kunjungan Poli Gigi' : 'Tanggal kunjungan'} required><DatePicker min={today} id="tanggal" onChange={(event) => onChange('tanggal', event.target.value)} required value={data.tanggal} /></Field>
+            {isDental && <Field className="md:col-span-2" error={errors.estimated_arrival_time} htmlFor="estimated-arrival-time" label="Perkiraan jam kedatangan">
+                <Input id="estimated-arrival-time" type="time" value={data.estimated_arrival_time} onChange={(event) => onChange('estimated_arrival_time', event.target.value)} />
+                <p className="text-xs text-neutral-500">Pelayanan tetap mengikuti antrean dan prioritas klinis.</p>
+            </Field>}
             <Field error={errors.jenis_pasien} htmlFor="jenis_pasien" label="Jenis pasien" required><Select id="jenis_pasien" onChange={(event) => onChange('jenis_pasien', event.target.value)} required value={data.jenis_pasien}><option value="">Pilih jenis pasien</option><option value="baru">Pasien baru</option><option value="lama">Pasien lama</option></Select></Field>
             <div className="rounded-xl bg-neutral-50 p-4 md:col-span-2">{isDental && <p className="mb-2 text-sm font-medium">Poli Gigi dapat didaftarkan hari ini atau tanggal berikutnya sesuai jadwal dokter.</p>}<p className="text-sm font-medium">Layanan klinik internal</p><p className="mt-1 text-xs text-neutral-500">Kunjungan hanya dapat didaftarkan setelah hak layanan peserta diverifikasi.</p></div>
             <div className="md:col-span-2"><Field error={errors.catatan} htmlFor="catatan" label="Catatan kunjungan"><Textarea id="catatan" onChange={(event) => onChange('catatan', event.target.value)} placeholder="Catatan khusus atau informasi rujukan awal" rows={3} value={data.catatan} /></Field></div>

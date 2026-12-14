@@ -189,6 +189,9 @@ class PersuratanFlowTest extends TestCase
             ->where('referralBackUrl', $directory));
         $this->post($register, [...$payload, 'pasien_id' => Pasien::create(['no_rm' => 'RM-BUKAN-RUJUKAN', 'nama' => 'Pasien lain', 'jenis_kelamin' => 'P'])->id])->assertNotFound();
         $this->post($register, [...$payload, 'poliklinik_id' => $originClinic->id])->assertForbidden();
+        $this->post($register, $payload)->assertSessionHasErrors('tanggal');
+        $this->assertFalse($referral->kunjunganTujuan()->exists());
+        $origin->update(['status' => 'selesai']);
         $this->post($register, $payload)->assertSessionHasNoErrors();
         $visit = $referral->kunjunganTujuan()->sole();
         $this->assertSame($patient->id, $visit->pasien_id);

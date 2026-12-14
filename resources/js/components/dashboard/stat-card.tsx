@@ -23,7 +23,7 @@ export function StatCard({
     const displayValue = typeof value === 'number' ? new Intl.NumberFormat('id-ID').format(value) : value;
     const card = (
         <Card className={cn(href ? 'h-full min-w-0 transition-colors group-hover:bg-neutral-50' : 'h-full min-w-0', className)}>
-            <CardContent className="flex h-full min-h-32 items-center justify-between gap-4 p-5 sm:p-6">
+            <CardContent className="flex h-full min-h-[9.5rem] items-center justify-between gap-4 p-5 sm:p-6">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <p className="line-clamp-1 text-sm font-medium leading-5 text-neutral-500 print:text-neutral-600" title={label}>{label}</p>
                     <p className="mt-2 truncate text-2xl font-semibold leading-tight tracking-tight tabular-nums text-neutral-950 print:text-black sm:text-[1.75rem]" title={String(displayValue)}>

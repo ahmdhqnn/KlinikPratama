@@ -222,9 +222,7 @@ class DoctorExaminationFlowTest extends TestCase
         ]))->assertInertia(fn (Assert $page) => $page
             ->component('dokter/top-diagnoses')
             ->where('filters.dari', today()->toDateString())
-            ->has('diagnoses.data', 1)
-            ->where('diagnoses.data.0.code', 'R50.9')
-            ->where('diagnoses.data.0.count', 1)
+            ->has('diagnoses.data', 0)
         );
         $this->actingAs($user)->get(route('pelayanan.pemeriksaan.index'))->assertInertia(fn (Assert $page) => $page
             ->component('pelayanan/pemeriksaan/index')
@@ -313,7 +311,9 @@ class DoctorExaminationFlowTest extends TestCase
         ]);
 
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertSessionHasErrors('review_final_plan');
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])->assertRedirect();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password', 'review_dental_assessment' => true])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Pemeriksaan selesai. Pasien diteruskan ke farmasi untuk resep klinik.');
         $this->assertDatabaseHas('pemeriksaan', ['kunjungan_id' => $visit->id, 'diagnosis_banding' => null]);
         $this->assertDatabaseHas('kunjungan', ['id' => $visit->id, 'status' => 'farmasi']);
 

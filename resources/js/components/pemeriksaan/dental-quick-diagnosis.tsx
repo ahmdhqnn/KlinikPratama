@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 
 import { router, useForm } from '@inertiajs/react';
-import { Check, Plus, Star } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 
 export interface DentalCatalogDiagnosis {
@@ -349,14 +349,14 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
                                     {item.type !== 'utama' && (
                                         <Button
                                             type="button"
-                                            variant="ghost"
-                                            size="icon-sm"
+                                            variant="secondary"
+                                            size="sm"
                                             aria-label={`Jadikan ${item.name} diagnosis utama`}
                                             onClick={() =>
                                                 router.patch(`/pelayanan/pemeriksaan/diagnosa/${item.id}/utama`, {}, { preserveScroll: true })
                                             }
                                         >
-                                            <Star className="size-4" />
+                                            Jadikan utama
                                         </Button>
                                     )}
                                     <ActionButton

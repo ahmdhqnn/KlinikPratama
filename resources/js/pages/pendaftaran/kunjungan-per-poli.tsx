@@ -27,6 +27,7 @@ interface Visit {
     medicalRecordNumber: string;
     doctor: string;
     date: string;
+    estimatedArrivalTime?: string | null;
     clinic: string;
     serviceName?: string;
     status: string;
@@ -37,6 +38,7 @@ interface Visit {
     actionLabel: string;
     consentUrl?: string | null;
     ticketUrl: string | null;
+    arrivalUrl?: string | null;
     editUrl: string | null;
     cancelUrl: string | null;
 }
@@ -134,7 +136,7 @@ export default function ClinicVisits({
                                     {recentVisits.data.length > 0 ? recentVisits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
                                             <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
@@ -184,7 +186,7 @@ export default function ClinicVisits({
                                         <TableHeader><TableRow><TableHead>Tanggal</TableHead><TableHead>Pasien</TableHead><TableHead>Poliklinik dan dokter</TableHead><TableHead>Status</TableHead><TableHead className="text-center">Aksi</TableHead></TableRow></TableHeader>
                                         <TableBody>
                                             {reservations.data.map(visit => <TableRow key={visit.id}>
-                                                <TableCell className="whitespace-nowrap">{visit.date}</TableCell>
+                                                <TableCell className="whitespace-nowrap">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                                 <TableCell><p className="font-medium">{visit.patient}</p><p className="text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                                 <TableCell><p>{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p><p className="text-xs text-neutral-500">{visit.doctor}</p></TableCell>
                                                 <TableCell><StatusBadge status={visit.status} reservation pendingReservation={visit.pendingReservation} /></TableCell>
@@ -241,7 +243,7 @@ export default function ClinicVisits({
                                     {visits.data.length > 0 ? visits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
                                             <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
@@ -264,6 +266,7 @@ function VisitActions({ visit, manageVisits }: { visit: Visit; manageVisits: boo
     const isMedicalRecordAction = visit.actionLabel === 'Lihat RME';
 
     return <div className="flex justify-center gap-2">
+        {manageVisits && visit.arrivalUrl && <ActionButton action="verify" label="Catat kedatangan pasien" onClick={() => router.post(visit.arrivalUrl!, {}, { preserveScroll: true })} />}
         <ActionButton asChild action={isScreeningAction ? 'screening' : isMedicalRecordAction ? 'rme' : 'detail'} label={visit.actionLabel}><Link href={visit.actionUrl} /></ActionButton>
         {manageVisits && visit.consentUrl && <ActionButton asChild action="verify" label={`Persetujuan umum ${visit.number}`}><Link href={visit.consentUrl} /></ActionButton>}
         <ActionButton disabledReason={!manageVisits ? 'Akun Anda tidak memiliki akses mengubah kunjungan.' : 'Kunjungan yang sudah dilayani tidak dapat diubah.'} disabled={!(manageVisits && visit.editUrl)} asChild action="edit" label={visit.pendingReservation ? 'Konfirmasi reservasi' : `Perbarui kunjungan ${visit.number}`}><Link href={visit.editUrl ?? ''} /></ActionButton>

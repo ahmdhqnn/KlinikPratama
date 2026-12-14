@@ -7,6 +7,7 @@ use App\ClinicalAuditRecorder;
 use App\ClinicDocumentProfile;
 use App\ClinicScopeResolver;
 use App\Exports\OperationalReportExport;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,6 +17,19 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class AdminActivityLogController extends Controller
 {
     private const ACTION_LABELS = [
+        'practice_schedule.created' => 'Jadwal praktik ditambahkan',
+        'practice_schedule.updated' => 'Jadwal praktik diperbarui',
+        'practice_schedule.deleted' => 'Jadwal praktik dihapus',
+        'practice_schedule.template_applied' => 'Template jadwal praktik diterapkan',
+        'practice_holiday.saved' => 'Hari libur praktik disimpan',
+        'practice_holiday.deleted' => 'Hari libur praktik dihapus',
+        'practice_exception.saved' => 'Pengecualian jadwal disimpan',
+        'practice_exception.deleted' => 'Pengecualian jadwal dihapus',
+        'diagnosis_report.view' => 'Laporan diagnosis dibuka',
+        'visit.arrival_corrected' => 'Waktu kedatangan dikoreksi',
+        'visit.arrived' => 'Kedatangan pasien dicatat',
+        'visit.registered' => 'Kunjungan didaftarkan',
+        'visit.updated' => 'Data kunjungan diperbarui',
         'auth.login' => 'Masuk ke aplikasi',
         'auth.failed_login' => 'Percobaan masuk ditolak',
         'auth.logout' => 'Keluar dari aplikasi',
@@ -178,19 +192,22 @@ class AdminActivityLogController extends Controller
             'exportUrl' => route('admin.log-aktivitas.export', $filters),
             'printUrl' => route('admin.log-aktivitas.print', $filters),
             'filters' => ['from' => $from, 'to' => $to, 'action' => $filters['aksi'] ?? '', 'search' => $filters['q'] ?? ''],
-            'actions' => app(AuditLogQuery::class)->query([], app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->reorder()->select('events.action')->distinct()->orderBy('events.action')->pluck('events.action')
-                ->map(fn (string $action): array => ['key' => $action, 'label' => self::ACTION_LABELS[$action] ?? 'Aktivitas lainnya']),
+            'actions' => app(AuditLogQuery::class)->query(['dari' => $from, 'sampai' => $to], app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->reorder()->select('events.action')->distinct()->orderBy('events.action')->pluck('events.action')
+                ->map(fn (string $action): array => ['key' => $action, 'label' => self::ACTION_LABELS[$action] ?? $action]),
             'events' => [
                 'data' => $events->getCollection()->map(fn (object $event): array => [
                     'id' => (int) $event->id,
-                    'label' => self::ACTION_LABELS[$event->action] ?? 'Aktivitas lainnya',
+                    'label' => self::ACTION_LABELS[$event->action] ?? $event->action,
+                    'actorId' => $event->actor_id,
+                    'actorRole' => $event->actor_role,
+                    'requestId' => $event->request_id,
                     'actor' => $event->actor_name ?? 'Akun tidak tersedia',
-                    'occurredAt' => $event->occurred_at,
+                    'occurredAt' => Carbon::parse($event->occurred_at)->toIso8601String(),
                     'visitNumber' => $event->visit_number,
                     'clinic' => $event->clinic_name,
                     'reason' => null,
                     'subject' => $this->subject($event),
-                    'result' => $event->outcome === 'denied' || $event->action === 'admin_assistance.attempt_rejected' ? 'Ditolak / gagal' : 'Tercatat',
+                    'result' => $this->outcomeLabel($event),
                 ])->values(),
                 'currentPage' => $events->currentPage(), 'lastPage' => $events->lastPage(),
                 'from' => $events->firstItem(), 'to' => $events->lastItem(), 'total' => $events->total(),
@@ -221,24 +238,41 @@ class AdminActivityLogController extends Controller
         return null;
     }
 
+    private function outcomeLabel(object $event): string
+    {
+        if ($event->action === 'admin_assistance.attempt_rejected') {
+            return 'Ditolak / gagal';
+        }
+
+        return match ($event->outcome) {
+            'success' => 'Berhasil',
+            'denied' => 'Ditolak / gagal',
+            'error', 'failed', 'failure' => 'Gagal',
+            default => 'Hasil belum tercatat',
+        };
+    }
+
     public function export(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = $this->exportFilters($request);
-        $audit->record($request, 'audit.export');
+        $query = app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()));
 
-        return Excel::download(new OperationalReportExport(
-            app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user())),
-            ['Waktu', 'Kegiatan', 'ID operator', 'Operator', 'Peran saat kejadian', 'Hasil', 'IP', 'User agent', 'No. kunjungan'],
-            fn ($event): array => [$event->occurred_at, self::ACTION_LABELS[$event->action] ?? $event->action, $event->actor_id, $event->actor_name ?? 'Akun tidak tersedia', $event->actor_role, $event->outcome, $event->ip_address, $event->user_agent, $event->visit_number],
+        $download = Excel::download(new OperationalReportExport(
+            $query,
+            ['Waktu', 'Kegiatan', 'ID operator', 'Operator', 'Peran saat kejadian', 'Hasil', 'IP', 'User agent', 'No. kunjungan', 'ID kegiatan', 'ID permintaan', 'Poliklinik'],
+            fn ($event): array => [$event->occurred_at, self::ACTION_LABELS[$event->action] ?? $event->action, $event->actor_id, $event->actor_name ?? 'Akun tidak tersedia', $event->actor_role, $event->outcome, $event->ip_address, $event->user_agent, $event->visit_number, $event->id, $event->request_id, $event->clinic_name],
         ), 'log-aktivitas-'.today()->toDateString().'.xlsx');
+        $audit->record($request, 'audit.export', metadata: $filters);
+
+        return $download;
     }
 
     public function print(Request $request, ClinicalAuditRecorder $audit): Response
     {
         $filters = $this->exportFilters($request);
-        $audit->record($request, 'audit.print');
         $events = app(AuditLogQuery::class)->query($filters, app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user()))->limit(1001)->get();
         abort_if($events->count() > 1000, 422, 'Persempit periode atau filter hingga maksimal 1.000 kegiatan untuk dicetak. Ekspor Excel tersedia untuk rentang lebih luas.');
+        $audit->record($request, 'audit.print', metadata: $filters);
 
         return Inertia::render('admin/log-aktivitas-print', [
             'clinic' => app(ClinicDocumentProfile::class)->data(),
@@ -250,7 +284,7 @@ class AdminActivityLogController extends Controller
                 'activity' => self::ACTION_LABELS[$event->action] ?? $event->action,
                 'actorName' => $event->actor_name ?? 'Akun tidak tersedia',
                 'actorRole' => $event->actor_role ?? 'Peran historis belum tercatat',
-                'outcome' => $event->outcome === 'denied' || $event->action === 'admin_assistance.attempt_rejected' ? 'Ditolak / gagal' : 'Tercatat',
+                'outcome' => $this->outcomeLabel($event),
                 'ipAddress' => $event->ip_address ?? '—',
                 'visitNumber' => $event->visit_number ?? '—',
             ])->values(),

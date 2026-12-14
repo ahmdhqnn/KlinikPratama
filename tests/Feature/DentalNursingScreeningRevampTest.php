@@ -93,7 +93,7 @@ class DentalNursingScreeningRevampTest extends TestCase
         $screening = $visit->fresh()->screening;
         $this->assertNotNull($screening->submitted_at);
         $this->assertSame('Tekanan darah dan suhu tercatat', $screening->vitalMeasurementSummary());
-        $this->assertSame('pasien', $screening->sumber_informasi);
+        $this->assertNull($screening->sumber_informasi);
         $this->assertSame('ada', $screening->status_riwayat_penyakit);
         $this->assertSame('ada', $screening->status_riwayat_obat);
         $this->assertSame(['anticoagulant'], $screening->dental_medication_categories);

@@ -50,6 +50,7 @@ export function DentalSurfaceChart({
     onSelect,
     selectionMode = false,
     selectedTeeth = [],
+    disabledTeeth = [],
     onToggleTooth,
 }: {
     findings: DentalFinding[];
@@ -61,6 +62,7 @@ export function DentalSurfaceChart({
     onSelect: (tooth: string, surface: string) => void;
     selectionMode?: boolean;
     selectedTeeth?: string[];
+    disabledTeeth?: string[];
     onToggleTooth?: (tooth: string) => void;
 }) {
     const findings = safeDentalFindings(rawFindings);
@@ -79,17 +81,20 @@ export function DentalSurfaceChart({
                                 {row.teeth.map((tooth) => {
                                     const recorded = findings.filter((item) => item.toothFdi === tooth);
                                     const global = recorded.find((item) => item.surface === 'W');
+                                    const toothDisabled = selectionMode && disabledTeeth.includes(tooth);
+                                    const selectionDisabled = disabled || toothDisabled;
                                     return (
                                         <div
                                             key={tooth}
                                             className={cn(
                                                 'w-[calc((100%_-_1.875rem)/16)] max-w-12 shrink-0 rounded-md border border-transparent p-0.5',
                                                 (selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth) && dentalSelectedControlClassName,
+                                                toothDisabled && 'opacity-40',
                                             )}
                                         >
                                             <button
                                                 type="button"
-                                                disabled={disabled}
+                                                disabled={selectionDisabled}
                                                 onClick={() => (selectionMode ? onToggleTooth?.(tooth) : onSelect(tooth, 'W'))}
                                                 aria-pressed={selectionMode ? selectedTeeth.includes(tooth) : selectedTooth === tooth}
                                                 className={cn(
@@ -114,19 +119,19 @@ export function DentalSurfaceChart({
                                                                 'stroke-neutral-400 stroke-1 outline-none focus:stroke-neutral-700',
                                                                 selectionMode && selectedTeeth.includes(tooth) && 'stroke-neutral-700 stroke-1',
                                                             )}
-                                                            style={{ cursor: disabled ? 'default' : 'pointer' }}
+                                                            style={{ cursor: selectionDisabled ? 'default' : 'pointer' }}
                                                             role="button"
-                                                            tabIndex={disabled ? -1 : 0}
-                                                            aria-disabled={disabled}
+                                                            tabIndex={selectionDisabled ? -1 : 0}
+                                                            aria-disabled={selectionDisabled}
                                                             aria-label={
                                                                 selectionMode ? `Pilih elemen gigi ${tooth} melalui ${part.label}` : `Pilih ${label}`
                                                             }
                                                             aria-pressed={selectionMode ? selectedTeeth.includes(tooth) : undefined}
                                                             onClick={() =>
-                                                                !disabled && (selectionMode ? onToggleTooth?.(tooth) : onSelect(tooth, part.code))
+                                                                !selectionDisabled && (selectionMode ? onToggleTooth?.(tooth) : onSelect(tooth, part.code))
                                                             }
                                                             onKeyDown={(event) => {
-                                                                if (!disabled && ['Enter', ' '].includes(event.key)) {
+                                                                if (!selectionDisabled && ['Enter', ' '].includes(event.key)) {
                                                                     event.preventDefault();
                                                                     selectionMode ? onToggleTooth?.(tooth) : onSelect(tooth, part.code);
                                                                 }

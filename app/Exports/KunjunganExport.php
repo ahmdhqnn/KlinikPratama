@@ -39,7 +39,7 @@ class KunjunganExport extends SafeSpreadsheetValueBinder implements FromQuery, W
     {
         return [
             'No. Kunjungan', 'Tanggal', 'No. RM', 'Nama Pasien', 'Poliklinik', 'Jenis Layanan',
-            'Dokter', 'Kategori Peserta', 'Unit Kerja', 'Status', 'Verifikasi Hak Layanan',
+            'Dokter', 'Kategori Peserta', 'Unit Kerja', 'Status', 'Verifikasi Hak Layanan', 'Perkiraan Jam Kedatangan',
         ];
     }
 
@@ -57,6 +57,7 @@ class KunjunganExport extends SafeSpreadsheetValueBinder implements FromQuery, W
             $kunjungan->unit_kerja,
             ucfirst($kunjungan->status),
             $kunjungan->verified_at?->format('d/m/Y H:i'),
+            $kunjungan->estimated_arrival_time ? substr($kunjungan->estimated_arrival_time, 0, 5) : null,
         ]);
     }
 

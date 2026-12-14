@@ -26,7 +26,18 @@ class AuditAdminAssistanceFailures
             return $response;
         }
 
-        $routeName = $request->route()?->getName();
+        $this->recordFailure($request, $status);
+
+        return $response;
+    }
+
+    public function recordFailure(Request $request, int $status): void
+    {
+        if (! $request->user()?->isAnyAdmin() || ! in_array($request->method(), self::WRITE_METHODS, true)
+            || $request->attributes->get('assistance_failure_recorded')) {
+            return;
+        }
+
         $visit = $request->route('kunjungan');
         $visitId = $visit instanceof Kunjungan ? $visit->getKey() : (is_numeric($visit) ? (int) $visit : null);
         $failureKind = $status >= 500
@@ -46,6 +57,6 @@ class AuditAdminAssistanceFailures
             'denied',
         );
 
-        return $response;
+        $request->attributes->set('assistance_failure_recorded', true);
     }
 }

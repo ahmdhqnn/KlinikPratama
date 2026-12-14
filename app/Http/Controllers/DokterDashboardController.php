@@ -456,6 +456,8 @@ class DokterDashboardController extends Controller
         $dari = $period->from ?? '';
         $sampai = $period->to ?? '';
         $visits = DB::table('kunjungan')->where('dokter_id', $this->dokterId())
+            ->where('kunjungan.status', '!=', 'batal')->where('kunjungan.kontrol_pending', false)
+            ->whereExists(fn ($exam) => $exam->selectRaw('1')->from('pemeriksaan')->whereColumn('pemeriksaan.kunjungan_id', 'kunjungan.id')->where(fn ($final) => $final->whereNotNull('pemeriksaan.signed_at')->orWhere('pemeriksaan.status', 'selesai')))
             ->when($dari, fn ($query) => $query->whereDate('tanggal', '>=', $dari))
             ->when($sampai, fn ($query) => $query->whereDate('tanggal', '<=', $sampai));
         $diagnosa = app(EffectiveDiagnosisReport::class)->query($visits)

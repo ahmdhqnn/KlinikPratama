@@ -29,7 +29,7 @@ class Kunjungan extends Model
 
     protected $fillable = [
         'no_kunjungan', 'no_antrian', 'satusehat_encounter_id', 'pasien_id', 'poliklinik_id', 'layanan_poli_id', 'ruang_poli_id', 'dokter_id',
-        'tanggal', 'arrived_at', 'finished_at', 'status', 'jenis_pasien', 'catatan', 'hak_layanan_snapshot', 'verified_by', 'verified_at',
+        'tanggal', 'estimated_arrival_time', 'arrived_at', 'finished_at', 'status', 'jenis_pasien', 'catatan', 'hak_layanan_snapshot', 'verified_by', 'verified_at',
         'unit_kerja', 'kategori_peserta', 'tindakan_started_at',
         'kontrol_asal_id', 'kontrol_pending', 'kontrol_catatan', 'rujukan_internal_id',
         'registered_by', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'general_consent_required',
@@ -59,7 +59,7 @@ class Kunjungan extends Model
     protected static function booted(): void
     {
         static::creating(function (Kunjungan $visit): void {
-            if (! $visit->kontrol_pending && $visit->status !== 'batal' && $visit->arrived_at === null && (! $visit->tanggal || ! $visit->tanggal->isAfter(today()))) {
+            if (! $visit->kontrol_pending && $visit->status !== 'batal' && $visit->arrived_at === null && $visit->tanggal?->isToday()) {
                 $visit->arrived_at = now();
             }
             if ($visit->status === 'selesai' && $visit->finished_at === null) {
@@ -67,7 +67,10 @@ class Kunjungan extends Model
             }
         });
         static::updating(function (Kunjungan $visit): void {
-            if ($visit->isDirty('kontrol_pending') && ! $visit->kontrol_pending && $visit->arrived_at === null) {
+            if ($visit->isDirty('tanggal') && $visit->status === 'menunggu') {
+                $visit->arrived_at = ! $visit->kontrol_pending && $visit->tanggal?->isToday() ? now() : null;
+            }
+            if ($visit->isDirty('kontrol_pending') && ! $visit->kontrol_pending && $visit->arrived_at === null && $visit->tanggal?->isToday() && $visit->status !== 'batal') {
                 $visit->arrived_at = now();
             }
             if ($visit->isDirty('status') && $visit->status === 'selesai' && $visit->finished_at === null) {

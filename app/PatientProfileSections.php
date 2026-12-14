@@ -260,6 +260,46 @@ final class PatientProfileSections
         return $result;
     }
 
+    private function groupOdontogramRecords(array $findings, array $rows): array
+    {
+        $groupId = static fn ($finding): ?string => data_get($finding, 'finding_code') === 'calculus' && data_get($finding, 'surface') === 'W'
+            ? data_get($finding, 'details.coverage_group_id') : null;
+        $groups = collect($findings)->filter(fn ($finding): bool => filled($groupId($finding)))
+            ->groupBy($groupId)->filter(fn ($items): bool => $items->count() > 1);
+        $seen = [];
+        $result = [];
+
+        foreach ($rows as $index => $row) {
+            $id = $groupId($findings[$index]);
+            if (! $id || ! $groups->has($id)) {
+                $result[] = $row;
+                continue;
+            }
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $teeth = $groups[$id]->pluck('tooth_fdi')->unique()->sort()->values();
+            $ranges = [];
+            foreach ($teeth as $tooth) {
+                $last = count($ranges) - 1;
+                if ($last >= 0 && $ranges[$last][1][0] === $tooth[0] && (int) $ranges[$last][1][1] + 1 === (int) $tooth[1]) {
+                    $ranges[$last][1] = $tooth;
+                } else {
+                    $ranges[] = [$tooth, $tooth];
+                }
+            }
+            $row['toothRange'] = implode(', ', array_map(fn (array $range): string => $range[0] === $range[1] ? $range[0] : $range[0].'–'.$range[1], $ranges));
+            $row['title'] = 'Kalkulus / karang gigi · '.$row['toothRange'];
+            $row['category'] = 'Seluruh gigi';
+            $row['summary'] = $teeth->count().' gigi · Lihat rincian per gigi di RME';
+            unset($row['toothFdi']);
+            $result[] = $row;
+        }
+
+        return $result;
+    }
+
     private function specificRecords(Kunjungan $visit, string $section, string $role): array
     {
         if (in_array($section, ['informasi', 'kunjungan', 'kontrol'], true)) {
@@ -296,6 +336,10 @@ final class PatientProfileSections
                     $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat resep dan penyerahan'), $record]),
             })->all();
 
+            if ($section === 'odontogram') {
+                $snapshotRows = $this->groupOdontogramRecords($note[$key] ?? [], $snapshotRows);
+            }
+
             return $snapshotRows ?: [$row(self::SECTIONS[$section][0], 'Riwayat tersimpan', 'Buka detail untuk riwayat versi dan entri dibatalkan.', $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat detail'), $record])];
         }
 
@@ -305,13 +349,13 @@ final class PatientProfileSections
                 $visit->screening?->petugas?->nama, [...$actions, $record], $visit->screening?->submitted_at?->format('d/m/Y H:i'))],
             'catatan-medis' => [$row('Catatan pemeriksaan dokter', $visit->pemeriksaan?->signed_at ? 'Final' : 'Draf',
                 $note !== null ? ($note['anamnesis'] ?? null) : $visit->pemeriksaan?->anamnesis, $doctor, $actions)],
-            'odontogram' => $visit->odontogramFindings->map(fn ($item): array => array_merge(
+            'odontogram' => $this->groupOdontogramRecords($visit->odontogramFindings->all(), $visit->odontogramFindings->map(fn ($item): array => array_merge(
                 $row('Gigi '.$item->tooth_fdi,
                     OdontogramFinding::surfaceLabel($item->tooth_fdi, $item->surface),
                     implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item->finding_code] ?? $item->finding_code, DentalAssessment::detailSummary($item->details), $item->notes])),
                     $item->recordedBy?->name, $actions),
                 ['toothFdi' => (string) $item->tooth_fdi],
-            ))->all() ?: [$row('Odontogram kunjungan', 'Riwayat tersimpan', $visit->pemeriksaan?->ringkasan_odontogram ?: 'Buka detail untuk entri dibatalkan.', $doctor, $actions)],
+            ))->all()) ?: [$row('Odontogram kunjungan', 'Riwayat tersimpan', $visit->pemeriksaan?->ringkasan_odontogram ?: 'Buka detail untuk entri dibatalkan.', $doctor, $actions)],
             'tindakan' => $visit->tindakanKunjungan->map(fn ($item): array => $row(
                 $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama ?? 'Tindakan medis',
                 match ($item->execution_status) {

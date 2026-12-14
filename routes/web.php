@@ -384,6 +384,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('pemeriksaan/{kunjungan}/selesai', [PemeriksaanController::class, 'selesai'])->name('pemeriksaan.selesai');
             Route::post('pemeriksaan/{kunjungan}/addendum', [PemeriksaanController::class, 'addendum'])->name('pemeriksaan.addendum');
             Route::post('pemeriksaan/{kunjungan}/odontogram', [PemeriksaanController::class, 'storeOdontogram'])->name('pemeriksaan.odontogram.store');
+            Route::post('pemeriksaan/{kunjungan}/odontogram/cakupan-kalkulus', [PemeriksaanController::class, 'storeCalculusCoverage'])->name('pemeriksaan.odontogram.calculus-coverage');
             Route::post('pemeriksaan/{kunjungan}/odontogram/sound', [PemeriksaanController::class, 'storeSoundTeeth'])->name('pemeriksaan.odontogram.sound');
             Route::delete('pemeriksaan/{kunjungan}/odontogram', [PemeriksaanController::class, 'destroyOdontogram'])->name('pemeriksaan.odontogram.destroy');
             Route::post('pemeriksaan/{kunjungan}/odontogram/addendum', [PemeriksaanController::class, 'addendumOdontogram'])->name('pemeriksaan.odontogram.addendum');
@@ -451,6 +452,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('kunjungan/{kunjungan}/cetak-antrian', [RegistrationController::class, 'cetakAntrian'])->name('cetak-antrian');
         Route::get('kunjungan/{kunjungan}/edit', [RegistrationController::class, 'editKunjungan'])->name('edit-kunjungan');
         Route::put('kunjungan/{kunjungan}', [RegistrationController::class, 'updateKunjungan'])->name('update-kunjungan');
+        Route::post('kunjungan/{kunjungan}/kedatangan', [KunjunganController::class, 'arrive'])->name('kunjungan.arrive');
         Route::post('kunjungan/{kunjungan}/batal', [RegistrationController::class, 'batalKunjungan'])->name('batal-kunjungan');
 
         Route::get('pendaftaran-baru', [RegistrationController::class, 'pendaftaranBaru'])->name('pendaftaran-baru');

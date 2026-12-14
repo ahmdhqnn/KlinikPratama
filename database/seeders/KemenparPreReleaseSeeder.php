@@ -739,9 +739,11 @@ class KemenparPreReleaseSeeder extends Seeder
         }
 
         // 8. Skenario Kunjungan Aktif & Selesai Hari Ini untuk Demo Langsung Seluruh Role
-        $dateTag = today()->format('Ymd');
+        $demoNow = now()->startOfSecond();
+        $demoTime = static fn (int $minutes) => $demoNow->copy()->subMinutes($minutes)->max($demoNow->copy()->startOfDay());
+        $dateTag = $demoNow->format('Ymd');
         $request = Request::create('/');
-        $ensureVisit = function (string $seq, Pasien $patient, Poliklinik $clinic, RuangPoli $room, Nakes $doctor, string $status, int $queueNo, string $note) use ($dateTag, $request, $users): Kunjungan {
+        $ensureVisit = function (string $seq, Pasien $patient, Poliklinik $clinic, RuangPoli $room, Nakes $doctor, string $status, int $queueNo, string $note) use ($dateTag, $request, $users, $demoTime, $demoNow): Kunjungan {
             $registrar = $users['pendaftaran_'.$clinic->jenis];
             $request->setUserResolver(fn () => $registrar);
             $visitNo = "KNJ-KP-{$dateTag}-{$seq}";
@@ -757,11 +759,12 @@ class KemenparPreReleaseSeeder extends Seeder
                 'ruang_poli_id' => $room->id,
                 'dokter_id' => $doctor->id,
                 'registered_by' => $registrar->id,
-                'tanggal' => today(),
+                'tanggal' => $demoNow->toDateString(),
                 'status' => $isNew ? $status : $visit->status,
                 'jenis_pasien' => 'lama',
                 'catatan' => $note,
-                'arrived_at' => $visit->arrived_at ?? now()->subMinutes(45),
+                'arrived_at' => $visit->arrived_at ?? $demoTime(100),
+                'finished_at' => $visit->finished_at ?? ($isNew && $status === 'selesai' ? $demoTime(50) : null),
             ]);
             $visit->save();
 
@@ -769,7 +772,7 @@ class KemenparPreReleaseSeeder extends Seeder
             if (! $visit->general_consent_id) {
                 $existingConsent = GeneralConsent::query()->where('pasien_id', $patient->id)->latest('id')->first();
                 if (! $existingConsent || ! app(GeneralConsentService::class)->verifies($existingConsent)) {
-                    $recordedAt = now()->subMinutes(40)->startOfSecond();
+                    $recordedAt = $demoTime(95)->startOfSecond();
                     $reqId = (string) Str::uuid();
                     $existingConsent = new GeneralConsent([
                         'pasien_id' => $patient->id,
@@ -805,13 +808,13 @@ class KemenparPreReleaseSeeder extends Seeder
                 'kunjungan_id' => $visitUmumExam->id,
                 'petugas_id' => $perawatUmum->id,
                 'recorded_by_user_id' => $users['perawat_umum']->id,
-                'started_at' => now()->subMinutes(30),
-                'submitted_at' => now()->subMinutes(22),
-                'last_submitted_at' => now()->subMinutes(22),
+                'started_at' => $demoTime(30),
+                'submitted_at' => $demoTime(22),
+                'last_submitted_at' => $demoTime(22),
                 'submitted_by_user_id' => $users['perawat_umum']->id,
                 'submitted_petugas_id' => $perawatUmum->id,
-                'vitals_measured_at' => now()->subMinutes(25),
-                'triaged_at' => now()->subMinutes(24),
+                'vitals_measured_at' => $demoTime(25),
+                'triaged_at' => $demoTime(24),
                 'keluhan' => 'Nyeri menelan, batuk berdahak ringan, dan meriang sejak 3 hari lalu',
                 'lama_keluhan' => '3 hari',
                 'sumber_informasi' => 'pasien',
@@ -854,13 +857,13 @@ class KemenparPreReleaseSeeder extends Seeder
                 'kunjungan_id' => $visitGigiExam->id,
                 'petugas_id' => $perawatGigi->id,
                 'recorded_by_user_id' => $users['perawat_gigi']->id,
-                'started_at' => now()->subMinutes(28),
-                'submitted_at' => now()->subMinutes(18),
-                'last_submitted_at' => now()->subMinutes(18),
+                'started_at' => $demoTime(28),
+                'submitted_at' => $demoTime(18),
+                'last_submitted_at' => $demoTime(18),
                 'submitted_by_user_id' => $users['perawat_gigi']->id,
                 'submitted_petugas_id' => $perawatGigi->id,
-                'vitals_measured_at' => now()->subMinutes(22),
-                'triaged_at' => now()->subMinutes(20),
+                'vitals_measured_at' => $demoTime(22),
+                'triaged_at' => $demoTime(20),
                 'keluhan' => 'Gigi geraham kanan bawah berlubang dan ngilu berdenyut saat minum dingin sejak 4 hari',
                 'lama_keluhan' => '4 hari',
                 'sumber_informasi' => 'pasien',
@@ -905,13 +908,13 @@ class KemenparPreReleaseSeeder extends Seeder
                 [
                     'petugas_id' => $perawatUmum->id,
                     'recorded_by_user_id' => $users['perawat_umum']->id,
-                    'started_at' => now()->subMinutes(50),
-                    'submitted_at' => now()->subMinutes(42),
-                    'last_submitted_at' => now()->subMinutes(42),
+                    'started_at' => $demoTime(50),
+                    'submitted_at' => $demoTime(42),
+                    'last_submitted_at' => $demoTime(42),
                     'submitted_by_user_id' => $users['perawat_umum']->id,
                     'submitted_petugas_id' => $perawatUmum->id,
-                    'vitals_measured_at' => now()->subMinutes(46),
-                    'triaged_at' => now()->subMinutes(44),
+                    'vitals_measured_at' => $demoTime(46),
+                    'triaged_at' => $demoTime(44),
                     'keluhan' => 'Napas terasa berat dan mengi sejak pagi hari setelah terpapar debu arsip',
                     'lama_keluhan' => '5 jam',
                     'sumber_informasi' => 'pasien',
@@ -925,13 +928,13 @@ class KemenparPreReleaseSeeder extends Seeder
             $examProc = Pemeriksaan::query()->create([
                 'kunjungan_id' => $visitNurseProc->id,
                 'dokter_id' => $dokterUmum->id,
-                'started_at' => now()->subMinutes(38),
+                'started_at' => $demoTime(38),
                 'anamnesis' => 'Mengi ringan sejak pagi pasca paparan debu ruang arsip. Riwayat asma intermiten (+).',
                 'pemeriksaan_fisik' => 'Thoraks: vesikuler (+/+), wheezing ekspirasi minimal (+/+), retraksi (-).',
                 'edukasi' => 'Gunakan masker saat di ruang arsip, evaluasi ulang saturasi oksigen 15 menit pasca nebulisasi.',
                 'non_farmakologis' => 'Posisi semi-Fowler dan observasi jalan napas di ruang tindakan.',
                 'status' => 'selesai',
-                'signed_at' => now()->subMinutes(30),
+                'signed_at' => $demoTime(30),
                 'signed_by_user_id' => $users['dokter_umum']->id,
                 'signature_path_snapshot' => $users['dokter_umum']->signature_path,
             ]);
@@ -1001,7 +1004,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 'witness_name' => $perawatUmum->nama,
                 'reason' => 'Pasien memahami penjelasan dokter dan menyetujui tindakan nebulisasi secara lisan.',
                 'recorded_by' => $users['dokter_umum']->id,
-                'recorded_at' => now()->subMinutes(31),
+                'recorded_at' => $demoTime(31),
                 'tanggal' => today(),
             ]);
             app(ClinicalNoteRecorder::class)->recordFinal($examProc, app(ClinicalNoteRecorder::class)->snapshot($visitNurseProc->fresh(), $examProc), $users['dokter_umum']->id);
@@ -1015,13 +1018,13 @@ class KemenparPreReleaseSeeder extends Seeder
                 [
                     'petugas_id' => $perawatUmum->id,
                     'recorded_by_user_id' => $users['perawat_umum']->id,
-                    'started_at' => now()->subMinutes(55),
-                    'submitted_at' => now()->subMinutes(48),
-                    'last_submitted_at' => now()->subMinutes(48),
+                    'started_at' => $demoTime(55),
+                    'submitted_at' => $demoTime(48),
+                    'last_submitted_at' => $demoTime(48),
                     'submitted_by_user_id' => $users['perawat_umum']->id,
                     'submitted_petugas_id' => $perawatUmum->id,
-                    'vitals_measured_at' => now()->subMinutes(52),
-                    'triaged_at' => now()->subMinutes(50),
+                    'vitals_measured_at' => $demoTime(52),
+                    'triaged_at' => $demoTime(50),
                     'keluhan' => 'Bercak kemerahan terasa gatal pada punggung kedua tangan setelah kontak cairan pembersih',
                     'lama_keluhan' => '2 hari',
                     'sumber_informasi' => 'pasien',
@@ -1036,7 +1039,7 @@ class KemenparPreReleaseSeeder extends Seeder
             $examPharm = Pemeriksaan::query()->create([
                 'kunjungan_id' => $visitPharmacy->id,
                 'dokter_id' => $dokterUmum->id,
-                'started_at' => now()->subMinutes(44),
+                'started_at' => $demoTime(44),
                 'anamnesis' => 'Makula eritematosa berbatas tegas disertai pruritus di dorsum manus bilateral pasca kontak deterjen baru.',
                 'pemeriksaan_fisik' => 'Status dermatologis dorsum manus: plak eritematosa ringan, skuama tipis (+), tanda infeksi sekunder (-).',
                 'edukasi' => 'Hindari kontak langsung dengan deterjen iritan, gunakan pelembap setelah mencuci tangan.',
@@ -1044,7 +1047,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 'kondisi_akhir' => 'Keadaan umum baik, keluhan teratasi sebagian',
                 'disposisi' => 'pulang',
                 'status' => 'selesai',
-                'signed_at' => now()->subMinutes(35),
+                'signed_at' => $demoTime(35),
                 'signed_by_user_id' => $users['dokter_umum']->id,
                 'signature_path_snapshot' => $users['dokter_umum']->signature_path,
             ]);
@@ -1089,19 +1092,19 @@ class KemenparPreReleaseSeeder extends Seeder
 
         // Skenario 6: Kunjungan Selesai Lengkap + RME Final + Farmasi Selesai + Surat Sakit & Resume Medis ber-QR! (status: selesai)
         $visitDone = $ensureVisit('0105', $patients['pns_sdm'], $poliUmum, $ruangUmum, $dokterUmum, 'selesai', 5, 'Demam akut, nyeri ulu hati, dan lemas sejak 2 hari');
-        DB::transaction(function () use ($visitDone, $perawatUmum, $users, $dokterUmum, $apotekerUmum, $medicines, $dateTag): void {
+        DB::transaction(function () use ($visitDone, $perawatUmum, $users, $dokterUmum, $apotekerUmum, $medicines, $dateTag, $demoTime): void {
             Screening::query()->firstOrCreate(
                 ['kunjungan_id' => $visitDone->id],
                 [
                     'petugas_id' => $perawatUmum->id,
                     'recorded_by_user_id' => $users['perawat_umum']->id,
-                    'started_at' => now()->subMinutes(90),
-                    'submitted_at' => now()->subMinutes(82),
-                    'last_submitted_at' => now()->subMinutes(82),
+                    'started_at' => $demoTime(90),
+                    'submitted_at' => $demoTime(82),
+                    'last_submitted_at' => $demoTime(82),
                     'submitted_by_user_id' => $users['perawat_umum']->id,
                     'submitted_petugas_id' => $perawatUmum->id,
-                    'vitals_measured_at' => now()->subMinutes(86),
-                    'triaged_at' => now()->subMinutes(84),
+                    'vitals_measured_at' => $demoTime(86),
+                    'triaged_at' => $demoTime(84),
                     'keluhan' => 'Demam naik turun, mual, nyeri ulu hati, dan pegal seluruh badan sejak 2 hari',
                     'lama_keluhan' => '2 hari',
                     'sumber_informasi' => 'pasien',
@@ -1119,7 +1122,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 $examDone = Pemeriksaan::query()->create([
                     'kunjungan_id' => $visitDone->id,
                     'dokter_id' => $dokterUmum->id,
-                    'started_at' => now()->subMinutes(78),
+                    'started_at' => $demoTime(78),
                     'anamnesis' => 'Febris hari ke-2 disertai odinofagia ringan dan nyeri tekan epigastrium minimal.',
                     'pemeriksaan_fisik' => 'KU tampak sakit ringan, kompos mentis. Faring hiperemis (+), tonsil T1-T1. Abdomen supel, nyeri tekan epigastrium ringan (+).',
                     'edukasi' => 'Istirahat cukup 2 hari, minum air putih minimal 2 liter/hari, makan porsi kecil tapi sering, hindari kopi dan makanan pedas.',
@@ -1128,7 +1131,7 @@ class KemenparPreReleaseSeeder extends Seeder
                     'disposisi' => 'pulang',
                     'kontrol_berikutnya' => today()->addDays(3)->toDateString(),
                     'status' => 'selesai',
-                    'signed_at' => now()->subMinutes(65),
+                    'signed_at' => $demoTime(65),
                     'signed_by_user_id' => $users['dokter_umum']->id,
                     'signature_path_snapshot' => $users['dokter_umum']->signature_path,
                 ]);
@@ -1192,9 +1195,9 @@ class KemenparPreReleaseSeeder extends Seeder
                     'resep_id' => $rxDone->id,
                     'petugas_id' => $apotekerUmum->id,
                     'status' => 'selesai',
-                    'prepared_at' => now()->subMinutes(58),
+                    'prepared_at' => $demoTime(58),
                     'dispensed_by' => $users['apoteker_umum']->id,
-                    'dispensed_at' => now()->subMinutes(50),
+                    'dispensed_at' => $demoTime(50),
                     'catatan' => 'Obat telah diserahkan lengkap disertai edukasi cara minum sebelum dan sesudah makan.',
                 ]
             );
@@ -1212,7 +1215,7 @@ class KemenparPreReleaseSeeder extends Seeder
                 }
             }
             if ($visitDone->finished_at === null) {
-                $visitDone->forceFill(['finished_at' => now()->subMinutes(50)])->save();
+                $visitDone->forceFill(['finished_at' => $demoTime(50)])->save();
             }
 
             // Terbitkan Surat Istirahat Sakit & Resume Medis Resmi Kemenpar dengan QR Verification
