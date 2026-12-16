@@ -1,8 +1,11 @@
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
 import { toothSurfaces } from '@/lib/dental-surfaces';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { dentalDentitionOptions, isToothInDentition, type DentalDentition } from '@/lib/dental-dentition';
 import { dentalSelectedControlClassName } from '@/components/odontogram/dental-selection-styles';
 import type { DentalFinding } from './dental-types';
+import { useState } from 'react';
 
 export { toothSurfaceLabel, toothSurfaces } from '@/lib/dental-surfaces';
 
@@ -40,6 +43,39 @@ export const findingColors: Record<string, string> = {
     anomaly: 'color-mix(in srgb, #c026d3 38%, var(--clinic-surface))',
 };
 
+export function DentalDentitionToggle({
+    dentition,
+    onDentitionChange,
+    disabled = false,
+    className,
+}: {
+    dentition: DentalDentition;
+    onDentitionChange: (dentition: DentalDentition) => void;
+    disabled?: boolean;
+    className?: string;
+}) {
+    return (
+        <div className={cn('flex flex-wrap items-center gap-1.5', className)} role="group" aria-label="Tampilan jenis gigi odontogram">
+            {dentalDentitionOptions.map((option) => (
+                <Button
+                    key={option.value}
+                    type="button"
+                    size="sm"
+                    variant={dentition === option.value ? 'default' : 'secondary'}
+                    aria-label={option.label}
+                    aria-pressed={dentition === option.value}
+                    disabled={disabled}
+                    title={option.label}
+                    className="h-8 min-w-9 px-2 text-xs"
+                    onClick={() => onDentitionChange(option.value)}
+                >
+                    {option.shortLabel}
+                </Button>
+            ))}
+        </div>
+    );
+}
+
 export function DentalSurfaceChart({
     findings: rawFindings,
     findingLabels,
@@ -52,6 +88,10 @@ export function DentalSurfaceChart({
     selectedTeeth = [],
     disabledTeeth = [],
     onToggleTooth,
+    dentition,
+    onDentitionChange,
+    dentitionSwitchDisabled = false,
+    showDentitionToggle = true,
 }: {
     findings: DentalFinding[];
     findingLabels: Record<string, string>;
@@ -64,21 +104,31 @@ export function DentalSurfaceChart({
     selectedTeeth?: string[];
     disabledTeeth?: string[];
     onToggleTooth?: (tooth: string) => void;
+    dentition?: DentalDentition;
+    onDentitionChange?: (dentition: DentalDentition) => void;
+    dentitionSwitchDisabled?: boolean;
+    showDentitionToggle?: boolean;
 }) {
     const findings = safeDentalFindings(rawFindings);
+    const [localDentition, setLocalDentition] = useState<DentalDentition>('all');
+    const activeDentition = dentition ?? localDentition;
+    const changeDentition = onDentitionChange ?? setLocalDentition;
+    const hiddenFindingCount = findings.filter((finding) => !isToothInDentition(finding.toothFdi, activeDentition)).length;
     return (
-        <div className={cn('dental-surface-chart grid min-w-0 items-start gap-6', !printView && showLegend && 'lg:grid-cols-[minmax(0,1fr)_13rem]')}>
-            <div className="min-w-0 overflow-x-auto bg-surface py-4">
-                <div className={cn('space-y-7', !printView && 'min-w-[35rem]')}>
+        <div className="dental-surface-chart grid min-w-0 grid-cols-1 items-start gap-4">
+            <div className="mx-auto w-full min-w-0 overflow-x-auto bg-surface py-3">
+                <div className={cn('mx-auto w-full space-y-7', !printView && 'max-w-[76rem] min-w-[35rem]')}>
+                    {!printView && showDentitionToggle && <DentalDentitionToggle dentition={activeDentition} onDentitionChange={changeDentition} disabled={dentitionSwitchDisabled} />}
+                    {hiddenFindingCount > 0 && <p className="text-xs text-neutral-600" role="status">{hiddenFindingCount} temuan pada dentisi lain tetap tersimpan. Pilih “Semua gigi” untuk menampilkannya.</p>}
                     <div className="flex justify-between text-xs text-neutral-500">
                         <span>Kanan pasien</span>
                         <span>Kiri pasien</span>
                     </div>
-                    {ROWS.map((row) => (
+                    {ROWS.filter((row) => row.teeth.some((tooth) => isToothInDentition(tooth, activeDentition))).map((row) => (
                         <section key={row.label} aria-label={row.label} className="space-y-2">
                             <p className="text-center text-xs text-neutral-500">{row.label}</p>
                             <div className="flex justify-center gap-0.5">
-                                {row.teeth.map((tooth) => {
+                                {row.teeth.filter((tooth) => isToothInDentition(tooth, activeDentition)).map((tooth) => {
                                     const recorded = findings.filter((item) => item.toothFdi === tooth);
                                     const global = recorded.find((item) => item.surface === 'W');
                                     const toothDisabled = selectionMode && disabledTeeth.includes(tooth);
@@ -191,9 +241,9 @@ export function DentalSurfaceChart({
                     )}
                 </div>
             </div>
-            <aside hidden={printView || !showLegend} aria-label="Legenda odontogram" className="space-y-3 bg-neutral-50/60 p-4 rounded-xl">
+            <aside hidden={printView || !showLegend} aria-label="Legenda odontogram" className="space-y-3 rounded-xl bg-neutral-50/60 p-4">
                 <h3 className="text-sm font-semibold">Keterangan odontogram</h3>
-                <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {Object.entries(findingLabels).map(([code, label]) => (
                         <li key={code} className="flex items-start gap-2 text-xs text-neutral-600">
                             <span

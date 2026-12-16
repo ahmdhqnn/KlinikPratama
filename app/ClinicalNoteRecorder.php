@@ -15,7 +15,7 @@ class ClinicalNoteRecorder
     public function snapshot(Kunjungan $visit, Pemeriksaan $examination): array
     {
         $examination->loadMissing('diagnosa');
-        $visit->loadMissing(['tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'resep.resepObat', 'rujukanInternal', 'odontogramFindings']);
+        $visit->loadMissing(['tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'resep.resepObat', 'rujukanInternal', 'odontogramFindings', 'dentalSoftTissueFindings']);
 
         return [
             'doctor' => ['name' => $visit->dokter?->nama, 'sip' => $visit->dokter?->no_sip, 'str' => $visit->dokter?->no_str],
@@ -129,6 +129,11 @@ class ClinicalNoteRecorder
                     'notes' => $finding->notes,
                     'details' => $finding->details,
                 ])->values()->all(),
+            'dental_soft_tissue_findings' => $visit->dentalSoftTissueFindings->sortBy('id')->map(fn ($finding): array => [
+                'finding_code' => $finding->finding_code,
+                'location' => $finding->location,
+                'notes' => $finding->notes,
+            ])->values()->all(),
         ];
     }
 

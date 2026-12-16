@@ -310,7 +310,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::middleware(EnsureRole::class.':super_admin,admin,perawat,dokter')->group(function (): void {
             Route::get('pasien/{pasien}/rekam-medis', [PasienController::class, 'rekamMedis'])->name('pasien.rekam-medis');
             Route::get('pasien/{pasien}/catatan/{section}/{visit}', [PasienController::class, 'rekamMedis'])
-                ->whereIn('section', ['catatan-medis', 'odontogram', 'penunjang', 'tindakan', 'obat'])
+                ->whereIn('section', ['catatan-medis', 'odontogram', 'jaringan-lunak', 'penunjang', 'tindakan', 'obat'])
                 ->whereNumber('visit')->name('pasien.catatan.show');
             Route::get('screening/{kunjungan}/cetak', [ScreeningController::class, 'print'])->name('screening.print');
         });
@@ -386,6 +386,9 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('pemeriksaan/{kunjungan}/addendum', [PemeriksaanController::class, 'addendum'])->name('pemeriksaan.addendum');
             Route::post('pemeriksaan/{kunjungan}/odontogram', [PemeriksaanController::class, 'storeOdontogram'])->name('pemeriksaan.odontogram.store');
             Route::post('pemeriksaan/{kunjungan}/odontogram/cakupan-kalkulus', [PemeriksaanController::class, 'storeCalculusCoverage'])->name('pemeriksaan.odontogram.calculus-coverage');
+            Route::post('pemeriksaan/{kunjungan}/temuan-gusi-mukosa', [PemeriksaanController::class, 'storeDentalSoftTissueFinding'])->name('pemeriksaan.dental-soft-tissue.store');
+            Route::put('pemeriksaan/{kunjungan}/temuan-gusi-mukosa/{finding}', [PemeriksaanController::class, 'updateDentalSoftTissueFinding'])->name('pemeriksaan.dental-soft-tissue.update');
+            Route::delete('pemeriksaan/{kunjungan}/temuan-gusi-mukosa/{finding}', [PemeriksaanController::class, 'destroyDentalSoftTissueFinding'])->name('pemeriksaan.dental-soft-tissue.destroy');
             Route::post('pemeriksaan/{kunjungan}/odontogram/sound', [PemeriksaanController::class, 'storeSoundTeeth'])->name('pemeriksaan.odontogram.sound');
             Route::delete('pemeriksaan/{kunjungan}/odontogram', [PemeriksaanController::class, 'destroyOdontogram'])->name('pemeriksaan.odontogram.destroy');
             Route::post('pemeriksaan/{kunjungan}/odontogram/addendum', [PemeriksaanController::class, 'addendumOdontogram'])->name('pemeriksaan.odontogram.addendum');

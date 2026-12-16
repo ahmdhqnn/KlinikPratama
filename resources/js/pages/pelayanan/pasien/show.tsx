@@ -186,6 +186,7 @@ const descriptions: Record<string, string> = {
     'catatan-medis': 'Ringkasan pemeriksaan dokter, diagnosis terstandar (ICD-10), rencana terapi, dan riwayat koreksi per kunjungan.',
     pengkajian: 'Catatan pengkajian awal keperawatan, tanda vital, dan triase yang terekam pada setiap kunjungan.',
     odontogram: 'Kunjungan Poli Gigi dengan temuan odontogram terstandar notasi FDI yang terdokumentasi.',
+    'jaringan-lunak': 'Temuan gusi dan mukosa oral per kunjungan, terpisah dari odontogram dan kalkulus.',
     penunjang: 'Hasil pemeriksaan penunjang dan lampiran klinis yang tersimpan pada kunjungan terkait.',
     tindakan: 'Rencana tindakan (ICD-9-CM) dan dokumentasi pelaksanaannya sesuai kewenangan tenaga kesehatan.',
     obat: 'Riwayat resep klinik dan penyerahan obat per kunjungan sesuai batas kewenangan peran.',
@@ -234,6 +235,7 @@ const sectionIcons: Record<string, ComponentType<{ className?: string }>> = {
     'rekam-medis': FileText,
     pengkajian: Activity,
     odontogram: Stethoscope,
+    'jaringan-lunak': Activity,
     penunjang: Paperclip,
     tindakan: ClipboardCheck,
     obat: Pill,
@@ -1280,6 +1282,7 @@ function SpecificHistory({
 
     const headings: Record<string, [string, string, string, string]> = {
         'catatan-medis': ['Catatan medis', 'Status catatan', 'Keluhan / anamnesis', 'Tanggal & dokter'],
+        'jaringan-lunak': ['Temuan gusi & mukosa oral', 'Lokasi/area', 'Temuan & catatan', 'Tanggal & pencatat'],
         pengkajian: ['Dokumen pengkajian awal', 'Status pengkajian', 'Keluhan utama', 'Tanggal & perawat'],
         penunjang: ['Hasil / berkas penunjang', 'Kategori', 'Hasil / keterangan', 'Tanggal & pencatat'],
         tindakan: ['Tindakan', 'Status pelaksanaan', 'Kode & hasil tindakan', 'Tanggal & pelaksana'],

@@ -27,6 +27,168 @@ class DentalDoctorWorkflowRevampTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_dental_soft_tissue_findings_support_separate_crud_and_keep_cancellation_history(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $visit->screening->update([
+            'mukosa_mulut' => ['gusi' => 'abnormal', 'catatan' => ['gusi' => 'Observasi awal perawat']],
+            'kelainan_mukosa' => 'Gusi tampak kemerahan menurut observasi awal.',
+        ]);
+        $visit->odontogramFindings()->create([
+            'tooth_fdi' => '16', 'surface' => 'O', 'finding_code' => 'caries', 'recorded_by_user_id' => $doctor->id,
+        ]);
+
+        $url = route('pelayanan.pemeriksaan.dental-soft-tissue.store', $visit);
+        $this->actingAs($doctor)->post($url, [
+            'finding_code' => 'sariawan', 'notes' => 'Lesi kecil, nyeri tekan.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $finding = $visit->dentalSoftTissueFindings()->sole();
+        $this->assertSame('', $finding->location);
+        $this->assertSame(1, $visit->odontogramFindings()->count());
+        $this->assertSame('Observasi awal perawat', $visit->fresh()->screening->mukosa_mulut['catatan']['gusi']);
+
+        $this->put(route('pelayanan.pemeriksaan.dental-soft-tissue.update', [$visit, $finding]), [
+            'finding_code' => 'radang_gusi', 'location' => 'Gingiva marginal regio 46', 'notes' => 'Eritema dan edema ringan.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('radang_gusi', $finding->fresh()->finding_code);
+        $this->assertSame('Gingiva marginal regio 46', $finding->fresh()->location);
+
+        $this->post($url, ['finding_code' => 'abses_gusi', 'location' => '   '])->assertSessionHasErrors('location');
+        $this->post($url, ['finding_code' => 'diagnosis_tidak_valid', 'location' => 'Regio 46'])->assertSessionHasErrors('finding_code');
+
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn ($page) => $page
+            ->where('visit.oralSoftTissueFindings.0.findingCode', 'radang_gusi')
+            ->where('visit.oralSoftTissueFindings.0.location', 'Gingiva marginal regio 46')
+            ->has('visit.odontogram', 1));
+        $this->get(route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'jaringan-lunak']))->assertInertia(fn ($page) => $page
+            ->where('section', 'jaringan-lunak')
+            ->where('patient.visits.0.recordSummary', '1 temuan jaringan lunak')
+            ->where('patient.visits.0.records.0.title', 'Radang gusi')
+            ->where('patient.visits.0.records.0.summary', 'Gingiva marginal regio 46 · Eritema dan edema ringan.'));
+
+        $this->delete(route('pelayanan.pemeriksaan.dental-soft-tissue.destroy', [$visit, $finding]), [
+            'reason' => 'Temuan dikoreksi setelah pemeriksaan ulang.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNotNull($finding->fresh()->voided_at);
+        $this->assertNull($finding->fresh()->active_slot);
+        $this->assertSame(0, $visit->dentalSoftTissueFindings()->count());
+        $this->assertSame(1, $visit->odontogramFindings()->count());
+        $this->assertSame('Gusi tampak kemerahan menurut observasi awal.', $visit->fresh()->screening->kelainan_mukosa);
+        $this->get(route('pelayanan.pasien.catatan.show', [$visit->pasien_id, 'jaringan-lunak', $visit->id]))->assertInertia(fn ($page) => $page
+            ->where('section', 'jaringan-lunak')
+            ->where('cancelledEntries.0.name', 'Radang gusi · Gingiva marginal regio 46')
+            ->where('cancelledEntries.0.reason', 'Temuan dikoreksi setelah pemeriksaan ulang.'));
+    }
+
+    public function test_sariawan_location_is_optional_on_create_and_update(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $url = route('pelayanan.pemeriksaan.dental-soft-tissue.store', $visit);
+
+        $this->actingAs($doctor)->post($url, ['finding_code' => 'sariawan'])->assertRedirect()->assertSessionHasNoErrors();
+        $finding = $visit->dentalSoftTissueFindings()->sole();
+        $this->assertSame('', $finding->location);
+
+        $this->put(route('pelayanan.pemeriksaan.dental-soft-tissue.update', [$visit, $finding]), [
+            'finding_code' => 'sariawan', 'notes' => 'Lokasi tidak ditambahkan.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('', $finding->fresh()->location);
+
+        $this->put(route('pelayanan.pemeriksaan.dental-soft-tissue.update', [$visit, $finding]), [
+            'finding_code' => 'abses_gusi',
+        ])->assertSessionHasErrors('location');
+        $this->assertSame('sariawan', $finding->fresh()->finding_code);
+    }
+
+    public function test_signed_dental_soft_tissue_findings_are_versioned_and_visible_in_rme_and_patient_history(): void
+    {
+        [$doctor, $visit, $examination] = $this->seedDentalDoctorVisit();
+        $visit->screening->update([
+            'mukosa_mulut' => ['gusi' => 'abnormal', 'catatan' => ['gusi' => 'Perawat melihat kemerahan.']],
+            'kelainan_mukosa' => 'Catatan pengkajian awal perawat.',
+        ]);
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.dental-soft-tissue.store', $visit), [
+            'finding_code' => 'abses_gusi', 'location' => 'Gingiva bukal regio 36', 'notes' => 'Fluktuasi lokal.',
+        ])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [
+            'is_manual' => true, 'nama_diagnosa' => 'Abses gingiva', 'jenis' => 'utama',
+        ])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [
+            'review_final_plan' => true,
+            'review_dental_assessment' => true,
+            'screening_revision' => $visit->fresh()->screening->revisionToken(),
+            'signature_password' => 'password',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertTrue(app(ClinicalNoteRecorder::class)->verify($examination->fresh('clinicalNoteVersions')));
+        $snapshot = $examination->fresh()->clinicalNoteVersions()->latest('version')->firstOrFail()->payload;
+        $this->assertSame([[
+            'finding_code' => 'abses_gusi', 'location' => 'Gingiva bukal regio 36', 'notes' => 'Fluktuasi lokal.',
+        ]], $snapshot['dental_soft_tissue_findings']);
+        $this->assertSame([], $snapshot['odontogram']);
+        $this->assertSame('Catatan pengkajian awal perawat.', $visit->fresh()->screening->kelainan_mukosa);
+
+        $this->post(route('pelayanan.pemeriksaan.addendum', $visit), [
+            'reason' => 'Penyesuaian narasi pemeriksaan fisik.',
+            'pemeriksaan_fisik' => 'Temuan tambahan setelah verifikasi ulang.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $latestSnapshot = $examination->fresh()->clinicalNoteVersions()->latest('version')->firstOrFail()->payload;
+        $this->assertSame($snapshot['dental_soft_tissue_findings'], $latestSnapshot['dental_soft_tissue_findings']);
+        $this->assertTrue(app(ClinicalNoteRecorder::class)->verify($examination->fresh('clinicalNoteVersions')));
+
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn ($page) => $page
+            ->where('visit.examination.versions.1.oralSoftTissueFindings.0.location', 'Gingiva bukal regio 36'));
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien_id))->assertInertia(fn ($page) => $page
+            ->where('visits.0.oralSoftTissueFindings.0.findingLabel', 'Abses gusi')
+            ->where('visits.0.oralSoftTissueFindings.0.location', 'Gingiva bukal regio 36')
+            ->where('visits.0.examination.versions.1.oralSoftTissueFindings.0.notes', 'Fluktuasi lokal.'));
+        $this->get(route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => 'jaringan-lunak']))->assertInertia(fn ($page) => $page
+            ->where('patient.visits.0.recordSummary', '1 temuan jaringan lunak')
+            ->where('patient.visits.0.records.0.title', 'Abses gusi'));
+        $this->get(route('pelayanan.pasien.catatan.show', [$visit->pasien_id, 'jaringan-lunak', $visit->id]))->assertInertia(fn ($page) => $page
+            ->where('visit.oralSoftTissueFindings.0.findingLabel', 'Abses gusi')
+            ->where('sectionHistory.0.version', 2)
+            ->where('sectionHistory.0.entries.0.title', 'Abses gusi')
+            ->where('sectionHistory.0.entries.0.text', 'Gingiva bukal regio 36 · Fluktuasi lokal.'));
+    }
+
+    public function test_dental_soft_tissue_write_routes_reject_nurses_and_unassigned_doctors(): void
+    {
+        [$doctor, $visit, , $clinic] = $this->seedDentalDoctorVisit();
+        $url = route('pelayanan.pemeriksaan.dental-soft-tissue.store', $visit);
+        $payload = ['finding_code' => 'lesi_mukosa', 'location' => 'Mukosa bibir bawah'];
+
+        $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
+        $this->actingAs($nurse)->post($url, $payload)->assertForbidden();
+
+        $otherDoctor = User::factory()->create(['role' => 'dokter', 'is_active' => true, 'poliklinik_id' => $clinic->id]);
+        Nakes::query()->create([
+            'kode' => 'DRG-02', 'nama' => 'Drg. Dokter Lain', 'kategori' => 'medis', 'jabatan' => 'dokter',
+            'user_id' => $otherDoctor->id, 'poliklinik_id' => $clinic->id, 'is_active' => true,
+        ]);
+        $this->actingAs($otherDoctor)->post($url, $payload)->assertForbidden();
+        $this->assertDatabaseCount('dental_soft_tissue_findings', 0);
+    }
+
+    public function test_calculus_arch_scopes_follow_selected_dentition_and_reject_hidden_tooth_codes(): void
+    {
+        [$doctor, $visit] = $this->seedDentalDoctorVisit();
+        $url = route('pelayanan.pemeriksaan.odontogram.calculus-coverage', $visit);
+
+        $this->actingAs($doctor)->post($url, ['scope' => 'ra', 'dentition' => 'primary'])->assertSessionHasNoErrors();
+        $this->assertSame(10, $visit->odontogramFindings()->where('finding_code', 'calculus')->count());
+        $this->assertSame(10, $visit->odontogramFindings()->whereIn('tooth_fdi', ['51', '52', '53', '54', '55', '61', '62', '63', '64', '65'])->count());
+        $this->assertSame(0, $visit->odontogramFindings()->whereIn('tooth_fdi', ['11', '12', '13', '14', '15', '16', '17', '18'])->count());
+
+        $this->post($url, ['scope' => 'rb', 'dentition' => 'permanent'])->assertSessionHasNoErrors();
+        $this->post($url, ['scope' => 'ra_rb', 'dentition' => 'primary'])->assertSessionHasNoErrors();
+        $this->assertSame(36, $visit->odontogramFindings()->where('finding_code', 'calculus')->count());
+        $this->assertSame(10, $visit->odontogramFindings()->whereIn('tooth_fdi', ['71', '72', '73', '74', '75', '81', '82', '83', '84', '85'])->count());
+
+        $this->post($url, ['scope' => 'selected', 'dentition' => 'permanent', 'teeth' => ['55']])->assertSessionHasErrors('teeth');
+        $this->assertSame(36, $visit->odontogramFindings()->where('finding_code', 'calculus')->count());
+    }
+
     public function test_dental_subjective_prefill_uses_recorded_nurse_history_without_overwriting_doctor_notes(): void
     {
         [$doctor, $visit, $exam] = $this->seedDentalDoctorVisit();

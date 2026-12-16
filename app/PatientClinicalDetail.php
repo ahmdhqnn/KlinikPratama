@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Models\DentalSoftTissueFinding;
 use App\Models\Kunjungan;
 use App\Models\OdontogramFinding;
 use App\Models\User;
@@ -17,13 +18,14 @@ final class PatientClinicalDetail
         $fields = match ($section) {
             'catatan-medis' => ['examination'],
             'odontogram' => ['odontogram'],
+            'jaringan-lunak' => ['oralSoftTissueFindings'],
             'penunjang' => ['attachments', 'attachmentArchive'],
             'tindakan' => ['treatments', 'procedureExecutions', 'supplyUsage'],
             'obat' => ['prescriptions', 'pharmacy', 'externalPrescriptions'],
         };
         $result = array_replace([
             'screening' => null, 'examination' => $metadata, 'prescriptions' => [], 'treatments' => [],
-            'procedureExecutions' => [], 'odontogram' => [], 'attachments' => [], 'attachmentArchive' => [],
+            'procedureExecutions' => [], 'odontogram' => [], 'oralSoftTissueFindings' => [], 'attachments' => [], 'attachmentArchive' => [],
         ], $common, Arr::only($record, $fields));
         if ($exam && $section === 'odontogram') {
             $result['examination'] += Arr::only($exam, ['odontogramSummary', 'dentalScope']);
@@ -38,6 +40,7 @@ final class PatientClinicalDetail
 
         $relation = match ($section) {
             'odontogram' => $visit->odontogramFindings(),
+            'jaringan-lunak' => $visit->dentalSoftTissueFindings(),
             'tindakan' => $visit->tindakanKunjungan(),
             'obat' => $visit->resep?->resepObat(),
             default => null,
@@ -48,6 +51,10 @@ final class PatientClinicalDetail
             'id' => $item->id,
             'name' => match ($section) {
                 'odontogram' => 'Gigi '.$item->tooth_fdi.' · '.$item->surface,
+                'jaringan-lunak' => implode(' · ', array_filter([
+                    DentalSoftTissueFinding::findingLabels()[$item->finding_code] ?? $item->finding_code,
+                    $item->location ?: null,
+                ])),
                 'tindakan' => $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama ?? 'Tindakan',
                 'obat' => $item->nama_obat ?? 'Obat',
             },
@@ -90,6 +97,10 @@ final class PatientClinicalDetail
             'odontogram' => collect($note['odontogram'] ?? [])->map(fn ($item): array => [
                 'title' => 'Gigi '.$item['tooth_fdi'].' · '.OdontogramFinding::surfaceLabel($item['tooth_fdi'], $item['surface']),
                 'text' => implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])),
+            ])->all(),
+            'jaringan-lunak' => collect($note['dental_soft_tissue_findings'] ?? [])->map(fn ($item): array => [
+                'title' => DentalSoftTissueFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'],
+                'text' => implode(' · ', array_filter([$item['location'] ?? null, $item['notes'] ?? null])),
             ])->all(),
             'penunjang' => collect($note['supporting_exams'] ?? [])->filter(fn ($value) => filled($value))->map(fn ($value, $key): array => [
                 'title' => ['laboratory' => 'Laboratorium', 'rapid' => 'Pemeriksaan cepat', 'radiology' => 'Radiologi', 'results' => 'Hasil'][$key] ?? 'Penunjang',

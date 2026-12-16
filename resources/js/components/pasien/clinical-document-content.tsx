@@ -86,6 +86,9 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
                 ] as Row[] : ([['Kontrol berikutnya', exam.nextControl], ...summary.filter(([label]) => ['Kondisi akhir', 'Status akhir'].includes(label)).map(([label, value]): Row => [label, label === 'Status akhir' ? ({ pulang: 'Pulang', observasi: 'Observasi', rujukan: 'Rujukan' }[String(value)] ?? value) : value])] as Row[])),
                 ...(exam.dentalEscalation ? [['Keputusan eskalasi DPJP', ({ deferred: 'Tindakan ditunda', stabilized: 'Penanganan awal sesuai kemampuan klinik', referred: 'Koordinasi penilaian lanjutan atau rujukan', reassessed: 'Dinilai ulang dan dapat melanjutkan' } as Record<string, string>)[exam.dentalEscalation.dental_escalation_decision]], ['Temuan dan tindak lanjut eskalasi', exam.dentalEscalation.dental_escalation_note]] as Row[] : []),
             ]} />
+            {visit.clinicType === 'gigi' && <DocumentTable title="Temuan gusi & mukosa oral" columns={['Jenis temuan', 'Lokasi/area', 'Catatan singkat']}>
+                {(visit.oralSoftTissueFindings ?? []).length ? (visit.oralSoftTissueFindings ?? []).map((finding, index) => <tr key={`${finding.findingCode}-${index}`}><td>{finding.findingLabel}</td><td>{finding.location || '—'}</td><td>{finding.notes ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Belum ada temuan jaringan lunak yang tercatat. Kondisi kosong tidak menyatakan jaringan telah dinilai normal.</td></tr>}
+            </DocumentTable>}
         </> : <p className="patient-document-notice">Belum ada catatan pemeriksaan dokter.</p>)}
 
         {section === 'obat' && <>
@@ -131,6 +134,10 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
                 {visit.odontogram.length ? visit.odontogram.map((item, index) => <tr key={index}><td>{item.toothFdi} · {toothSurfaceLabel(item.toothFdi, item.surface)}</td><td>{findingLabels?.[item.findingCode] ?? item.findingCode}</td><td>{[item.detailSummary, item.notes].filter(Boolean).join('\n') || 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada temuan per gigi yang terdokumentasi. Hal ini tidak menyatakan seluruh gigi telah diperiksa.</td></tr>}
             </DocumentTable>
         </>}
+
+        {section === 'jaringan-lunak' && <DocumentTable title="Temuan gusi & mukosa oral" columns={['Jenis temuan', 'Lokasi/area', 'Catatan singkat']}>
+            {(visit.oralSoftTissueFindings ?? []).length ? (visit.oralSoftTissueFindings ?? []).map((finding, index) => <tr key={`${finding.findingCode}-${index}`}><td>{finding.findingLabel}</td><td>{finding.location || '—'}</td><td>{finding.notes ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Belum ada temuan jaringan lunak yang tercatat. Kondisi kosong tidak menyatakan jaringan telah dinilai normal.</td></tr>}
+        </DocumentTable>}
 
         {section === 'penunjang' && <>
             {summary.some(([label]) => label.startsWith('Penunjang - ')) ? <DocumentRows title="Hasil pemeriksaan penunjang" rows={summary.filter(([label]) => label.startsWith('Penunjang - ')).map(([label, value]) => [label.replace(/^Penunjang - /, ''), value])} /> : <p className="patient-document-notice">Belum ada hasil pemeriksaan penunjang yang dicatat oleh dokter.</p>}

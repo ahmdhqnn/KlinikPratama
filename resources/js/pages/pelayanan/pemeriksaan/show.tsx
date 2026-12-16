@@ -1,10 +1,12 @@
 import { consentAllowsExecution, pendingDoctorStarts, ProcedureStartConfirmation } from '@/components/pemeriksaan/procedure-start-confirmation';
 import { DentalExamWorkspace, type DentalWorkspaceProps } from '@/components/pemeriksaan/dental-exam-workspace';
+import { DentalSoftTissueFindings, type DentalSoftTissueFindingRecord } from '@/components/pemeriksaan/dental-soft-tissue-findings';
 import { DoctorPatientHeader } from '@/components/pemeriksaan/doctor-patient-header';
 import { NurseAssessmentSummary } from '@/components/pemeriksaan/nurse-assessment-summary';
 import { NurseImportantNotes } from '@/components/pemeriksaan/nurse-important-notes';
 import { ExaminationScopeFields } from '@/components/anatomy/examination-scope-fields';
 import { visitServiceContext } from '@/lib/visit-service-context';
+import { isToothInDentition, type DentalDentition } from '@/lib/dental-dentition';
 import { SearchSelect } from '@/components/ui/search-select';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
 import { InternalReferralStatus } from '@/components/kunjungan/internal-referral-status';
@@ -120,7 +122,7 @@ interface Examination {
     signedAt: string | null;
     after48Hours?: boolean;
     signedBy: string | null;
-    versions: Array<{ version: number; localComplaint?: string | null; kind: string; reason: string | null; actor: string | null; recordedAt: string | null; anamnesis: string | null; physicalExam: string | null; odontogramSummary?: string | null; dentalFollowUp?: string | null; dentalFollowUpNotes?: string | null; followUpDate?: string | null; differentialDiagnosis?: string | null;  bodyMap?: BodyMapData | null; notes: string | null; education: string | null; nonPharmacological: string | null; clinicalAssessmentSummary?: Record<string, string>; odontogram: DentalFinding[] }>;
+    versions: Array<{ version: number; localComplaint?: string | null; kind: string; reason: string | null; actor: string | null; recordedAt: string | null; anamnesis: string | null; physicalExam: string | null; odontogramSummary?: string | null; oralSoftTissueFindings?: DentalSoftTissueFindingRecord[]; dentalFollowUp?: string | null; dentalFollowUpNotes?: string | null; followUpDate?: string | null; differentialDiagnosis?: string | null;  bodyMap?: BodyMapData | null; notes: string | null; education: string | null; nonPharmacological: string | null; clinicalAssessmentSummary?: Record<string, string>; odontogram: DentalFinding[] }>;
 }
 interface Visit {
     isReservation?: boolean;
@@ -146,6 +148,7 @@ interface Visit {
     treatments: Treatment[];
     cancelledDraftEntries?: { id: number; kind: string; label: string; details: string | null; reason: string; at: string; actorId: number }[];
     odontogram: DentalFinding[];
+    oralSoftTissueFindings: DentalSoftTissueFindingRecord[];
     prescription: { status: string | null; items: PrescriptionItem[]; printUrl: string | null };
     letters: Letter[];
     referrals: Referral[];
@@ -167,6 +170,7 @@ interface Props {
     procedureCatalogAvailable: boolean;
     procedureSearchUrl: string;
     dentalOptions: { catalog?: { follow_up_options?: Array<{ code: string; label: string }> }; wholeToothFindings?: string[]; diagnosisCatalog?: Array<{ code: string; name: string; codeSystem: string; release: string }>; detailOptions?: Record<string, Record<string, string>>; teeth: string[]; surfaces: Record<string, string>; findings: Record<string, string> };
+    oralSoftTissueOptions: Record<string, string>;
     today: string;
     correspondenceTemplates: CorrespondenceOption[];
     workflowSettings?: Partial<ClinicalWorkflowConfig>;
@@ -199,7 +203,7 @@ export default function ExaminationDetail(props: Props) {
     return <GeneralExaminationDetail {...props} />;
 }
 
-function GeneralExaminationDetail({ assistanceReview, assistance, visit, initialTab, examinerName, treatments, medicines, clinics, diagnosisCodeSystems, codingDowntimeActive, procedureCatalogAvailable, procedureSearchUrl, dentalOptions, today, correspondenceTemplates, workflowSettings, resumeFinalization = false, signingVerified: initialSigningVerified = false }: Props) {
+function GeneralExaminationDetail({ assistanceReview, assistance, visit, initialTab, examinerName, treatments, medicines, clinics, diagnosisCodeSystems, codingDowntimeActive, procedureCatalogAvailable, procedureSearchUrl, dentalOptions, oralSoftTissueOptions, today, correspondenceTemplates, workflowSettings, resumeFinalization = false, signingVerified: initialSigningVerified = false }: Props) {
     const workflow = resolveClinicalWorkflow(workflowSettings, legacyClinicalWorkflow);
     const assistanceForm = useForm({ reason: '' });
     const isAdminAssistance = assistance?.isAdmin === true;
@@ -318,7 +322,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
     const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
     const signingCredential = signingCredentialFieldConfig(usePage<SharedProps>().props?.auth?.user, 'dokter');
     const [reviewPageStale, setReviewPageStale] = useState(false);
-    const [dentition, setDentition] = useState<'adult' | 'primary'>('adult');
+    const [dentition, setDentition] = useState<DentalDentition>('all');
     const [treatmentMode, setTreatmentMode] = useState<'icd9cm' | 'clinic' | 'manual'>(() => (treatments.length > 0 ? 'clinic' : 'icd9cm'));
     const [procedureQuery, setProcedureQuery] = useState('');
     const [procedureResults, setProcedureResults] = useState<ProcedureSuggestion[]>([]);
@@ -730,7 +734,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
             dentalForm.setData(data);
             dentalForm.setDefaults(data);
             dentalForm.clearErrors();
-            if (tooth) setDentition(Number(tooth[0]) > 4 ? 'primary' : 'adult');
+            if (tooth) setDentition(Number(tooth[0]) > 4 ? 'primary' : 'permanent');
             if (tooth) setDentalFindingDialogOpen(true);
         };
         if (dentalForm.isDirty) {
@@ -748,13 +752,12 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
         });
     }
 
-    function changeDentition(next: 'adult' | 'primary'): void {
+    function resetDentalFindingForm(): void {
         const apply = () => {
             const data = { tooth_fdi: '', surface: 'W', surfaces: [] as string[], finding_code: '', notes: '', reason: '', late_correction_acknowledged: false, details: {} as DentalDetails };
             dentalForm.setData(data);
             dentalForm.setDefaults(data);
             dentalForm.clearErrors();
-            setDentition(next);
         };
         if (dentalForm.isDirty) {
             confirmAction('Isian temuan belum disimpan. Ganti kelompok gigi dan buang perubahan ini?', apply, 'Ganti kelompok');
@@ -1571,6 +1574,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                             ['Subjektif (S)', version.anamnesis],
                                             ['Objektif (O)', version.physicalExam],
                                             ['Ringkasan odontogram', version.odontogramSummary],
+                                            ['Temuan gusi & mukosa oral', version.oralSoftTissueFindings?.map((finding) => [finding.findingLabel, finding.location || null, finding.notes].filter(Boolean).join(' · ')).join('; ')],
                                             ['Asesmen (A)', version.differentialDiagnosis],
                                             ['Rencana (P)', version.notes],
                                             ['Terapi nonfarmakologis', version.nonPharmacological],
@@ -2037,18 +2041,15 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                         <div className="flex flex-wrap items-center gap-2">
                                 {canEdit && <Button type="button" variant="secondary" size="sm" disabled={saving || soundForm.processing || dentalForm.isDirty} onClick={() => {
                                     const isMixedDentition = visit.patient.age !== null && visit.patient.age < 14;
-                                    const excludedUnerupted = isMixedDentition && dentition === 'adult' ? (visit.patient.age! < 12 ? ['17', '18', '27', '28', '37', '38', '47', '48'] : ['18', '28', '38', '48']) : [];
-                                    const teeth = dentalOptions.teeth.filter((tooth) => (dentition === 'adult' ? Number(tooth[0]) <= 4 : Number(tooth[0]) > 4) && !excludedUnerupted.includes(tooth) && tooth !== dentalForm.data.tooth_fdi && !visit.odontogram.some((finding) => finding.toothFdi === tooth));
+                                    const excludedUnerupted = isMixedDentition && dentition !== 'primary' ? (visit.patient.age! < 12 ? ['17', '18', '27', '28', '37', '38', '47', '48'] : ['18', '28', '38', '48']) : [];
+                                    const teeth = dentalOptions.teeth.filter((tooth) => isToothInDentition(tooth, dentition) && !excludedUnerupted.includes(tooth) && tooth !== dentalForm.data.tooth_fdi && !visit.odontogram.some((finding) => finding.toothFdi === tooth));
                                     if (!teeth.length) { toast.info('Tidak ada gigi lain yang belum dicatat.'); return; }
+                                    const dentitionLabel = dentition === 'permanent' ? 'gigi tetap' : dentition === 'primary' ? 'gigi sulung' : 'gigi tetap dan sulung';
                                     const prompt = isMixedDentition
-                                        ? `Pasien usia ${visit.patient.age} tahun (fase geligi bercampur). Molar belum erupsi (${excludedUnerupted.join(', ')}) telah dikecualikan otomatis. Saya mengonfirmasi ${teeth.length} gigi berikut benar-benar telah erupsi dan sehat: ${teeth.join(', ')}. Lanjutkan?`
-                                        : `Saya telah memeriksa ${teeth.length} gigi berikut dan memastikan semuanya sehat: ${teeth.join(', ')}. Gigi tidak ada atau belum erupsi harus dicatat terpisah. Lanjutkan?`;
+                                        ? `Pasien usia ${visit.patient.age} tahun (fase geligi bercampur). ${excludedUnerupted.length ? `Molar tetap yang belum erupsi (${excludedUnerupted.join(', ')}) dikecualikan otomatis. ` : ''}Saya mengonfirmasi ${teeth.length} ${dentitionLabel} berikut benar-benar ada/erupsi dan sehat: ${teeth.join(', ')}. Lanjutkan?`
+                                        : `Saya telah memeriksa ${teeth.length} ${dentitionLabel} berikut dan memastikan semuanya sehat: ${teeth.join(', ')}. Gigi tidak ada atau belum erupsi harus dicatat terpisah. Lanjutkan?`;
                                     confirmAction(prompt, () => { soundForm.transform(() => ({ teeth, confirmed: true, mixed_dentition_verified: isMixedDentition })); soundForm.post(`/pelayanan/pemeriksaan/${visit.id}/odontogram/sound`, { preserveScroll: true }); }, 'Tandai sehat', 'Konfirmasi hasil pemeriksaan');
                                 }}>Tandai gigi lain sehat</Button>}
-                                {!isFinalizedDental && <>
-                                    <Button onClick={() => changeDentition('adult')} size="sm" type="button" variant={dentition === 'adult' ? 'default' : 'secondary'}>Permanen · 32</Button>
-                                    <Button onClick={() => changeDentition('primary')} size="sm" type="button" variant={dentition === 'primary' ? 'default' : 'secondary'}>Desidui · 20</Button>
-                                </>}
                             </div>
                         <div className="min-w-0"><section aria-label="Peta gigi FDI" className="min-w-0 rounded-xl border border-neutral-200 bg-surface p-4 sm:p-5">
                             <DentalSurfaceChart
@@ -2057,6 +2058,8 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                 findings={visit.odontogram}
                                 onSelect={selectDentalRecord}
                                 selectedTooth={dentalForm.data.tooth_fdi}
+                                dentition={dentition}
+                                onDentitionChange={setDentition}
                             />
 
                         </section>
@@ -2121,7 +2124,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                     </>
                                 )}
                                 <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4">
-                                    <Button disabled={dentalForm.processing} onClick={() => changeDentition(dentition)} type="button" variant="secondary">Kosongkan isian</Button>
+                                    <Button disabled={dentalForm.processing} onClick={resetDentalFindingForm} type="button" variant="secondary">Kosongkan isian</Button>
                                     <Button disabled={!canSaveDentalFinding} type="submit">{dentalForm.processing ? 'Menyimpan…' : canEdit ? visit.odontogram.some((finding) => finding.toothFdi === dentalForm.data.tooth_fdi && finding.surface === dentalForm.data.surface) ? 'Perbarui temuan' : 'Simpan temuan' : 'Simpan addendum odontogram'}</Button>
                                 </div>
                             </form></fieldset>
@@ -2164,6 +2167,7 @@ function GeneralExaminationDetail({ assistanceReview, assistance, visit, initial
                                 {canEdit && <div className="flex justify-end"><Button type="submit" disabled={saving || !odontogramSummaryForm.isDirty}>Simpan ringkasan odontogram</Button></div>}
                             </form>
                         </details>}
+                        {isDental && <DentalSoftTissueFindings editable={canEdit && !isFinalizedDental} findings={visit.oralSoftTissueFindings ?? []} options={oralSoftTissueOptions} visitId={visit.id} />}
                         <section aria-labelledby="odontogram-findings-title" className="space-y-3 border-t border-neutral-200 pt-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>

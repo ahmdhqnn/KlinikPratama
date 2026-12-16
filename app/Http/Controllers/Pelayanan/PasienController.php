@@ -20,6 +20,7 @@ use App\GeneralConsentService;
 use App\HakLayananVerifier;
 use App\Http\Controllers\Controller;
 use App\KepesertaanRegistry;
+use App\Models\DentalSoftTissueFinding;
 use App\Models\FarmasiMandiri;
 use App\Models\GeneralConsent;
 use App\Models\Kepesertaan;
@@ -743,7 +744,7 @@ class PasienController extends Controller
         $authorizedVisits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver);
         $detailSection = $request->route('section');
         if ($detailSection !== null) {
-            abort_unless(in_array($detailSection, ['catatan-medis', 'odontogram', 'penunjang', 'tindakan', 'obat'], true), 404);
+            abort_unless(in_array($detailSection, ['catatan-medis', 'odontogram', 'jaringan-lunak', 'penunjang', 'tindakan', 'obat'], true), 404);
             $request->merge(['kunjungan_id' => (int) $request->route('visit')]);
             abort_unless((clone $authorizedVisits)->whereKey($request->integer('kunjungan_id'))->exists(), 404);
         }
@@ -794,6 +795,7 @@ class PasienController extends Controller
             'pemeriksaan.signedBy',
             'pemeriksaan.clinicalNoteVersions.actor',
             'odontogramFindings',
+            'dentalSoftTissueFindings',
             'resep.resepObat',
             'farmasi.items.obat', 'farmasi.items.resepObat', 'farmasi.dispensingPharmacist',
             'resep.resepObat.farmasiResepLuar.petugas',
@@ -902,6 +904,13 @@ class PasienController extends Controller
                         'notes' => $finding->notes,
                         'details' => $finding->details,
                         'detailSummary' => DentalAssessment::detailSummary($finding->details),
+                    ])->all());
+                $dentalSoftTissueFindings = is_array($effectiveNote)
+                    ? ($effectiveNote['dental_soft_tissue_findings'] ?? [])
+                    : ($integrityValid === false ? [] : $visit->dentalSoftTissueFindings->map(fn (DentalSoftTissueFinding $finding): array => [
+                        'finding_code' => $finding->finding_code,
+                        'location' => $finding->location,
+                        'notes' => $finding->notes,
                     ])->all());
 
                 $issuedDocuments = [
@@ -1039,6 +1048,12 @@ class PasienController extends Controller
                                 'details' => $finding['details'] ?? null,
                                 'detailSummary' => DentalAssessment::detailSummary($finding['details'] ?? null),
                             ])->values()->all(),
+                            'oralSoftTissueFindings' => collect($version->payload['dental_soft_tissue_findings'] ?? [])->map(fn (array $finding): array => [
+                                'findingCode' => $finding['finding_code'],
+                                'findingLabel' => DentalSoftTissueFinding::findingLabels()[$finding['finding_code']] ?? $finding['finding_code'],
+                                'location' => $finding['location'] ?? '',
+                                'notes' => $finding['notes'] ?? null,
+                            ])->values()->all(),
                         ])->values()->all(),
                         'diagnoses' => collect(is_array($effectiveNote) ? ($effectiveNote['diagnoses'] ?? []) : ($integrityValid === false ? [] : $visit->pemeriksaan->diagnosa))->map(fn ($diagnosis): array => [
                             'code' => is_array($diagnosis) ? $diagnosis['code'] : $diagnosis->kode_icd10,
@@ -1113,6 +1128,12 @@ class PasienController extends Controller
                         'details' => $finding['details'] ?? null,
                         'detailSummary' => DentalAssessment::detailSummary($finding['details'] ?? null),
                     ])->values()->all(),
+                    'oralSoftTissueFindings' => collect($dentalSoftTissueFindings)->values()->map(fn (array $finding): array => [
+                        'findingCode' => $finding['finding_code'],
+                        'findingLabel' => DentalSoftTissueFinding::findingLabels()[$finding['finding_code']] ?? $finding['finding_code'],
+                        'location' => $finding['location'] ?? '',
+                        'notes' => $finding['notes'] ?? null,
+                    ])->all(),
                 ];
             })->all(),
         ];
@@ -1126,7 +1147,7 @@ class PasienController extends Controller
             $data['breadcrumbs'] = [
                 ['label' => 'Profil '.$pasien->nama, 'href' => route('pelayanan.pasien.show', $pasien)],
                 ['label' => match ($detailSection) {
-                    'catatan-medis' => 'Catatan medis', 'odontogram' => 'Odontogram', 'penunjang' => 'Penunjang dan lampiran',
+                    'catatan-medis' => 'Catatan medis', 'odontogram' => 'Odontogram', 'jaringan-lunak' => 'Temuan gusi & mukosa oral', 'penunjang' => 'Penunjang dan lampiran',
                     'tindakan' => 'Tindakan', 'obat' => 'Resep dan penyerahan obat',
                 }, 'href' => $data['backUrl']],
                 ['label' => $data['visit']['number']],

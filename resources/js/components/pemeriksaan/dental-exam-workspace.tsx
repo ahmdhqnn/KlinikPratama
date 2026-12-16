@@ -6,12 +6,13 @@ import { DoctorPatientHeader } from '@/components/pemeriksaan/doctor-patient-hea
 import { NurseAssessmentSummary } from '@/components/pemeriksaan/nurse-assessment-summary';
 import { NurseImportantNotes } from '@/components/pemeriksaan/nurse-important-notes';
 import { DentalCalculusCoverageDialog } from '@/components/pemeriksaan/dental-calculus-coverage-dialog';
+import { DentalSoftTissueFindingDialog, DentalSoftTissueFindingList, type DentalSoftTissueFindingRecord } from '@/components/pemeriksaan/dental-soft-tissue-findings';
 import { ConsentDialogSkeleton } from '@/components/loading-skeletons';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
 import { formatDentalToothRanges, groupDentalFindings } from '@/lib/dental-calculus-group';
 import { DentalFindingEditor } from '@/components/odontogram/dental-finding-editor';
-import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
+import { DentalDentitionToggle, DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
 import type { DentalFinding } from '@/components/odontogram/dental-types';
 import { DentalQuickDiagnosis, type DentalCatalogDiagnosis, type RecordedDentalDiagnosis } from '@/components/pemeriksaan/dental-quick-diagnosis';
 import {
@@ -35,11 +36,13 @@ import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { detectClientAllergyMatch } from '@/lib/prescribing-safety';
 import { isReportedAllergy } from '@/lib/allergy-status';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import type { DentalDentition } from '@/lib/dental-dentition';
 import { preferredOdontogramFinding } from '@/lib/odontogram-selection';
 import { legacyClinicalWorkflow, resolveClinicalWorkflow, type ClinicalWorkflowConfig } from '@/lib/clinical-workflow';
 import { handleBackNavigation } from '@/lib/navigation';
@@ -197,6 +200,7 @@ export interface DentalWorkspaceProps {
         diagnoses: RecordedDentalDiagnosis[];
         treatments: RecordedDentalProcedure[];
         odontogram: DentalFinding[];
+        oralSoftTissueFindings: DentalSoftTissueFindingRecord[];
         prescription: { status: string | null; items: PrescriptionItem[]; printUrl: string | null };
     };
     treatments: MasterDentalTreatment[];
@@ -222,6 +226,7 @@ export interface DentalWorkspaceProps {
             follow_up_options: Array<{ code: string; label: string }>;
         } | null;
     };
+    oralSoftTissueOptions: Record<string, string>;
     today: string;
     workflowSettings?: Partial<ClinicalWorkflowConfig>;
 }
@@ -252,6 +257,7 @@ export function DentalExamWorkspace({
     medicines,
     procedureSearchUrl,
     dentalOptions,
+    oralSoftTissueOptions,
     today,
     workflowSettings,
 }: DentalWorkspaceProps) {
@@ -274,6 +280,10 @@ export function DentalExamWorkspace({
     }, [requestedStep]);
     const [procedureTeeth, setProcedureTeeth] = useRemember<string[]>([], `dental-procedure-teeth:${visit.id}`);
     const [toothSelectionMode, setToothSelectionMode] = useState(false);
+    const [dentalDentition, setDentalDentition] = useState<DentalDentition>('all');
+    const [recordedFindingsTab, setRecordedFindingsTab] = useState<'odontogram' | 'soft-tissue'>('odontogram');
+    const [softTissueDialogOpen, setSoftTissueDialogOpen] = useState(false);
+    const [editingSoftTissueFinding, setEditingSoftTissueFinding] = useState<DentalSoftTissueFindingRecord | null>(null);
     const [selectedTooth, setSelectedTooth] = useState(restored?.tooth_fdi ?? '');
     const [calculusInitialTooth, setCalculusInitialTooth] = useState('');
     const [findingSurfaces, setFindingSurfaces] = useState<string[]>(restored?.surfaces ?? ['W']);
@@ -912,40 +922,56 @@ export function DentalExamWorkspace({
                             </CardHeader>
                             <CardContent className="space-y-5">
                                 <div className="space-y-5">
-                                    <div role="group" aria-label="Mode odontogram" className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            size="sm"
-                                            type="button"
-                                            variant={!toothSelectionMode ? 'default' : 'secondary'}
-                                            aria-pressed={!toothSelectionMode}
-                                            onClick={() => setToothSelectionMode(false)}
-                                        >
-                                            Catat kondisi
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            type="button"
-                                            variant={toothSelectionMode ? 'default' : 'secondary'}
-                                            aria-pressed={toothSelectionMode}
-                                            onClick={() => setToothSelectionMode(true)}
-                                        >
-                                            Pilih elemen tindakan ({procedureTeeth.length})
-                                        </Button>
-                                        {!toothSelectionMode && editable && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <div role="group" aria-label="Mode odontogram" className="flex flex-wrap items-center gap-2">
                                             <Button
-                                                className="sm:ml-auto"
+                                                size="sm"
+                                                type="button"
+                                                variant={!toothSelectionMode ? 'default' : 'secondary'}
+                                                aria-pressed={!toothSelectionMode}
+                                                onClick={() => setToothSelectionMode(false)}
+                                            >
+                                                Catat kondisi
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                type="button"
+                                                variant={toothSelectionMode ? 'default' : 'secondary'}
+                                                aria-pressed={toothSelectionMode}
+                                                onClick={() => setToothSelectionMode(true)}
+                                            >
+                                                Pilih elemen tindakan ({procedureTeeth.length})
+                                            </Button>
+                                        </div>
+                                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                                            {!toothSelectionMode && editable && (
+                                                <Button
+                                                    size="sm"
+                                                    type="button"
+                                                    variant="secondary"
+                                                    onClick={() => {
+                                                        setCalculusInitialTooth('');
+                                                        setEditingCalculusGroup(null);
+                                                        setCalculusCoverageOpen(true);
+                                                    }}
+                                                >
+                                                    Cakupan kalkulus
+                                                </Button>
+                                            )}
+                                            {editable && <Button
                                                 size="sm"
                                                 type="button"
                                                 variant="secondary"
+                                                aria-haspopup="dialog"
                                                 onClick={() => {
-                                                    setCalculusInitialTooth('');
-                                                    setEditingCalculusGroup(null);
-                                                    setCalculusCoverageOpen(true);
+                                                    setEditingSoftTissueFinding(null);
+                                                    setSoftTissueDialogOpen(true);
                                                 }}
                                             >
-                                                Cakupan kalkulus
-                                            </Button>
-                                        )}
+                                                Gusi &amp; mukosa oral
+                                            </Button>}
+                                            <DentalDentitionToggle dentition={dentalDentition} onDentitionChange={setDentalDentition} />
+                                        </div>
                                     </div>
                                     {procedureTeeth.length > 0 && (
                                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -959,6 +985,9 @@ export function DentalExamWorkspace({
                                         <DentalSurfaceChart
                                             findings={odontogram}
                                             findingLabels={dentalOptions.findings}
+                                            dentition={dentalDentition}
+                                            onDentitionChange={setDentalDentition}
+                                            showDentitionToggle={false}
                                             selectedTooth={selectedTooth}
                                             selectionMode={toothSelectionMode}
                                             selectedTeeth={procedureTeeth}
@@ -1105,13 +1134,37 @@ export function DentalExamWorkspace({
                                             findings={odontogram}
                                             findingLabels={dentalOptions.findings}
                                             currentTooth={calculusInitialTooth}
+                                            initialDentition={dentalDentition}
+                                            onDentitionChange={setDentalDentition}
                                             editGroup={editingCalculusGroup}
                                         />
 
-                                        <section className="space-y-2.5 border-t border-neutral-200 pt-4" aria-labelledby="dental-recorded-findings-title">
-                                            <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-findings-title">
-                                                Temuan odontogram tercatat ({odontogram.length})
-                                            </h4>
+                                        <DentalSoftTissueFindingDialog
+                                            visitId={visit.id}
+                                            options={oralSoftTissueOptions}
+                                            open={editable && softTissueDialogOpen}
+                                            onOpenChange={(open) => {
+                                                setSoftTissueDialogOpen(open);
+                                                if (!open) setEditingSoftTissueFinding(null);
+                                            }}
+                                            finding={editingSoftTissueFinding}
+                                        />
+
+                                        <Tabs value={recordedFindingsTab} onValueChange={(value) => {
+                                            if (value === 'odontogram' || value === 'soft-tissue') setRecordedFindingsTab(value);
+                                        }} className="border-t border-neutral-200 pt-4">
+                                            <TabsList aria-label="Jenis temuan pemeriksaan gigi" className="w-full justify-start border-neutral-200 px-0">
+                                                <TabsTrigger className="min-h-10 gap-2 px-3 aria-selected:border-neutral-800 aria-selected:text-neutral-900" value="odontogram">
+                                                    Temuan odontogram <Badge variant="secondary">{odontogram.length}</Badge>
+                                                </TabsTrigger>
+                                                <TabsTrigger className="min-h-10 gap-2 px-3 aria-selected:border-neutral-800 aria-selected:text-neutral-900" value="soft-tissue">
+                                                    Gusi &amp; mukosa oral <Badge variant="secondary">{visit.oralSoftTissueFindings?.length ?? 0}</Badge>
+                                                </TabsTrigger>
+                                            </TabsList>
+                                            <TabsContent value="odontogram" className="space-y-2.5 pt-3 focus-visible:outline-none">
+                                                <h4 className="text-sm font-semibold text-neutral-900" id="dental-recorded-findings-title">
+                                                    Temuan odontogram tercatat ({odontogram.length})
+                                                </h4>
                                             <div className="overflow-hidden rounded-xl border border-neutral-200">
                                                 <TableScroll className="overflow-x-auto">
                                                     <Table aria-label="Tabel temuan odontogram" className="min-w-[26rem] table-fixed">
@@ -1161,7 +1214,20 @@ export function DentalExamWorkspace({
                                                     </Table>
                                                 </TableScroll>
                                             </div>
-                                        </section>
+                                            </TabsContent>
+                                            <TabsContent value="soft-tissue" className="space-y-3 pt-3 focus-visible:outline-none">
+                                                <h4 className="text-sm font-semibold text-neutral-900">Temuan gusi &amp; mukosa oral tercatat ({visit.oralSoftTissueFindings?.length ?? 0})</h4>
+                                                <DentalSoftTissueFindingList
+                                                    visitId={visit.id}
+                                                    findings={visit.oralSoftTissueFindings ?? []}
+                                                    editable={editable}
+                                                    onEdit={(finding) => {
+                                                        setEditingSoftTissueFinding(finding);
+                                                        setSoftTissueDialogOpen(true);
+                                                    }}
+                                                />
+                                            </TabsContent>
+                                        </Tabs>
                                     </div>
                                 </div>
                                 <div className="space-y-4 border-t border-neutral-200 pt-4">

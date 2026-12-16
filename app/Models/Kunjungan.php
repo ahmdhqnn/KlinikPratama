@@ -207,6 +207,11 @@ class Kunjungan extends Model
         return $this->hasMany(OdontogramFinding::class);
     }
 
+    public function dentalSoftTissueFindings(): HasMany
+    {
+        return $this->hasMany(DentalSoftTissueFinding::class);
+    }
+
     public static function generateNomor(): string
     {
         $date = now()->format('Ymd');

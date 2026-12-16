@@ -269,6 +269,41 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
+test('dental dentition toggle filters the chart without losing hidden findings', async () => {
+    const { DentalDentitionToggle, DentalSurfaceChart } = await server.ssrLoadModule('/resources/js/components/odontogram/dental-surface-chart.tsx');
+    const { dentalDentitionOptions, isToothInDentition, teethForArchDentition } = await server.ssrLoadModule('/resources/js/lib/dental-dentition.ts');
+    const availableTeeth = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '55', '54', '53', '52', '51', '61', '62', '63', '64', '65', '85', '84', '83', '82', '81', '71', '72', '73', '74', '75'];
+    assert.deepEqual(dentalDentitionOptions.map(({ value, label }) => [value, label]), [
+        ['all', 'Semua gigi'], ['permanent', 'Gigi tetap'], ['primary', 'Gigi sulung'],
+    ]);
+    assert.deepEqual(teethForArchDentition(availableTeeth, 'ra', 'primary'), ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65']);
+    assert.equal(isToothInDentition('55', 'permanent'), false);
+
+    const finding = { toothFdi: '55', surface: 'W', findingCode: 'caries', notes: null };
+    const renderChart = (dentition, showDentitionToggle = true) => renderToString(createElement(DentalSurfaceChart, {
+        findings: [finding], findingLabels: { caries: 'Karies' }, selectedTooth: '', onSelect: () => {},
+        dentition, showLegend: false, showDentitionToggle,
+    }));
+    const all = renderChart('all');
+    assert.match(all, /Gigi sulung · rahang atas/);
+    assert.match(all, />55<\/button>/);
+    const permanent = renderChart('permanent');
+    assert.doesNotMatch(permanent, />55<\/button>/);
+    assert.match(permanent, /1(?:<!-- -->)? temuan pada dentisi lain tetap tersimpan/);
+    assert.match(permanent, /aria-label="Gigi tetap"[^>]*aria-pressed="true"/);
+    assert.match(permanent, />GT<\/button>/);
+    assert.deepEqual(teethForArchDentition(availableTeeth, 'rb', 'primary'), ['85', '84', '83', '82', '81', '71', '72', '73', '74', '75']);
+    assert.equal(teethForArchDentition(availableTeeth, 'ra_rb', 'primary').length, 20);
+
+    const compactToggle = renderToString(createElement(DentalDentitionToggle, { dentition: 'all', onDentitionChange: () => {} }));
+    assert.match(compactToggle, /aria-label="Semua gigi"[^>]*aria-pressed="true"/);
+    for (const label of ['SG', 'GT', 'GS']) assert.ok(compactToggle.includes(`>${label}</button>`), label);
+
+    const withoutInlineToggle = renderChart('primary', false);
+    assert.doesNotMatch(withoutInlineToggle, /aria-label="Tampilan jenis gigi odontogram"/);
+    assert.match(withoutInlineToggle, /max-w-\[76rem\]/);
+});
+
 async function renderPage(path, props, url = '/pendaftaran') {
     const pageDefaults = {
         'pelayanan/screening/index': { serviceName: 'Poli Umum', stats: { total: 0, waiting: 0, submitted: 0, allPending: 0 }, todayVisits: pageOf([]), visits: pageOf([]) },
@@ -650,7 +685,9 @@ for (const service of ['umum', 'gigi']) {
             assert.match(html, /<textarea[^>]*id="dental-notes"/);
             assert.equal((html.match(/id="dental-notes"/g) ?? []).length, 1);
             assert.match(html, /Konfirmasi &amp; Simpan/);
-            assert.doesNotMatch(html, /role="tablist"/);
+            assert.match(html, /role="tablist"[^>]*aria-label="Jenis temuan pemeriksaan gigi"/);
+            assert.match(html, /data-value="soft-tissue"/);
+            assert.doesNotMatch(html, /data-value="diagnosa"|data-value="tindakan"/);
             return;
         }
         assert.match(html, /Tampilkan acuan perawat/);
@@ -2384,7 +2421,9 @@ test('current dental workflow keeps recorded notes in the SOAP and treatment lis
     assert.match(treatment, /Resep tidak wajib/);
     assert.match(treatment, /Tambah obat bila perlu/);
     assert.doesNotMatch(treatment, /id="dental-rx-med"|id="dental-rx-signa"/);
-    assert.doesNotMatch(html, /role="tablist"|data-value="diagnosa"|data-value="tindakan"|id="pemeriksaan_fisik"/);
+    assert.match(html, /role="tablist"[^>]*aria-label="Jenis temuan pemeriksaan gigi"/);
+    assert.match(html, /data-value="soft-tissue"/);
+    assert.doesNotMatch(html, /data-value="diagnosa"|data-value="tindakan"|id="pemeriksaan_fisik"/);
 });
 
 test('current dental draft keeps diagnosis entry collapsed and empty treatment or prescription actions disabled', async () => {
@@ -5984,6 +6023,10 @@ test('dental and general screening/examination follow aligned structure and keep
     assert.doesNotMatch(dentalOdontogramHtml, /oral-hygiene-index|Skor OHI-S/);
     assert.match(dentalOdontogramHtml, /Peta Gigi/);
     assert.match(dentalOdontogramHtml, /Temuan odontogram tercatat/);
+    assert.match(dentalOdontogramHtml, /Temuan gusi &amp; mukosa oral tercatat/);
+    assert.doesNotMatch(dentalOdontogramHtml, /Lokasi\/area dan catatan singkat jaringan lunak pasien/);
+    assert.doesNotMatch(dentalOdontogramHtml, /dark:aria-selected:text-neutral-100/);
+    assert.doesNotMatch(dentalOdontogramHtml, /dark:text-neutral-100/);
 
     const nurseDashboardHtml = await renderPage('perawat/dashboard', {
         clinicName: 'Poli Gigi dan Mulut',

@@ -120,7 +120,7 @@ final class DentalCatalog
     }
 
     /** @return list<string> */
-    public static function teethForArchCoverage(string $scope): array
+    public static function teethForArchCoverage(string $scope, string $dentition = 'all'): array
     {
         $quadrants = match ($scope) {
             'ra' => [1, 2, 5, 6],
@@ -130,8 +130,21 @@ final class DentalCatalog
         };
 
         return array_values(array_filter(
-            OdontogramFinding::toothCodes(),
+            self::teethForDentition($dentition),
             fn (string $tooth): bool => in_array((int) $tooth[0], $quadrants, true),
+        ));
+    }
+
+    /** @return list<string> */
+    public static function teethForDentition(string $dentition = 'all'): array
+    {
+        return array_values(array_filter(
+            OdontogramFinding::toothCodes(),
+            fn (string $tooth): bool => match ($dentition) {
+                'permanent' => in_array($tooth[0], ['1', '2', '3', '4'], true),
+                'primary' => in_array($tooth[0], ['5', '6', '7', '8'], true),
+                default => true,
+            },
         ));
     }
 

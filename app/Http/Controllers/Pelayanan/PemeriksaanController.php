@@ -23,6 +23,7 @@ use App\MedicalDocumentVerificationService;
 use App\MedicalLetterData;
 use App\Models\ClinicalTerminology;
 use App\Models\CorrespondenceTemplate;
+use App\Models\DentalSoftTissueFinding;
 use App\Models\Diagnosa;
 use App\Models\Icd10;
 use App\Models\Kunjungan;
@@ -164,7 +165,7 @@ class PemeriksaanController extends Controller
             'tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'suratMedis.template',
             'rujukanInternal.dariPoli', 'rujukanInternal.kePoli', 'rujukanInternal.kunjunganTujuanTerakhir',
             'rujukanMasuk.dariPoli', 'rujukanMasuk.kunjungan',
-            'informedConsent', 'odontogramFindings', 'rujukanInternal.template',
+            'informedConsent', 'odontogramFindings', 'dentalSoftTissueFindings', 'rujukanInternal.template',
         ]);
 
         $tindakanList = Tindakan::where('is_active', true)->where('poliklinik_id', $kunjungan->poliklinik_id)
@@ -284,6 +285,14 @@ class PemeriksaanController extends Controller
                 'notes' => $finding->notes,
                 'details' => $finding->details,
                 'detailSummary' => DentalAssessment::detailSummary($finding->details),
+            ])->all());
+        $dentalSoftTissueFindings = is_array($effectiveNote)
+            ? ($effectiveNote['dental_soft_tissue_findings'] ?? [])
+            : ($noteIntegrityValid === false ? [] : $kunjungan->dentalSoftTissueFindings->map(fn (DentalSoftTissueFinding $finding): array => [
+                'id' => $finding->id,
+                'finding_code' => $finding->finding_code,
+                'location' => $finding->location,
+                'notes' => $finding->notes,
             ])->all());
 
         $assistedWrite = app(AdminClinicalAssistance::class)->latestWrite($kunjungan);
@@ -433,6 +442,12 @@ class PemeriksaanController extends Controller
                             'details' => $finding['details'] ?? null,
                             'detailSummary' => DentalAssessment::detailSummary($finding['details'] ?? null),
                         ])->values()->all(),
+                        'oralSoftTissueFindings' => collect($version->payload['dental_soft_tissue_findings'] ?? [])->map(fn (array $finding): array => [
+                            'findingCode' => $finding['finding_code'],
+                            'findingLabel' => DentalSoftTissueFinding::findingLabels()[$finding['finding_code']] ?? $finding['finding_code'],
+                            'location' => $finding['location'] ?? '',
+                            'notes' => $finding['notes'] ?? null,
+                        ])->values()->all(),
                     ])->values(),
                 ] : null,
                 'diagnoses' => collect(is_array($effectiveNote) ? ($effectiveNote['diagnoses'] ?? []) : ($noteIntegrityValid === false ? [] : $kunjungan->pemeriksaan?->diagnosa))->values()->map(fn ($diagnosis, int $index): array => [
@@ -497,6 +512,13 @@ class PemeriksaanController extends Controller
                     'details' => $finding['details'] ?? null,
                     'detailSummary' => DentalAssessment::detailSummary($finding['details'] ?? null),
                 ])->values(),
+                'oralSoftTissueFindings' => collect($dentalSoftTissueFindings)->values()->map(fn (array $finding, int $index): array => [
+                    'id' => $finding['id'] ?? 'snapshot-'.$index,
+                    'findingCode' => $finding['finding_code'],
+                    'findingLabel' => DentalSoftTissueFinding::findingLabels()[$finding['finding_code']] ?? $finding['finding_code'],
+                    'location' => $finding['location'] ?? '',
+                    'notes' => $finding['notes'] ?? null,
+                ]),
                 'prescription' => [
                     'status' => $kunjungan->resep?->status,
                     'items' => $kunjungan->resep?->resepObat->map(fn (ResepObat $item) => [
@@ -598,6 +620,7 @@ class PemeriksaanController extends Controller
                     ])
                     ->orderBy('code')->orderByDesc('updated_at')->get()->unique('code')->map(fn (ClinicalTerminology $term): array => ['code' => $term->code, 'name' => $term->display, 'codeSystem' => $term->code_system, 'release' => $term->release])->values()->all() : [],
             ],
+            'oralSoftTissueOptions' => DentalSoftTissueFinding::findingLabels(),
             'today' => today()->toDateString(),
             'correspondenceTemplates' => CorrespondenceTemplate::query()->where('is_active', true)->orderBy('nama')->get()
                 ->map(fn (CorrespondenceTemplate $template): array => [
@@ -2034,6 +2057,7 @@ class PemeriksaanController extends Controller
         $this->authorizeMutableVisit($kunjungan);
         $data = $request->validate([
             'scope' => ['required', Rule::in(['ra', 'rb', 'ra_rb', 'selected'])],
+            'dentition' => ['sometimes', Rule::in(['all', 'permanent', 'primary'])],
             'group_id' => ['nullable', 'uuid'],
             'delete_group' => ['sometimes', 'boolean'],
             'reason' => ['nullable', 'string', 'max:2000'],
@@ -2041,6 +2065,7 @@ class PemeriksaanController extends Controller
             'teeth.*' => ['required', 'string', 'distinct', Rule::in(OdontogramFinding::toothCodes())],
         ]);
         $scope = $data['scope'];
+        $dentition = $data['dentition'] ?? 'all';
         $groupId = $data['group_id'] ?? null;
         $deleteGroup = (bool) ($data['delete_group'] ?? false);
         if ($groupId !== null && $scope !== 'selected') {
@@ -2057,9 +2082,12 @@ class PemeriksaanController extends Controller
         }
         $teeth = $deleteGroup ? [] : ($scope === 'selected'
             ? array_values(array_unique($data['teeth']))
-            : DentalCatalog::teethForArchCoverage($scope));
+            : DentalCatalog::teethForArchCoverage($scope, $dentition));
+        if (! $deleteGroup && array_diff($teeth, DentalCatalog::teethForDentition($dentition)) !== []) {
+            throw ValidationException::withMessages(['teeth' => 'Elemen pilihan tidak sesuai jenis gigi yang sedang ditampilkan.']);
+        }
 
-        $result = DB::transaction(function () use ($request, $kunjungan, $scope, $groupId, $deleteGroup, $teeth, $data, $auditRecorder): array {
+        $result = DB::transaction(function () use ($request, $kunjungan, $scope, $dentition, $groupId, $deleteGroup, $teeth, $data, $auditRecorder): array {
             $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             $this->authorizeMutableVisit($lockedVisit);
             abort_unless($lockedVisit->poliklinik?->jenis === 'gigi', 422, 'Temuan kalkulus hanya untuk kunjungan Poli Gigi.');
@@ -2116,6 +2144,7 @@ class PemeriksaanController extends Controller
 
             $auditRecorder->record($request, 'odontogram.calculus_coverage', $lockedVisit->pasien_id, $lockedVisit->id, [
                 'scope' => $scope,
+                'dentition' => $dentition,
                 'operation' => $deleteGroup ? 'delete' : ($groupId === null ? 'create' : 'update'),
                 'group_id' => $recordGroupId,
                 'requested_count' => count($teeth),
@@ -2149,6 +2178,96 @@ class PemeriksaanController extends Controller
         }
 
         return back()->with('success', implode('. ', $parts).'.');
+    }
+
+    public function storeDentalSoftTissueFinding(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        $this->authorizeMutableVisit($kunjungan);
+        abort_unless($kunjungan->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+        $data = $this->validateDentalSoftTissueFinding($request);
+
+        DB::transaction(function () use ($request, $kunjungan, $auditRecorder, $data): void {
+            $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            $this->authorizeMutableVisit($lockedVisit);
+            abort_unless($lockedVisit->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+            $finding = $lockedVisit->dentalSoftTissueFindings()->create([
+                ...$data,
+                'recorded_by_user_id' => $request->user()->id,
+            ]);
+            $auditRecorder->record($request, 'dental.soft_tissue.create', $lockedVisit->pasien_id, $lockedVisit->id, [
+                'finding_id' => $finding->id,
+                'finding_code' => $finding->finding_code,
+            ]);
+        });
+
+        return back()->with('success', 'Temuan gusi dan mukosa oral tersimpan.');
+    }
+
+    public function updateDentalSoftTissueFinding(Request $request, Kunjungan $kunjungan, DentalSoftTissueFinding $finding, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        $this->authorizeMutableVisit($kunjungan);
+        abort_unless($kunjungan->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+        $data = $this->validateDentalSoftTissueFinding($request);
+
+        DB::transaction(function () use ($request, $kunjungan, $finding, $auditRecorder, $data): void {
+            $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            $this->authorizeMutableVisit($lockedVisit);
+            abort_unless($lockedVisit->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+            $current = $lockedVisit->dentalSoftTissueFindings()->whereKey($finding->id)->firstOrFail();
+            $previousCode = $current->finding_code;
+            $current->update($data);
+            $auditRecorder->record($request, 'dental.soft_tissue.update', $lockedVisit->pasien_id, $lockedVisit->id, [
+                'finding_id' => $current->id,
+                'finding_code_before' => $previousCode,
+                'finding_code_after' => $current->finding_code,
+            ]);
+        });
+
+        return back()->with('success', 'Temuan gusi dan mukosa oral diperbarui.');
+    }
+
+    public function destroyDentalSoftTissueFinding(Request $request, Kunjungan $kunjungan, DentalSoftTissueFinding $finding, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        $this->authorizeMutableVisit($kunjungan);
+        abort_unless($kunjungan->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+        $reason = $request->input('reason');
+        $request->merge(['reason' => is_string($reason) ? trim($reason) : $reason]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:1', 'max:1000']]);
+
+        DB::transaction(function () use ($request, $kunjungan, $finding, $auditRecorder, $data): void {
+            $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            $this->authorizeMutableVisit($lockedVisit);
+            abort_unless($lockedVisit->poliklinik?->jenis === 'gigi', 422, 'Temuan gusi dan mukosa hanya untuk kunjungan Poli Gigi.');
+            $current = $lockedVisit->dentalSoftTissueFindings()->whereKey($finding->id)->firstOrFail();
+            $current->voidClinicalEntry($request->user(), $data['reason']);
+            $auditRecorder->record($request, 'dental.soft_tissue.cancel', $lockedVisit->pasien_id, $lockedVisit->id, [
+                'finding_id' => $current->id,
+                'finding_code' => $current->finding_code,
+            ]);
+        });
+
+        return back()->with('success', 'Temuan dibatalkan; riwayat klinis tetap tersimpan.');
+    }
+
+    /** @return array{finding_code: string, location: string, notes: ?string} */
+    private function validateDentalSoftTissueFinding(Request $request): array
+    {
+        foreach (['finding_code', 'location', 'notes'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value)) {
+                $request->merge([$field => trim($value)]);
+            }
+        }
+
+        $data = $request->validate([
+            'finding_code' => ['required', Rule::in(array_keys(DentalSoftTissueFinding::findingLabels()))],
+            'location' => [Rule::requiredIf($request->input('finding_code') !== 'sariawan'), 'nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ], ['location.required' => 'Lokasi/area wajib diisi untuk jenis temuan ini.']);
+
+        $data['location'] = trim((string) ($data['location'] ?? ''));
+
+        return $data;
     }
 
     public function destroyOdontogram(Request $request, Kunjungan $kunjungan, ClinicalNoteRecorder $noteRecorder, ClinicalAuditRecorder $auditRecorder): RedirectResponse

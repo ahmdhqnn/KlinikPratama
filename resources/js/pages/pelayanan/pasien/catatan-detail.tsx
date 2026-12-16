@@ -24,7 +24,7 @@ interface Props {
 }
 
 const titles: Record<ClinicalSection, string> = {
-    'catatan-medis': 'Catatan pemeriksaan dokter', odontogram: 'Odontogram',
+    'catatan-medis': 'Catatan pemeriksaan dokter', odontogram: 'Odontogram', 'jaringan-lunak': 'Temuan gusi & mukosa oral',
     penunjang: 'Hasil penunjang dan lampiran', tindakan: 'Rencana dan pelaksanaan tindakan', obat: 'Resep dan penyerahan obat',
 };
 

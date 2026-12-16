@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button';
-import { DentalSurfaceChart } from '@/components/odontogram/dental-surface-chart';
+import { DentalDentitionToggle, DentalSurfaceChart } from '@/components/odontogram/dental-surface-chart';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { teethForArchDentition, teethForDentition, type DentalDentition } from '@/lib/dental-dentition';
 import type { DentalFinding } from '@/components/odontogram/dental-types';
 import { router } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Scope = 'ra' | 'rb' | 'ra_rb' | 'selected';
 const scopes: Array<{ value: Scope; label: string; quadrants: number[] }> = [
@@ -14,6 +15,8 @@ const scopes: Array<{ value: Scope; label: string; quadrants: number[] }> = [
     { value: 'selected', label: 'Pilih beberapa gigi', quadrants: [] },
 ];
 
+const initialScopeForTooth = (tooth: string): 'ra' | 'rb' => [3, 4, 7, 8].includes(Number(tooth[0])) ? 'rb' : 'ra';
+
 export function DentalCalculusCoverageDialog({
     open,
     onOpenChange,
@@ -22,6 +25,8 @@ export function DentalCalculusCoverageDialog({
     findings,
     findingLabels,
     currentTooth,
+    initialDentition = 'all',
+    onDentitionChange,
     editGroup,
     onSaved,
 }: {
@@ -32,49 +37,73 @@ export function DentalCalculusCoverageDialog({
     findings: DentalFinding[];
     findingLabels: Record<string, string>;
     currentTooth: string;
+    initialDentition?: DentalDentition;
+    onDentitionChange?: (dentition: DentalDentition) => void;
     editGroup?: { id: string; teeth: string[] } | null;
     onSaved?: () => void;
 }) {
     const [scope, setScope] = useState<Scope>('ra');
+    const [dentition, setDentition] = useState<DentalDentition>(initialDentition);
     const [selectedTeeth, setSelectedTeeth] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [reason, setReason] = useState('');
+    const initializedForOpen = useRef(false);
     const blockedTeeth = useMemo(() => new Set(findings.filter((item) => item.surface === 'W' && (item.findingCode !== 'sound' && (item.findingCode !== 'calculus' || item.details?.coverage_group_id !== editGroup?.id))).map((item) => item.toothFdi)), [editGroup?.id, findings]);
     const removedTeeth = editGroup?.teeth.filter((tooth) => !selectedTeeth.includes(tooth)) ?? [];
+    const visibleSelectedTeeth = teethForDentition(selectedTeeth, dentition);
+    const inScopeTeeth = scope === 'selected' ? teethForDentition(teeth, dentition) : teethForArchDentition(teeth, scope, dentition);
+    const disabledForSelection = [...blockedTeeth, ...teeth.filter((tooth) => !inScopeTeeth.includes(tooth))];
 
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            initializedForOpen.current = false;
+            return;
+        }
+        if (initializedForOpen.current) return;
+        initializedForOpen.current = true;
+
         if (editGroup) {
             setScope('selected');
+            setDentition('all');
             setSelectedTeeth(editGroup.teeth);
             setReason('');
             setError(null);
             return;
         }
-        const initialScope: Scope = [3, 4, 7, 8].includes(Number(currentTooth[0])) ? 'rb' : 'ra';
-        const quadrants = initialScope === 'rb' ? [3, 4, 7, 8] : [1, 2, 5, 6];
+        const initialScope = initialScopeForTooth(currentTooth);
         setScope(initialScope);
-        setSelectedTeeth(teeth.filter((tooth) => quadrants.includes(Number(tooth[0])) && !blockedTeeth.has(tooth)));
+        setDentition(initialDentition);
+        setSelectedTeeth(teethForArchDentition(teeth, initialScope, initialDentition).filter((tooth) => !blockedTeeth.has(tooth)));
         setReason('');
         setError(null);
-    }, [blockedTeeth, currentTooth, editGroup, open, teeth]);
+    }, [blockedTeeth, currentTooth, editGroup, initialDentition, open, teeth]);
 
     const chooseScope = (next: Scope) => {
         setScope(next);
         setError(null);
         setSelectedTeeth(next === 'selected'
             ? currentTooth && !blockedTeeth.has(currentTooth) ? [currentTooth] : []
-            : teeth.filter((tooth) => scopes.find((item) => item.value === next)?.quadrants.includes(Number(tooth[0])) && !blockedTeeth.has(tooth)));
+            : teethForArchDentition(teeth, next, dentition).filter((tooth) => !blockedTeeth.has(tooth)));
+    };
+
+    const chooseDentition = (next: DentalDentition) => {
+        setDentition(next);
+        onDentitionChange?.(next);
+        setError(null);
+        if (scope !== 'selected') {
+            setSelectedTeeth(teethForArchDentition(teeth, scope, next).filter((tooth) => !blockedTeeth.has(tooth)));
+        }
     };
 
     const save = () => {
-        if (saving || selectedTeeth.length === 0 || (removedTeeth.length > 0 && !reason.trim())) return;
+        if (saving || visibleSelectedTeeth.length === 0 || (removedTeeth.length > 0 && !reason.trim())) return;
         setSaving(true);
         setError(null);
         router.post(`/pelayanan/pemeriksaan/${visitId}/odontogram/cakupan-kalkulus`, {
             scope: editGroup ? 'selected' : scope,
-            ...(editGroup ? { group_id: editGroup.id, teeth: selectedTeeth, reason: reason.trim() } : scope === 'selected' ? { teeth: selectedTeeth } : {}),
+            dentition,
+            ...(editGroup ? { group_id: editGroup.id, teeth: visibleSelectedTeeth, reason: reason.trim() } : scope === 'selected' ? { teeth: visibleSelectedTeeth } : {}),
         }, {
             preserveScroll: true,
             onSuccess: () => {
@@ -93,24 +122,33 @@ export function DentalCalculusCoverageDialog({
                     <DialogTitle>{editGroup ? 'Ubah cakupan kalkulus' : 'Cakupan kalkulus / karang gigi'}</DialogTitle>
                     <DialogDescription>{editGroup ? 'Sesuaikan elemen kelompok ini. Temuan gigi lain tetap terpisah.' : 'Pilih rahang atau beberapa gigi. Gigi hilang, dicabut, belum erupsi, atau dengan temuan seluruh gigi lain dikecualikan otomatis agar catatan sebelumnya tetap aman.'}</DialogDescription>
                 </DialogHeader>
-                {!editGroup && <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih cakupan kalkulus">
-                    {scopes.map((item) => <Button key={item.value} type="button" variant={scope === item.value ? 'default' : 'secondary'} aria-pressed={scope === item.value} onClick={() => chooseScope(item.value)}>{item.label}</Button>)}
-                </div>}
-                {scope === 'selected' && <DentalSurfaceChart
-                    disabled={saving}
-                    disabledTeeth={[...blockedTeeth]}
-                    findings={findings}
-                    findingLabels={findingLabels}
-                    selectedTooth=""
-                    onSelect={() => undefined}
-                    onToggleTooth={(tooth) => setSelectedTeeth((current) => current.includes(tooth) ? current.filter((item) => item !== tooth) : [...current, tooth])}
-                    printView
-                    selectedTeeth={selectedTeeth}
-                    selectionMode
-                    showLegend={false}
-                />}
+                <div className="flex flex-wrap items-center gap-2">
+                    {!editGroup && <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Pilih cakupan kalkulus">
+                        {scopes.map((item) => <Button key={item.value} type="button" size="sm" variant={scope === item.value ? 'default' : 'secondary'} aria-pressed={scope === item.value} onClick={() => chooseScope(item.value)}>{item.label}</Button>)}
+                    </div>}
+                    <DentalDentitionToggle className="sm:ml-auto" dentition={dentition} onDentitionChange={chooseDentition} disabled={Boolean(editGroup) || saving} />
+                </div>
+                <section className="space-y-2" aria-label="Elemen gigi untuk cakupan kalkulus">
+                    <DentalSurfaceChart
+                        dentition={dentition}
+                        dentitionSwitchDisabled={Boolean(editGroup)}
+                        showDentitionToggle={false}
+                        disabled={saving}
+                        disabledTeeth={disabledForSelection}
+                        findings={findings}
+                        findingLabels={findingLabels}
+                        selectedTooth=""
+                        onSelect={() => undefined}
+                        onDentitionChange={chooseDentition}
+                        onToggleTooth={(tooth) => setSelectedTeeth((current) => current.includes(tooth) ? current.filter((item) => item !== tooth) : [...current, tooth])}
+                        selectedTeeth={selectedTeeth}
+                        selectionMode
+                        showLegend={false}
+                    />
+                </section>
                 <div className="space-y-1 text-sm text-neutral-600" role="status">
-                    <p>{selectedTeeth.length} gigi dipilih{scope === 'ra' ? ' pada RA' : scope === 'rb' ? ' pada RB' : scope === 'ra_rb' ? ' pada RA & RB' : ''}.</p>
+                    <p>{visibleSelectedTeeth.length} elemen gigi ditampilkan dan dipilih{scope === 'ra' ? ' pada RA' : scope === 'rb' ? ' pada RB' : scope === 'ra_rb' ? ' pada RA & RB' : ''}.</p>
+                    {scope === 'selected' && selectedTeeth.length > visibleSelectedTeeth.length && <p>{selectedTeeth.length - visibleSelectedTeeth.length} pilihan pada dentisi yang disembunyikan tetap tersimpan di draf dan tidak ikut dikirim. Pilih kembali jenis gigi tersebut untuk menampilkannya.</p>}
                     <p>Temuan pada gigi lain tetap dipertahankan. Setelah disimpan, setiap gigi tetap dapat diedit atau dibatalkan satuan.</p>
                 </div>
                 {removedTeeth.length > 0 && <label className="block space-y-2 text-sm font-medium text-neutral-800">Alasan mengeluarkan {removedTeeth.length} gigi dari kelompok
