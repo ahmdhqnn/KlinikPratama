@@ -78,17 +78,28 @@ class DirectMedicineWorkflowService
     {
         $clinicId = $this->assertDoctor($doctorUser, $doctorNakesId);
         $data = Validator::make($data, [
+            'request_key' => ['nullable', 'uuid'],
             'pasien_id' => ['required', 'integer', 'exists:pasien,id'], 'obat_id' => ['required', 'integer', 'exists:obat,id'],
             'jumlah' => ['required', 'integer', 'min:1'], 'aturan_pakai' => ['required', 'string', 'max:255'],
             'doctor_clinical_checked' => ['required', 'accepted'], 'doctor_counseling_given' => ['required', 'accepted'],
             'doctor_notes' => ['nullable', 'string', 'max:2000'],
         ])->validate();
         $depoId = $this->requiredDepoId($doctorUser);
+        $requestKey = $data['request_key'] ?? (string) Str::uuid();
+        $notes = isset($data['doctor_notes']) ? trim($data['doctor_notes']) : '';
+        $fingerprint = hash('sha256', json_encode([
+            'pasien_id' => (int) $data['pasien_id'],
+            'obat_id' => (int) $data['obat_id'],
+            'jumlah' => (int) $data['jumlah'],
+            'aturan_pakai' => $data['aturan_pakai'],
+            'doctor_notes' => $notes === '' ? null : $notes,
+        ], JSON_THROW_ON_ERROR));
 
-        return DB::transaction(function () use ($request, $doctorUser, $doctorNakesId, $data, $clinicId, $depoId): FarmasiMandiri {
-            $this->assertMedicineStock($data['obat_id'], $data['jumlah'], $doctorUser, $depoId);
-            $record = FarmasiMandiri::create([
-                ...$data, 'nomor' => 'FMD-'.today()->format('Ymd').'-'.Str::ulid(),
+        return DB::transaction(function () use ($request, $doctorUser, $doctorNakesId, $data, $clinicId, $depoId, $requestKey, $fingerprint): FarmasiMandiri {
+            $record = FarmasiMandiri::query()->createOrFirst(['request_key' => $requestKey], [
+                ...$data,
+                'request_fingerprint' => $fingerprint,
+                'nomor' => 'FMD-'.today()->format('Ymd').'-'.Str::ulid(),
                 'poliklinik_id' => $clinicId, 'depo_id' => $depoId,
                 'status' => FarmasiMandiri::STATUS_READY_TO_DISPENSE,
                 'initiated_by_role' => FarmasiMandiri::INITIATED_BY_DOCTOR,
@@ -96,6 +107,16 @@ class DirectMedicineWorkflowService
                 'verified_by' => $doctorUser->id, 'verified_at' => now(),
                 'petugas_id' => null, 'diserahkan_pada' => null,
             ]);
+            if (! $record->wasRecentlyCreated) {
+                abort_unless($record->requested_by === $doctorUser->id
+                    && (int) $record->poliklinik_id === $clinicId
+                    && (int) $record->depo_id === $depoId
+                    && hash_equals($record->request_fingerprint ?? '', $fingerprint), 409,
+                    'Identitas transaksi sudah digunakan untuk data lain.');
+
+                return $record;
+            }
+            $this->assertMedicineStock($data['obat_id'], $data['jumlah'], $doctorUser, $depoId);
             $this->audit->record($request, 'doctor.direct_medicine_recommended', $record->pasien_id,
                 metadata: ['record_id' => $record->id, 'clinic_id' => $clinicId, 'medicine_id' => $record->obat_id]);
 

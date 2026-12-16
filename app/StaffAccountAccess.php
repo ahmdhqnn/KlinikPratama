@@ -26,7 +26,7 @@ final class StaffAccountAccess
             ->where(fn (Builder $scope) => $scope
                 ->where(fn (Builder $registration) => $registration->where('role', 'pendaftaran')->where('poliklinik_id', $clinicId))
                 ->orWhere(fn (Builder $clinical) => $clinical->whereIn('role', ['dokter', 'perawat', 'farmasi'])
-                    ->whereHas('nakes', fn (Builder $staff) => $staff->where('poliklinik_id', $clinicId)))));
+                    ->whereHas('nakes', fn (Builder $staff) => $staff->withTrashed()->where('poliklinik_id', $clinicId)))));
     }
 
     public function save(string $role, bool $needsSlot, ?int $except, Closure $save, string $field = 'role', ?int $poliklinikId = null): void

@@ -94,6 +94,7 @@ class PharmacyClinicalReviewController extends Controller
                     'source' => $service->source($visit)], 'recorded_at' => now()]);
             app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.review_recorded', $visit->pasien_id, $visit->id,
                 ['review_id' => $review->id, 'decision' => $review->decision]);
+
             return $review->decision;
         });
 

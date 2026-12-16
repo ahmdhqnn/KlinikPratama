@@ -8,6 +8,7 @@ use App\GeneralConsentService;
 use App\HakLayananVerifier;
 use App\Http\Controllers\Controller;
 use App\JadwalPraktikResolver;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\LayananPoli;
 use App\Models\Nakes;
@@ -318,7 +319,7 @@ class KunjunganController extends Controller
         }
         $auditRecorder->record($request, 'visit.view', $kunjungan->pasien_id, $kunjungan->id);
         $kunjungan->load([
-            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening:id,kunjungan_id,submitted_at,riwayat_alergi,alergi_jenis,alergi_reaksi',
+            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening:id,kunjungan_id,submitted_at,vitals_measured_at,td_sistole,td_diastole,nadi,respirasi,spo2,suhu,berat_badan,tinggi_badan,lingkar_perut,riwayat_alergi,alergi_jenis,alergi_reaksi',
             'pemeriksaan', 'farmasi:id,kunjungan_id,status', 'tindakanKunjungan', 'resep.resepObat',
         ]);
 
@@ -334,6 +335,12 @@ class KunjunganController extends Controller
         $allergyHistory = $canViewRme && $kunjungan->pasien ? $allergies->forVisit($confirmedVisit)['riwayat_alergi'] : null;
         $canEdit = in_array($role, ['super_admin', 'admin', 'pendaftaran'], true) && $kunjungan->status === 'menunggu';
         $canScreen = $role === 'perawat' && $kunjungan->canUpdateScreening();
+        $canRecordInitialVitals = $role === 'pendaftaran'
+            && KlinikSetting::pelaksanaTtv() === 'pendaftaran'
+            && $kunjungan->status === 'menunggu'
+            && ! $kunjungan->isPendingReservation()
+            && ! $kunjungan->tanggal->isFuture()
+            && $kunjungan->screening?->submitted_at === null;
         $fallbackBackUrl = $isRegistrationPage
             ? route($kunjungan->rujukan_internal_id && $role === 'pendaftaran' ? 'pendaftaran.rujukan-internal' : 'pendaftaran.kunjungan-per-poli')
             : ($role === 'perawat' ? route('perawat.dashboard') : route('pelayanan.kunjungan.index'));
@@ -343,6 +350,18 @@ class KunjunganController extends Controller
 
         return Inertia::render('pelayanan/kunjungan/show', [
             'generalConsent' => app(GeneralConsentService::class)->summary($kunjungan),
+            'initialVitals' => $canRecordInitialVitals ? [
+                'td_sistole' => $kunjungan->screening?->td_sistole,
+                'td_diastole' => $kunjungan->screening?->td_diastole,
+                'nadi' => $kunjungan->screening?->nadi,
+                'respirasi' => $kunjungan->screening?->respirasi,
+                'spo2' => $kunjungan->screening?->spo2,
+                'suhu' => $kunjungan->screening?->suhu,
+                'berat_badan' => $kunjungan->screening?->berat_badan,
+                'tinggi_badan' => $kunjungan->screening?->tinggi_badan,
+                'lingkar_perut' => $kunjungan->screening?->lingkar_perut,
+                'measuredAt' => $kunjungan->screening?->vitals_measured_at?->format('d/m/Y H:i'),
+            ] : null,
             'backUrl' => $this->contextualVisitBackUrl($request, $fallbackBackUrl),
             'permissions' => [
                 'editVisit' => $canEdit,
@@ -361,6 +380,9 @@ class KunjunganController extends Controller
                     ? route('pelayanan.screening.print', $kunjungan) : null,
                 'medicalRecord' => $canViewRme && $kunjungan->pasien
                     ? route('pelayanan.pasien.rekam-medis', $kunjungan->pasien)
+                    : null,
+                'initialVitals' => $canRecordInitialVitals
+                    ? route('pendaftaran.kunjungan.ttv-awal', $kunjungan)
                     : null,
             ],
             'visit' => [

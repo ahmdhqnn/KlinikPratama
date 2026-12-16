@@ -65,7 +65,7 @@ class AdminAssistanceAuditController extends Controller
                         'occurredAt' => Carbon::parse($event->occurred_at)->toIso8601String(),
                         'visitNumber' => $event->visit_number,
                         'clinic' => $event->clinic_name,
-                        'reason' => null,
+                        'reason' => is_string($metadata['reason'] ?? null) && trim($metadata['reason']) !== '' ? trim($metadata['reason']) : null,
                         'result' => $event->action === 'admin_assistance.attempt_rejected'
                             ? match ($metadata['failure_kind'] ?? null) {
                                 'access_denied' => 'Akses ditolak',

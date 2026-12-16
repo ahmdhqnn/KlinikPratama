@@ -55,7 +55,7 @@ class FarmasiController extends Controller
         $clinicVisits = $visits->filtered(array_intersect_key($filters, ['poliklinik_id' => true]))->forClinicType($poli);
         $activeVisits = (clone $clinicVisits)->where('status', 'farmasi')
             ->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'selesai'));
-        $todayActive = (clone $activeVisits)->whereDate('tanggal', today());
+        $todayActive = (clone $activeVisits)->whereDate('tanggal', '<=', today());
         $todayVisits = (clone $todayActive)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'farmasi', 'resep.resepObat'])
             ->orderBy('created_at')->orderBy('id')->paginate(10, ['*'], 'today_page')->withQueryString();
         $mapVisit = fn (Kunjungan $visit): array => [

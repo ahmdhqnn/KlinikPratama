@@ -244,6 +244,9 @@ class ScreeningController extends Controller
         $kunjungan->loadMissing('poliklinik');
         abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $isNurse = $request->user()->role === 'perawat';
+        if ($request->user()->role === 'admin') {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $kunjungan->poliklinik_id);
+        }
         $nurse = $isNurse ? $this->perawatClinicResolver->nakes($request->user()) : null;
         abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
         if (is_string($request->input('assistance_reason'))) {
@@ -447,6 +450,9 @@ class ScreeningController extends Controller
         $kunjungan->load(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.petugas', 'pemeriksaan']);
         abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $isNurse = $request->user()->role === 'perawat';
+        if ($request->user()->role === 'admin') {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $kunjungan->poliklinik_id);
+        }
         $nurse = $isNurse ? $this->perawatClinicResolver->nakes($request->user()) : null;
         abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
         abort_unless($kunjungan->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
@@ -626,6 +632,9 @@ class ScreeningController extends Controller
         $isDental = $kunjungan->poliklinik?->jenis === 'gigi';
         abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         $isNurse = $request->user()->role === 'perawat';
+        if ($request->user()->role === 'admin') {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $kunjungan->poliklinik_id);
+        }
         $nurse = $isNurse ? $this->perawatClinicResolver->nakes($request->user()) : null;
         abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
         abort_unless($kunjungan->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
@@ -875,6 +884,9 @@ class ScreeningController extends Controller
         abort_unless(in_array($request->user()->role, ['admin', 'perawat'], true), 403);
         $kunjungan->loadMissing(['poliklinik', 'screening', 'pemeriksaan']);
         abort_unless(in_array($kunjungan->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
+        if ($request->user()->role === 'admin') {
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $kunjungan->poliklinik_id);
+        }
         $nurse = $request->user()->role === 'perawat' ? $this->perawatClinicResolver->nakes($request->user()) : null;
         abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
         abort_unless($kunjungan->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');

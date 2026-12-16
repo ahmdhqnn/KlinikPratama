@@ -45,7 +45,7 @@ class SettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, ClinicalAuditRecorder $auditRecorder): RedirectResponse
     {
         $data = $request->validate([
             'nama_klinik' => ['required', 'string', 'max:200'],
@@ -68,12 +68,24 @@ class SettingController extends Controller
         ]);
 
         $setting = KlinikSetting::first();
+        $previousFasyankes = $setting?->kode_fasyankes;
+        $previousOrgId = $setting?->satusehat_org_id;
+
         if ($setting) {
             $setting->update($data);
         } else {
-            KlinikSetting::create([
+            $setting = KlinikSetting::create([
                 'pelaksana_ttv' => 'perawat',
                 ...$data,
+            ]);
+        }
+
+        if ($previousFasyankes !== $setting->kode_fasyankes || $previousOrgId !== $setting->satusehat_org_id) {
+            $auditRecorder->record($request, 'clinic_setting.profile_updated', null, null, [
+                'previous_kode_fasyankes' => $previousFasyankes,
+                'kode_fasyankes' => $setting->kode_fasyankes,
+                'previous_satusehat_org_id' => $previousOrgId,
+                'satusehat_org_id' => $setting->satusehat_org_id,
             ]);
         }
 

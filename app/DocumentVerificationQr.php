@@ -14,6 +14,7 @@ class DocumentVerificationQr
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle(240, 24), new SvgImageBackEnd));
         $svg = $writer->writeString($url, 'UTF-8', ErrorCorrectionLevel::H());
+
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 }

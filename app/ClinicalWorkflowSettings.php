@@ -26,6 +26,7 @@ class ClinicalWorkflowSettings
             'registration_membership_manage' => 'nonaktif',
             'practice_schedule_manage' => 'admin',
             'nurse_general_consent' => 'nonaktif',
+            'scoped_admin_clinical_assistance' => 'nonaktif',
             'umum_complaint_details' => 'nonaktif',
             'umum_associated_symptoms' => 'perawat',
             'umum_arrival_condition' => 'perawat',
@@ -64,6 +65,7 @@ class ClinicalWorkflowSettings
             'registration_membership_manage' => ['nonaktif', 'aktif'],
             'practice_schedule_manage' => ['admin', 'pendaftaran', 'perawat', 'keduanya'],
             'nurse_general_consent' => ['nonaktif', 'aktif'],
+            'scoped_admin_clinical_assistance' => ['nonaktif', 'draf_subjektif_administratif', 'draf_scribe_pemeriksaan'],
             'umum_complaint_details' => ['nonaktif', 'perawat'],
             'umum_associated_symptoms' => ['nonaktif', 'perawat'],
             'umum_arrival_condition' => ['nonaktif', 'perawat'],
@@ -139,6 +141,21 @@ class ClinicalWorkflowSettings
         return $mode === 'semua_farmasi' || ($mode === 'apoteker' && app(PharmacyStaffAccess::class)->current($user)?->qualification === 'apoteker');
     }
 
+    public static function scopedAdminAssistanceMode(): string
+    {
+        $mode = self::current()['scoped_admin_clinical_assistance'] ?? 'nonaktif';
+
+        return is_string($mode) ? $mode : 'nonaktif';
+    }
+
+    public static function canAdminAssistExamination(User $user): bool
+    {
+        return $user->is_active
+            && $user->role === 'admin'
+            && $user->poliklinik_id !== null
+            && in_array(self::scopedAdminAssistanceMode(), ['draf_subjektif_administratif', 'draf_scribe_pemeriksaan'], true);
+    }
+
     public static function canManageMembership(User $user): bool
     {
         return $user->is_active && ($user->isAnyAdmin() || ($user->role === 'pendaftaran' && self::current()['registration_membership_manage'] === 'aktif'));
@@ -164,7 +181,7 @@ class ClinicalWorkflowSettings
      */
     public static function validationRules(): array
     {
-        $optionalKeys = ['gigi_extra_fields', 'gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent', 'umum_associated_symptoms', 'gigi_associated_symptoms', 'umum_arrival_condition', 'gigi_arrival_condition'];
+        $optionalKeys = ['gigi_extra_fields', 'gigi_dental_history', 'gigi_anthropometry_mode', 'gigi_nursing_diagnosis', 'gigi_dhe', 'medicine_catalog_access', 'procedure_signature_method', 'registration_membership_manage', 'practice_schedule_manage', 'nurse_general_consent', 'scoped_admin_clinical_assistance', 'umum_associated_symptoms', 'gigi_associated_symptoms', 'umum_arrival_condition', 'gigi_arrival_condition'];
         $rules = [
             'pelaksana_ttv' => ['required', Rule::in(['perawat', 'pendaftaran'])],
             'clinical_workflow' => ['required', 'array'],

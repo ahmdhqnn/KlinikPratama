@@ -67,6 +67,7 @@ class NakesController extends Controller
             ],
             'occupiedRoleSlots' => $occupiedRoleSlots,
             'loginPositions' => array_keys(array_filter(Nakes::LOGIN_POSITIONS, fn (string $role): bool => $role !== 'pendaftaran' || $clinicId === null || ! in_array($clinicId, $occupiedRoleSlots['pendaftaran'], true))),
+            'canDelete' => $request->user()->isSuperAdmin(),
             'staff' => [
                 'data' => $nakes->getCollection()->map(fn (Nakes $staffMember): array => [
                     'id' => $staffMember->id,
@@ -251,12 +252,22 @@ class NakesController extends Controller
                 throw ValidationException::withMessages(['poliklinik_id' => 'Ubah poli akun pendaftaran melalui Manajemen Pengguna terlebih dahulu.']);
             }
             $positionChanged = $data['kategori'] !== $nake->kategori || $data['jabatan'] !== $nake->jabatan;
+            $privilegeChanged = $positionChanged
+                || (int) ($data['poliklinik_id'] ?? 0) !== (int) ($nake->poliklinik_id ?? 0)
+                || ($data['no_sip'] ?? null) !== $nake->no_sip
+                || ($data['no_str'] ?? null) !== $nake->no_str;
             $nake->update([...$data, 'str_berlaku_sampai' => null]);
             if ($positionChanged) {
                 $nake->update(['kode' => $this->staffCode($nake)]);
             }
             if (! $nake->is_active && $account?->is_active) {
                 $account->revokeAccess();
+            } elseif ($privilegeChanged && $account) {
+                $account->forceFill([
+                    'session_version' => ((int) $account->session_version) + 1,
+                    'remember_token' => null,
+                ])->save();
+                DB::table('sessions')->where('user_id', $account->id)->delete();
             }
             $audit->record($request, 'staff.updated', metadata: ['staff_id' => $nake->id, 'user_id' => $nake->user_id, 'active' => $nake->is_active]);
         }, attempts: 3);
@@ -266,6 +277,7 @@ class NakesController extends Controller
 
     public function destroy(Request $request, Nakes $nake, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Penghapusan profil tenaga kerja hanya dilakukan Super Admin.');
         app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $nake->poliklinik_id);
         DB::transaction(function () use ($nake, $request, $audit): void {
             $nake = Nakes::query()->lockForUpdate()->findOrFail($nake->id);

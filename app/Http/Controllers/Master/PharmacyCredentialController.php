@@ -60,6 +60,13 @@ class PharmacyCredentialController extends Controller
                     'user_id' => $staff->user_id, 'sip' => $staff->no_sip, 'str' => $staff->no_str,
                     'reference' => trim($data['reference']), 'valid_until' => $data['valid_until'] ?? null,
                 ]]);
+            if ($staff->user) {
+                $staff->user->forceFill([
+                    'session_version' => ((int) $staff->user->session_version) + 1,
+                    'remember_token' => null,
+                ])->save();
+                DB::table('sessions')->where('user_id', $staff->user->id)->delete();
+            }
             app(ClinicalAuditRecorder::class)->record($request, 'pharmacy.credential_recorded', metadata: ['nakes_id' => $staff->id, 'credential_id' => $record->id]);
         });
 

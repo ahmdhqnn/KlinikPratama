@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\DentalCatalog;
 use App\Models\TindakanKunjungan;
 use App\NursingProcedureReportQuery;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,9 +48,13 @@ class NursingProcedureExport extends SafeSpreadsheetValueBinder implements FromQ
             $procedure->nama_tindakan ?? $procedure->nama_tindakan_manual ?? $procedure->tindakan?->nama,
             $procedure->kode_icd9cm,
             $procedure->jumlah,
-            $procedure->tooth_fdi,
+            DentalCatalog::formatLocation($procedure->dental_region, $procedure->tooth_fdi, $procedure->tooth_fdis, $procedure->surfaces, $procedure->tooth_surfaces) ?? $procedure->tooth_fdi,
             $procedure->catatan,
-            $procedure->execution_status === 'completed' ? 'Selesai' : 'Menunggu tindakan',
+            match ($procedure->execution_status) {
+                'completed' => 'Selesai',
+                'cancelled' => 'Dibatalkan / ditolak',
+                default => 'Menunggu tindakan',
+            },
             $procedure->execution_result,
             $procedure->performedBy?->name,
             $procedure->performed_at?->format('d/m/Y H:i'),

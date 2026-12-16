@@ -96,7 +96,12 @@ export default function PatientsIndex({ stats, filters: initialFilters, patients
     const [verificationPatient, setVerificationPatient] = useState<Patient | null>(null);
     const [verificationOpen, setVerificationOpen] = useState(false);
     const [selectedOtherType, setSelectedOtherType] = useState('staf');
-    const mergeForm = useForm({ pasien_utama_id: '', pasien_hapus_id: '' });
+    const mergeForm = useForm({
+        pasien_utama_id: '',
+        pasien_hapus_id: '',
+        pindahkan_riwayat: false,
+        alasan: '',
+    });
     const verificationForm = useForm<VerificationFormData>({
         nama: '', nik: '', nip: '', kategori: 'lainnya', jenis_lainnya: 'staf', status_kepegawaian: 'aktif', tempat_lahir: '', tanggal_lahir: '', jenis_kelamin: '', golongan_darah: '', agama: '',
         alamat: '', rt: '', rw: '', kelurahan: '', kecamatan: '', unit_kerja: '',
@@ -111,7 +116,17 @@ export default function PatientsIndex({ stats, filters: initialFilters, patients
 
     function submitMerge(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        confirmAction('Arsipkan identitas duplikat dan pertahankan pasien utama?', () => { mergeForm.post('/pelayanan/pasien/gabung', { onSuccess: () => setMergeOpen(false) }); }, 'Lanjutkan');
+        const message = mergeForm.data.pindahkan_riwayat
+            ? 'Gabungkan seluruh riwayat pelayanan ke pasien utama dan arsipkan pasien duplikat?'
+            : 'Arsipkan identitas duplikat dan pertahankan pasien utama?';
+        confirmAction(message, () => {
+            mergeForm.post('/pelayanan/pasien/gabung', {
+                onSuccess: () => {
+                    mergeForm.reset();
+                    setMergeOpen(false);
+                },
+            });
+        }, 'Lanjutkan');
     }
 
     function openVerification(patient: Patient) {
@@ -178,7 +193,7 @@ export default function PatientsIndex({ stats, filters: initialFilters, patients
                     </CardContent>
                 </Card>
             </div>
-            {isSuperAdmin && <Dialog onOpenChange={setMergeOpen} open={mergeOpen}><DialogContent><DialogHeader><DialogTitle>Arsipkan pasien duplikat</DialogTitle><DialogDescription>Tindakan ini tersedia untuk duplikat beridentitas sama yang belum memiliki catatan pelayanan.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={submitMerge}><Field error={mergeForm.errors.pasien_utama_id} htmlFor="merge-primary-patient" label="ID pasien utama" required><Input placeholder="ID pasien yang dipertahankan" id="merge-primary-patient" min={1} onChange={(event) => mergeForm.setData('pasien_utama_id', event.target.value)} required type="number" value={mergeForm.data.pasien_utama_id} /></Field><Field error={mergeForm.errors.pasien_hapus_id} htmlFor="merge-duplicate-patient" label="ID pasien duplikat" required><Input placeholder="ID pasien yang diarsipkan" id="merge-duplicate-patient" min={1} onChange={(event) => mergeForm.setData('pasien_hapus_id', event.target.value)} required type="number" value={mergeForm.data.pasien_hapus_id} /></Field><div className="flex justify-end gap-2"><Button onClick={() => setMergeOpen(false)} type="button" variant="secondary">Batal</Button><Button disabled={mergeForm.processing} type="submit">Arsipkan</Button></div></form></DialogContent></Dialog>}
+            {isSuperAdmin && <Dialog onOpenChange={setMergeOpen} open={mergeOpen}><DialogContent><DialogHeader><DialogTitle>Gabungkan / arsipkan pasien duplikat</DialogTitle><DialogDescription>Arsipkan identitas duplikat tanpa riwayat, atau centang pemindahan riwayat untuk menggabungkan kunjungan, obat langsung, alergi, dan dokumen secara transaksional dengan alasan rekonsiliasi.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={submitMerge}><Field error={mergeForm.errors.pasien_utama_id} htmlFor="merge-primary-patient" label="ID pasien utama" required><Input placeholder="ID pasien yang dipertahankan" id="merge-primary-patient" min={1} onChange={(event) => mergeForm.setData('pasien_utama_id', event.target.value)} required type="number" value={mergeForm.data.pasien_utama_id} /></Field><Field error={mergeForm.errors.pasien_hapus_id} htmlFor="merge-duplicate-patient" label="ID pasien duplikat" required><Input placeholder="ID pasien yang diarsipkan" id="merge-duplicate-patient" min={1} onChange={(event) => mergeForm.setData('pasien_hapus_id', event.target.value)} required type="number" value={mergeForm.data.pasien_hapus_id} /></Field><label className="flex items-start gap-3 text-sm text-neutral-700"><Checkbox checked={mergeForm.data.pindahkan_riwayat} onCheckedChange={(checked) => mergeForm.setData('pindahkan_riwayat', checked === true)} /><span>Pindahkan riwayat kunjungan, obat langsung, alergi, dan dokumen ke pasien utama.{mergeForm.errors.pindahkan_riwayat && <span className="mt-1 block text-xs font-medium text-red-600">{mergeForm.errors.pindahkan_riwayat}</span>}</span></label><Field error={mergeForm.errors.alasan} htmlFor="merge-reason" label="Alasan rekonsiliasi rekam medis" required={mergeForm.data.pindahkan_riwayat}><Textarea id="merge-reason" maxLength={1000} minLength={mergeForm.data.pindahkan_riwayat ? 15 : undefined} onChange={(event) => mergeForm.setData('alasan', event.target.value)} placeholder="Jelaskan dasar verifikasi identitas dan alasan penggabungan rekam medis (minimal 15 karakter)" required={mergeForm.data.pindahkan_riwayat} value={mergeForm.data.alasan} /></Field><div className="flex justify-end gap-2"><Button onClick={() => setMergeOpen(false)} type="button" variant="secondary">Batal</Button><Button disabled={mergeForm.processing} type="submit">{mergeForm.data.pindahkan_riwayat ? 'Gabungkan & arsipkan' : 'Arsipkan'}</Button></div></form></DialogContent></Dialog>}
             <Dialog onOpenChange={setVerificationOpen} open={verificationOpen}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Verifikasi kepesertaan</DialogTitle><DialogDescription>Periksa identitas, pilih kategori, dan catat bukti sebelum menambahkan pasien ke kepesertaan.</DialogDescription></DialogHeader><form className="space-y-5" onSubmit={submitVerification}>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field error={verificationForm.errors.nama} htmlFor="verify-patient-name" label="Nama pasien" required><Input placeholder={identityPlaceholders.nama} id="verify-patient-name" onChange={(event) => verificationForm.setData('nama', event.target.value)} required value={verificationForm.data.nama} /></Field>

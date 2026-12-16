@@ -104,11 +104,28 @@ class PatientDocumentPolicy
 
     private function hasDocumentScope(User $user, PatientDocument $document): bool
     {
-        if (! in_array($user->role, ['admin', 'pendaftaran'], true) || $document->kunjungan_id === null) {
-            return true;
+        if (in_array($user->role, ['admin', 'pendaftaran'], true)) {
+            $clinicId = app(ClinicScopeResolver::class)->requireClinicId($user);
+            if ($document->kunjungan_id !== null) {
+                return $document->kunjungan()->where('poliklinik_id', $clinicId)->exists();
+            }
+
+            return $document->poliklinik_id === null || (int) $document->poliklinik_id === $clinicId;
         }
 
-        return $document->kunjungan()->where('poliklinik_id', app(ClinicScopeResolver::class)->requireClinicId($user))->exists();
+        if ($user->role === 'perawat') {
+            $clinicId = app(PerawatClinicResolver::class)->clinicId($user);
+            if ($clinicId === null) {
+                return false;
+            }
+            if ($document->kunjungan_id !== null) {
+                return $document->kunjungan()->where('poliklinik_id', $clinicId)->exists();
+            }
+
+            return $document->poliklinik_id === null || (int) $document->poliklinik_id === $clinicId;
+        }
+
+        return true;
     }
 
     private function hasPatientScope(User $user, Pasien $pasien): bool

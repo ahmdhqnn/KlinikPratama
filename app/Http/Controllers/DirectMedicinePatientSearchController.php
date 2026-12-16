@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\DirectMedicinePatientPresenter;
 use App\DoctorAccessService;
+use App\FarmasiClinicResolver;
 use App\Models\Kepesertaan;
 use App\Models\Pasien;
 use App\PharmacyStaffAccess;
@@ -74,6 +75,10 @@ class DirectMedicinePatientSearchController extends Controller
             return;
         }
 
-        abort_unless(app(PharmacyStaffAccess::class)->current($user)?->qualification === 'apoteker', 403);
+        abort_unless(
+            app(PharmacyStaffAccess::class)->current($user)?->qualification === 'apoteker'
+            && app(FarmasiClinicResolver::class)->clinicId($user) !== null,
+            403
+        );
     }
 }

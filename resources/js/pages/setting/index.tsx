@@ -348,6 +348,13 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                             <option value="nonaktif">Nonaktif</option><option value="aktif">Aktif</option>
                                         </Select>
                                     </WorkflowSettingRow>
+                                    <WorkflowSettingRow htmlFor="wf-scoped_admin_clinical_assistance" title="Bantuan draf pemeriksaan oleh Admin Poli" description="Opsional untuk antrean padat. Admin Poli hanya membuat draf pada polinya sendiri (sesi 2 jam dengan alasan wajib); finalisasi dan tanda tangan tetap mutlak oleh Dokter." error={wfErrors['clinical_workflow.scoped_admin_clinical_assistance']}>
+                                        <Select id="wf-scoped_admin_clinical_assistance" value={workflowForm.data.clinical_workflow.scoped_admin_clinical_assistance} onChange={(event) => updateWorkflowKey('scoped_admin_clinical_assistance', event.target.value as NonNullable<ClinicalWorkflowConfig['scoped_admin_clinical_assistance']>)}>
+                                            <option value="nonaktif">Nonaktif (disarankan)</option>
+                                            <option value="draf_subjektif_administratif">Draf subjektif &amp; administratif saja</option>
+                                            <option value="draf_scribe_pemeriksaan">Draf lengkap (scribe) pemeriksaan</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
                                     <WorkflowSettingRow
                                         description="Menentukan peran pelaksana pengukuran tanda vital (TTV) setelah kunjungan didaftarkan."
                                         error={workflowForm.errors.pelaksana_ttv}

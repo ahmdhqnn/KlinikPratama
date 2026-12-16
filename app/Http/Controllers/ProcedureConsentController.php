@@ -92,6 +92,7 @@ class ProcedureConsentController extends Controller
                 'request_id' => (string) Str::uuid(),
                 'plan_hash' => $planHash,
                 'text_version' => ProcedureConsentService::VERSION,
+                'jenis' => $decision,
                 'decision' => $decision,
                 'setuju' => true,
                 'nama_penandatangan' => $signerName,
@@ -110,6 +111,7 @@ class ProcedureConsentController extends Controller
                 'template_version' => $template?->version,
                 'template_revision' => $template?->revision(),
                 'procedure_snapshot' => [
+                    ...$plan,
                     'plan' => $plan,
                     'effective_mode' => $requirement['mode'],
                     'effective_source' => $requirement['source'],

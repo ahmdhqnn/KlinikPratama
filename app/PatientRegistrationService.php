@@ -45,7 +45,18 @@ class PatientRegistrationService
             'riwayat_alergi' => $includeClinicalHistory ? ['nullable', 'string', 'max:2000'] : ['exclude'],
         ];
 
-        $data = Validator::make($request->all(), $rules)->validate();
+        $input = $request->all();
+        if (isset($input['nama']) && is_string($input['nama'])) {
+            $input['nama'] = preg_replace('/\s+/u', ' ', trim($input['nama']));
+        }
+        foreach (['nik', 'nip'] as $idField) {
+            if (isset($input[$idField]) && is_string($input[$idField])) {
+                $normalized = preg_replace('/[\s-]+/u', '', trim($input[$idField]));
+                $input[$idField] = $normalized === '' ? null : $normalized;
+            }
+        }
+
+        $data = Validator::make($input, $rules)->validate();
         if ($includeClinicalHistory) {
             $data['riwayat_alergi'] = filled($data['riwayat_alergi'] ?? null) ? trim($data['riwayat_alergi']) : null;
         }
@@ -64,7 +75,7 @@ class PatientRegistrationService
                     throw ValidationException::withMessages([$field => strtoupper($field).' pasien terverifikasi harus sesuai dengan kepesertaan.']);
                 }
                 if (filled($data[$field] ?? null) && (string) $data[$field] !== (string) $patient->getAttribute($field)
-                    && Pasien::withTrashed()->where($field, $data[$field])->whereKeyNot($patient->id)->exists()) {
+                    && Pasien::where($field, $data[$field])->whereKeyNot($patient->id)->exists()) {
                     throw ValidationException::withMessages([$field => strtoupper($field).' sudah terhubung dengan pasien lain.']);
                 }
             }
@@ -93,16 +104,23 @@ class PatientRegistrationService
         return DB::transaction(function () use ($data): Pasien {
             $medicalRecordNumber = app(ClinicDocumentNumber::class)->next('pasien', 'RM-', 6, 'pasien', 'no_rm');
             $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
-            if (empty($data['nik']) && filled($data['tanggal_lahir'] ?? null) && filled($data['jenis_kelamin'] ?? null)
-                && Pasien::withTrashed()->whereDate('tanggal_lahir', $data['tanggal_lahir'])->where('jenis_kelamin', $data['jenis_kelamin'])
-                    ->get(['nama'])->contains(fn (Pasien $patient) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($patient->nama))) === mb_strtolower($data['nama']))) {
-                throw ValidationException::withMessages(['nama' => 'Pasien dengan nama, tanggal lahir, dan jenis kelamin yang sama sudah terdaftar. Cari data pasien sebelum membuat rekam medis baru.']);
+            if (filled($data['tanggal_lahir'] ?? null) && filled($data['jenis_kelamin'] ?? null)) {
+                $demographicMatches = Pasien::query()
+                    ->whereDate('tanggal_lahir', $data['tanggal_lahir'])
+                    ->where('jenis_kelamin', $data['jenis_kelamin'])
+                    ->when(! empty($data['nik']), fn ($query) => $query->whereNull('nik'))
+                    ->get(['nama'])
+                    ->contains(fn (Pasien $patient) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($patient->nama))) === mb_strtolower($data['nama']));
+
+                if ($demographicMatches) {
+                    throw ValidationException::withMessages(['nama' => 'Pasien dengan nama, tanggal lahir, dan jenis kelamin yang sama sudah terdaftar. Cari data pasien sebelum membuat rekam medis baru.']);
+                }
             }
-            if (! empty($data['nik']) && Pasien::withTrashed()->where('nik', $data['nik'])->exists()) {
+            if (! empty($data['nik']) && Pasien::where('nik', $data['nik'])->exists()) {
                 throw ValidationException::withMessages(['nik' => 'NIK sudah terdaftar. Cari data pasien sebelum membuat rekam medis baru.']);
             }
 
-            if (! empty($data['nip']) && Pasien::withTrashed()->where('nip', $data['nip'])->exists()) {
+            if (! empty($data['nip']) && Pasien::where('nip', $data['nip'])->exists()) {
                 throw ValidationException::withMessages(['nip' => 'NIP sudah terdaftar. Pilih pasien pada tab Pasien Terdaftar.']);
             }
 

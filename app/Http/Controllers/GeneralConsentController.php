@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\ClinicalAuditRecorder;
 use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
+use App\ClinicScopeResolver;
 use App\DoctorAccessService;
 use App\DocumentVerificationQr;
 use App\GeneralConsentService;
 use App\Models\GeneralConsent;
 use App\Models\Kunjungan;
+use App\Models\Poliklinik;
 use App\PerawatClinicResolver;
 use App\ProcedureConsentService;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +33,10 @@ class GeneralConsentController extends Controller
     {
         $user = $request->user();
         abort_unless($user?->is_active && ($write ? ClinicalWorkflowSettings::canRecordGeneralConsent($user) : ($user->isAnyAdmin() || in_array($user->role, ['pendaftaran', 'dokter', 'perawat'], true))), 403);
+        if (in_array($user->role, ['admin', 'pendaftaran'], true)
+            && ($user->poliklinik_id !== null || Poliklinik::registrable()->count() > 1)) {
+            app(ClinicScopeResolver::class)->authorizeClinic($user, $visit->poliklinik_id);
+        }
         if (in_array($user->role, ['dokter', 'perawat'], true)) {
             Gate::authorize('viewClinical', $visit);
         }
@@ -194,7 +200,18 @@ class GeneralConsentController extends Controller
     {
         $user = $request->user();
         abort_unless($user?->is_active && ($user->isAnyAdmin() || in_array($user->role, ['pendaftaran', 'dokter', 'perawat'], true)), 403);
-        if ($user->isAnyAdmin() || $user->role === 'pendaftaran') {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+        if (in_array($user->role, ['admin', 'pendaftaran'], true)) {
+            if ($user->poliklinik_id === null && Poliklinik::registrable()->count() <= 1) {
+                return;
+            }
+            $clinicId = app(ClinicScopeResolver::class)->requireClinicId($user);
+            $allowed = (int) $originVisit->poliklinik_id === $clinicId
+                || Kunjungan::query()->where('pasien_id', $originVisit->pasien_id)->where('poliklinik_id', $clinicId)->exists();
+            abort_unless($allowed, 403);
+
             return;
         }
         if (Gate::allows('viewClinical', $originVisit)) {
@@ -214,10 +231,11 @@ class GeneralConsentController extends Controller
         abort_unless($hasAnyPatientVisit, 404);
     }
 
-    public function evidence(Request $request, Kunjungan $kunjungan, GeneralConsent $consent, ClinicalAuditRecorder $audit): StreamedResponse
+    public function evidence(Request $request, Kunjungan $kunjungan, GeneralConsent $consent, ClinicalAuditRecorder $audit, GeneralConsentService $service): StreamedResponse
     {
         $this->authorizeVisit($request, $kunjungan);
-        abort_unless($consent->pasien_id === $kunjungan->pasien_id && $consent->evidence_path && Storage::disk('local')->exists($consent->evidence_path), 404);
+        $lineageIds = $service->patientLineageIds((int) $kunjungan->pasien_id);
+        abort_unless(in_array((int) $consent->pasien_id, $lineageIds, true) && $consent->evidence_path && Storage::disk('local')->exists($consent->evidence_path), 404);
         abort_unless(hash_equals($consent->evidence_sha256, hash_file('sha256', Storage::disk('local')->path($consent->evidence_path))), 409, 'Integritas bukti consent perlu diperiksa.');
         $audit->record($request, 'general_consent.download', $kunjungan->pasien_id, $kunjungan->id, ['consent_id' => $consent->id]);
 

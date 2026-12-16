@@ -123,17 +123,29 @@ class MedicalLetterData
                 if (($procedure['execution_role'] ?? null) === 'perawat' && $execution?->execution_role === 'perawat') {
                     $completed = $execution->execution_status === 'completed';
                 }
-                $label = ($procedure['name'] ?? 'Tindakan').(! empty($procedure['code']) ? ' ('.$procedure['code'].')' : '').(! $completed ? ' (direncanakan)' : '');
+                $location = DentalCatalog::formatLocation(
+                    $execution?->dental_region ?? ($procedure['dental_region'] ?? null),
+                    $execution?->tooth_fdi ?? ($procedure['tooth_fdi'] ?? null),
+                    $execution?->tooth_fdis ?? ($procedure['tooth_fdis'] ?? null),
+                    $execution?->surfaces ?? ($procedure['surfaces'] ?? null),
+                    $execution?->tooth_surfaces ?? ($procedure['tooth_surfaces'] ?? null)
+                );
+                $label = ($procedure['name'] ?? 'Tindakan')
+                    .($location ? ' ['.$location.']' : '')
+                    .(! empty($procedure['code']) ? ' ('.$procedure['code'].')' : '')
+                    .(! $completed ? ' (direncanakan)' : '');
                 $procedures[] = $label;
-                $therapies[] = ($procedure['name'] ?? 'Tindakan').(! $completed ? ' (direncanakan)' : '');
+                $therapies[] = ($procedure['name'] ?? 'Tindakan').($location ? ' ['.$location.']' : '').(! $completed ? ' (direncanakan)' : '');
             }
         } else {
             foreach ($visit->tindakanKunjungan as $procedure) {
                 $name = $procedure->nama_tindakan ?? $procedure->nama_tindakan_manual ?? $procedure->tindakan?->nama ?? 'Tindakan';
+                $location = DentalCatalog::formatLocation($procedure->dental_region, $procedure->tooth_fdi, $procedure->tooth_fdis, $procedure->surfaces, $procedure->tooth_surfaces);
+                $locSuffix = $location ? ' ['.$location.']' : '';
                 $codeSuffix = $procedure->kode_icd9cm ? ' ('.$procedure->kode_icd9cm.')' : '';
                 $statusSuffix = $procedure->execution_status !== 'completed' ? ' (direncanakan)' : '';
-                $procedures[] = $name.$codeSuffix.$statusSuffix;
-                $therapies[] = $name.$statusSuffix;
+                $procedures[] = $name.$locSuffix.$codeSuffix.$statusSuffix;
+                $therapies[] = $name.$locSuffix.$statusSuffix;
             }
         }
         if (filled($exam?->non_farmakologis)) {

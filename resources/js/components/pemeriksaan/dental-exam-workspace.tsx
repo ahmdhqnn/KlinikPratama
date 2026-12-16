@@ -79,6 +79,15 @@ interface PrescriptionItem {
 
 export interface DentalWorkspaceProps {
     initialTab?: string | null;
+    priorOdontogram?: Array<{
+        tooth_fdi: string;
+        surface: string;
+        finding_code: string;
+        notes?: string | null;
+        source_visit_id?: number;
+        source_visit_number?: string | null;
+        source_date?: string | null;
+    }>;
     assistanceReview?: { auditId: number; operator: string | null; lastEditedAt: string | null; draftHash: string | null } | null;
     examinerName?: string | null;
     resumeFinalization?: boolean;

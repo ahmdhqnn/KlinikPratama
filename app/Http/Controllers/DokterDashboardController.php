@@ -177,7 +177,11 @@ class DokterDashboardController extends Controller
                     'clinic' => $visit->poliklinik?->nama ?? 'Poliklinik tidak tersedia', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'status' => $visit->status,
                     'doctor' => $isAdmin ? $visit->pemeriksaan?->dokter?->nama : null,
-                    'diagnoses' => $visit->pemeriksaan?->diagnosa->map(fn ($diagnosis) => $diagnosis->kode_icd10.' - '.$diagnosis->nama_diagnosa)->implode('; ') ?? '',
+                    'diagnoses' => ($visit->pemeriksaan?->signed_at && $visit->pemeriksaan->clinicalNoteVersions->isNotEmpty()
+                        ? collect($visit->pemeriksaan->clinicalNoteVersions->sortByDesc('version')->first()->payload['diagnoses'] ?? [])
+                            ->map(fn (array $d): string => trim((! empty($d['code']) ? $d['code'].' - ' : '').($d['name'] ?? '')))
+                            ->implode('; ')
+                        : ($visit->pemeriksaan?->diagnosa->map(fn ($diagnosis) => $diagnosis->kode_icd10.' - '.$diagnosis->nama_diagnosa)->implode('; ') ?? '')),
                     'finalizedAt' => $visit->pemeriksaan?->signed_at?->format('d/m/Y H:i'),
                     'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                     'pendingReservation' => $visit->isPendingReservation(),

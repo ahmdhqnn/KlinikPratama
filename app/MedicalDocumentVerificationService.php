@@ -48,6 +48,7 @@ class MedicalDocumentVerificationService
             return null;
         }
         $url = route('medical-document.verify', ['token' => $verification->token]);
+
         return ['status' => $this->status($verification), 'url' => $url,
             'qrDataUrl' => app(DocumentVerificationQr::class)->dataUrl($url),
             'voidUrl' => route('persuratan.surat.void', $letter),

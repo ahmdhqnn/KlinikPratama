@@ -19,13 +19,22 @@ class ProtectClinicalInformation
             $method = $request->route()?->getActionMethod();
             $service = match ($controller) {
                 'ScreeningController' => $method === 'print' ? 'history' : 'screening',
-                'PemeriksaanController', 'DokterDashboardController', 'DokterTindakanController', 'DokterObatLangsungController', 'DiagnosisCodingCorrectionController' => 'examination',
+                'PemeriksaanController' => in_array($method, [
+                    'index', 'show', 'assist', 'start', 'store', 'update',
+                    'storeDiagnosa', 'primaryDiagnosa', 'destroyDiagnosa',
+                    'storeResep', 'destroyResep',
+                    'storeTindakan', 'destroyTindakan',
+                    'storeOdontogram', 'storeCalculusCoverage', 'storeSoundTeeth', 'destroyOdontogram',
+                    'searchIcd10', 'searchIcd9cm',
+                ], true) ? 'examination_draft' : 'examination',
+                'DokterDashboardController', 'DokterTindakanController', 'DokterObatLangsungController', 'DiagnosisCodingCorrectionController' => 'examination',
+                'DirectMedicinePatientSearchController' => $request->routeIs('farmasi.*') ? 'pharmacy' : 'examination',
                 'TindakanPerawatController', 'PerawatDashboardController' => 'nursing',
                 'FarmasiController', 'FarmasiMandiriController', 'FarmasiDashboardController', 'PharmacyClinicalReviewController' => 'pharmacy',
                 'VisitAttachmentController' => 'attachment',
                 'PatientDocumentController' => 'patient_document',
                 'GeneralConsentController' => $method === 'store' ? 'consent_write' : 'consent_read',
-                'ProcedureConsentController' => $method === 'store' ? 'procedure_consent_write' : 'procedure_consent_read',
+                'ProcedureConsentController' => in_array($method, ['store', 'storeInline'], true) ? 'procedure_consent_write' : 'procedure_consent_read',
                 'MedicalDocumentVerificationController' => $method === 'void' ? 'correspondence' : null,
                 'MedicalInformationReleaseController' => 'information_release',
                 'PasienController' => $method === 'rekamMedis' ? 'history' : null,
@@ -49,7 +58,7 @@ class ProtectClinicalInformation
                         $visit instanceof Kunjungan ? $visit->pasien_id : null,
                         $visit instanceof Kunjungan ? $visit->id : null,
                         ['outcome' => 'denied', 'service' => $service]);
-                    if (in_array($service, ['screening', 'examination', 'nursing', 'pharmacy'], true)) {
+                    if (in_array($service, ['screening', 'examination', 'examination_draft', 'nursing', 'pharmacy'], true)) {
                         app(AuditAdminAssistanceFailures::class)->recordFailure($request, 403);
                     }
                     throw $exception;

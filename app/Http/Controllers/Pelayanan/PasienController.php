@@ -26,6 +26,7 @@ use App\Models\Kepesertaan;
 use App\Models\MedicalInformationReleaseEvent;
 use App\Models\OdontogramFinding;
 use App\Models\Pasien;
+use App\Models\PatientAllergy;
 use App\Models\PatientDocument;
 use App\Models\Poliklinik;
 use App\Models\RujukanInternal;
@@ -167,9 +168,9 @@ class PasienController extends Controller
             if (! $member->tanggal_lahir || ! $member->jenis_kelamin) {
                 throw ValidationException::withMessages(['kepesertaan_id' => 'Lengkapi tanggal lahir dan jenis kelamin pada direktori kepesertaan sebelum pendaftaran pasien baru.']);
             }
-            if (Pasien::withTrashed()->where('kepesertaan_id', $member->id)->exists()
-                || ($member->nik && Pasien::withTrashed()->where('nik', $member->nik)->exists())
-                || ($member->nip && Pasien::withTrashed()->where('nip', $member->nip)->exists())) {
+            if (Pasien::where('kepesertaan_id', $member->id)->exists()
+                || ($member->nik && Pasien::where('nik', $member->nik)->exists())
+                || ($member->nip && Pasien::where('nip', $member->nip)->exists())) {
                 throw ValidationException::withMessages(['kepesertaan_id' => 'Peserta sudah memiliki data pasien. Gunakan pasien terdaftar.']);
             }
 
@@ -215,18 +216,14 @@ class PasienController extends Controller
             if ($patient->nik && $patient->nik !== ($data['nik'] ?? null)) {
                 throw ValidationException::withMessages(['nik' => 'NIK verifikasi harus sesuai dengan identitas pasien.']);
             }
-            if (filled($data['nik'] ?? null) && Pasien::withTrashed()
-                ->where('nik', $data['nik'])->whereKeyNot($patient->id)
-                ->when($patient->nik === $data['nik'], fn ($patients) => $patients->whereNull('deleted_at'))->exists()) {
+            if (filled($data['nik'] ?? null) && Pasien::where('nik', $data['nik'])->whereKeyNot($patient->id)->exists()) {
                 throw ValidationException::withMessages(['nik' => 'NIK sudah terhubung dengan data pasien lain. Periksa database pasien sebelum verifikasi.']);
             }
 
             if ($patient->nip && $patient->nip !== ($data['nip'] ?? null)) {
                 throw ValidationException::withMessages(['nip' => 'NIP verifikasi harus sesuai dengan identitas pasien.']);
             }
-            if (filled($data['nip'] ?? null) && Pasien::withTrashed()
-                ->where('nip', $data['nip'])->whereKeyNot($patient->id)
-                ->when($patient->nip === $data['nip'], fn ($patients) => $patients->whereNull('deleted_at'))->exists()) {
+            if (filled($data['nip'] ?? null) && Pasien::where('nip', $data['nip'])->whereKeyNot($patient->id)->exists()) {
                 throw ValidationException::withMessages(['nip' => 'NIP sudah terhubung dengan pasien lain.']);
             }
 
@@ -246,7 +243,7 @@ class PasienController extends Controller
                 if (mb_strtolower(trim($existingMembership->nama)) !== mb_strtolower(trim($patient->nama))
                     || ($existingMembership->nik && $existingMembership->nik !== ($data['nik'] ?? null))
                     || ($existingMembership->nip && $existingMembership->nip !== ($data['nip'] ?? null))
-                    || Pasien::withTrashed()->where('kepesertaan_id', $existingMembership->id)->where('id', '!=', $patient->id)->exists()) {
+                    || Pasien::where('kepesertaan_id', $existingMembership->id)->where('id', '!=', $patient->id)->exists()) {
                     throw ValidationException::withMessages(['nik' => 'Identitas sudah terhubung dengan peserta lain. Periksa direktori kepesertaan.']);
                 }
             }
@@ -280,8 +277,8 @@ class PasienController extends Controller
     public function show(Request $request, Pasien $pasien, ClinicalAuditRecorder $auditRecorder, PerawatClinicResolver $perawatClinicResolver, PatientProfileSections $profileSections): Response
     {
         $user = $request->user();
-        $user->loadMissing('nakes.poliklinik:id,nama,jenis');
-        $userClinic = $user->nakes?->poliklinik;
+        $user->loadMissing(['nakes.poliklinik:id,nama,jenis', 'poliklinik:id,nama,jenis']);
+        $userClinic = $user->nakes?->poliklinik ?? $user->poliklinik;
         $role = $user->role;
         $canManage = in_array($role, ['super_admin', 'admin', 'pendaftaran'], true);
         $visits = $this->authorizedVisits($request, $pasien, $perawatClinicResolver, allowDirectOnly: true);
@@ -381,6 +378,7 @@ class PasienController extends Controller
                     'layananPoli:id,kode,nama',
                     'dokter:id,nama',
                     'pemeriksaan.diagnosa',
+                    'pemeriksaan.clinicalNoteVersions',
                     'screening:id,kunjungan_id,keluhan',
                 ])
                 ->latest('tanggal')->latest('id')
@@ -388,8 +386,17 @@ class PasienController extends Controller
                 ->withQueryString();
             $clinicalNotes = $notesPaginator->getCollection()
                 ->map(function ($visit) use ($pasien): array {
+                    $signedDiagnoses = $visit->pemeriksaan?->signed_at && $visit->pemeriksaan->clinicalNoteVersions->isNotEmpty()
+                        ? collect($visit->pemeriksaan->clinicalNoteVersions->sortByDesc('version')->first()->payload['diagnoses'] ?? [])
+                        : null;
+                    $effectivePrimary = $signedDiagnoses?->firstWhere('type', 'utama') ?? $signedDiagnoses?->first();
                     $primaryDiag = $visit->pemeriksaan?->diagnosa?->firstWhere('jenis', 'utama')
                         ?? $visit->pemeriksaan?->diagnosa?->first();
+                    $title = $effectivePrimary
+                        ? trim((! empty($effectivePrimary['code']) ? $effectivePrimary['code'].' — ' : '').($effectivePrimary['name'] ?? ''))
+                        : ($primaryDiag
+                            ? trim(($primaryDiag->kode_icd10 ? $primaryDiag->kode_icd10.' — ' : '').$primaryDiag->nama_diagnosa)
+                            : ($visit->screening?->keluhan ?: ($visit->pemeriksaan?->anamnesis ?: 'Catatan pemeriksaan')));
 
                     return [
                         'visitId' => $visit->id,
@@ -397,9 +404,7 @@ class PasienController extends Controller
                         'date' => $visit->tanggal?->locale('id')->isoFormat('D MMM Y'),
                         'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                         'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
-                        'title' => $primaryDiag
-                            ? trim(($primaryDiag->kode_icd10 ? $primaryDiag->kode_icd10.' — ' : '').$primaryDiag->nama_diagnosa)
-                            : ($visit->screening?->keluhan ?: ($visit->pemeriksaan?->anamnesis ?: 'Catatan pemeriksaan')),
+                        'title' => $title,
                         'signed' => $visit->pemeriksaan?->signed_at !== null,
                         'detailUrl' => route('pelayanan.pasien.rekam-medis', [$pasien, 'kunjungan_id' => $visit->id]),
                     ];
@@ -454,6 +459,8 @@ class PasienController extends Controller
             'pagination' => $data['pagination'],
             'directRecords' => $data['directRecords'],
             'generalConsent' => $data['generalConsent'] ?? null,
+            'cumulativeOdontogram' => $canViewRme ? ($data['cumulativeOdontogram'] ?? []) : [],
+            'odontogramFindingLabels' => $canViewRme && $data['section'] === 'odontogram' ? OdontogramFinding::findingLabels() : null,
             'visitTab' => $data['visitTab'],
             'upcomingCount' => $data['upcomingCount'],
             'visitFilters' => $data['visitFilters'],
@@ -512,8 +519,8 @@ class PasienController extends Controller
     /** @return array<string, mixed> */
     private function documentPermissionsPayload(Request $request, User $user, Pasien $pasien, PerawatClinicResolver $perawatClinicResolver): array
     {
-        $user->loadMissing('nakes.poliklinik:id,nama,jenis');
-        $clinic = $user->nakes?->poliklinik;
+        $user->loadMissing(['nakes.poliklinik:id,nama,jenis', 'poliklinik:id,nama,jenis']);
+        $clinic = $user->nakes?->poliklinik ?? $user->poliklinik;
         $clinicType = $clinic?->jenis;
         $clinicName = $clinic?->nama;
 
@@ -769,7 +776,8 @@ class PasienController extends Controller
                                 ->orWhere('riwayat_penyakit_sekarang', 'like', $term)
                                 ->orWhereHas('diagnosa', fn ($diagnosis) => $diagnosis
                                     ->where('kode_icd10', 'like', $term)
-                                    ->orWhere('nama_diagnosa', 'like', $term));
+                                    ->orWhere('nama_diagnosa', 'like', $term))
+                                ->orWhereHas('clinicalNoteVersions', fn ($version) => $version->where('payload', 'like', $term));
                         });
                 });
             });
@@ -1202,34 +1210,149 @@ class PasienController extends Controller
         $request->validate([
             'pasien_utama_id' => ['required', 'integer', 'exists:pasien,id'],
             'pasien_hapus_id' => ['required', 'integer', 'exists:pasien,id', 'different:pasien_utama_id'],
+            'pindahkan_riwayat' => ['sometimes', 'boolean'],
+            'alasan' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        return DB::transaction(function () use ($request): RedirectResponse {
+        $transferHistory = $request->boolean('pindahkan_riwayat');
+        $reason = trim((string) $request->input('alasan', ''));
+        if ($transferHistory && mb_strlen($reason) < 15) {
+            throw ValidationException::withMessages(['alasan' => 'Alasan rekonsiliasi penggabungan riwayat pasien wajib diisi minimal 15 karakter.']);
+        }
+
+        return DB::transaction(function () use ($request, $transferHistory, $reason): RedirectResponse {
             $patients = Pasien::whereKey([$request->integer('pasien_utama_id'), $request->integer('pasien_hapus_id')])
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             abort_unless($patients->count() === 2, 404);
             $pasienUtama = $patients[$request->integer('pasien_utama_id')];
             $pasienHapus = $patients[$request->integer('pasien_hapus_id')];
-            if (! $pasienUtama->nik || $pasienUtama->nik !== $pasienHapus->nik
-                || ($pasienHapus->nip && $pasienUtama->nip !== $pasienHapus->nip)
-                || ($pasienHapus->kepesertaan_id && $pasienUtama->kepesertaan_id !== $pasienHapus->kepesertaan_id)) {
-                throw ValidationException::withMessages(['pasien_hapus_id' => 'Penggabungan hanya untuk identitas NIK yang sama dan kepesertaan yang sesuai.']);
-            }
-            if ($this->hasPatientHistory($pasienHapus)) {
-                throw ValidationException::withMessages(['pasien_hapus_id' => 'Pasien duplikat memiliki riwayat pelayanan. Rekonsiliasi melalui prosedur rekam medis klinik diperlukan.']);
-            }
-            app(ClinicalAuditRecorder::class)->record($request, 'patient.merge', $pasienUtama->id, metadata: ['duplicate_patient_id' => $pasienHapus->id]);
 
+            $nikConflict = $pasienUtama->nik && $pasienHapus->nik && $pasienUtama->nik !== $pasienHapus->nik;
+            $nipConflict = $pasienUtama->nip && $pasienHapus->nip && $pasienUtama->nip !== $pasienHapus->nip;
+            $memberConflict = $pasienUtama->kepesertaan_id && $pasienHapus->kepesertaan_id && $pasienUtama->kepesertaan_id !== $pasienHapus->kepesertaan_id;
+
+            if (! $transferHistory) {
+                if (! $pasienUtama->nik || $pasienUtama->nik !== $pasienHapus->nik
+                    || ($pasienHapus->nip && $pasienUtama->nip !== $pasienHapus->nip)
+                    || ($pasienHapus->kepesertaan_id && $pasienUtama->kepesertaan_id !== $pasienHapus->kepesertaan_id)) {
+                    throw ValidationException::withMessages(['pasien_hapus_id' => 'Penggabungan hanya untuk identitas NIK yang sama dan kepesertaan yang sesuai.']);
+                }
+                if ($this->hasPatientHistory($pasienHapus)) {
+                    throw ValidationException::withMessages(['pasien_hapus_id' => 'Pasien duplikat memiliki riwayat pelayanan. Rekonsiliasi melalui prosedur rekam medis klinik diperlukan.']);
+                }
+            } elseif ($nikConflict || $nipConflict || $memberConflict) {
+                throw ValidationException::withMessages(['pasien_hapus_id' => 'Identitas NIK, NIP, atau kepesertaan antara kedua pasien bertentangan.']);
+            }
+
+            $primaryAllergyHistory = trim((string) $pasienUtama->riwayat_alergi);
+            $duplicateAllergyHistory = trim((string) $pasienHapus->riwayat_alergi);
+            if ($transferHistory && $primaryAllergyHistory !== '' && $duplicateAllergyHistory !== ''
+                && mb_strtolower(preg_replace('/\s+/u', ' ', $primaryAllergyHistory)) !== mb_strtolower(preg_replace('/\s+/u', ' ', $duplicateAllergyHistory))) {
+                throw ValidationException::withMessages(['pasien_hapus_id' => 'Riwayat alergi kedua pasien berbeda. Minta dokter meninjau dan menyelaraskan riwayat alergi sebelum penggabungan.']);
+            }
+
+            $movedCounts = [
+                'kunjungan' => 0,
+                'farmasi_mandiris' => 0,
+                'patient_documents' => 0,
+                'patient_allergies' => 0,
+            ];
+
+            if ($transferHistory) {
+                $primaryActiveDates = $pasienUtama->kunjungan()
+                    ->where('status', '!=', 'batal')
+                    ->get(['tanggal', 'poliklinik_id'])
+                    ->map(fn ($visit): string => $visit->tanggal->toDateString().':'.$visit->poliklinik_id)
+                    ->all();
+
+                $hasCollision = $pasienHapus->kunjungan()
+                    ->where('status', '!=', 'batal')
+                    ->get(['tanggal', 'poliklinik_id'])
+                    ->contains(fn ($visit): bool => in_array($visit->tanggal->toDateString().':'.$visit->poliklinik_id, $primaryActiveDates, true));
+
+                if ($hasCollision) {
+                    throw ValidationException::withMessages(['pasien_hapus_id' => 'Kedua pasien memiliki kunjungan aktif pada tanggal dan poliklinik yang sama. Selesaikan atau batalkan salah satu kunjungan terlebih dahulu.']);
+                }
+
+                $movedCounts['kunjungan'] = $pasienHapus->kunjungan()->update(['pasien_id' => $pasienUtama->id]);
+                $movedCounts['farmasi_mandiris'] = FarmasiMandiri::where('pasien_id', $pasienHapus->id)->update(['pasien_id' => $pasienUtama->id]);
+                $movedCounts['patient_documents'] = PatientDocument::where('pasien_id', $pasienHapus->id)->update(['pasien_id' => $pasienUtama->id]);
+
+                foreach (PatientAllergy::where('pasien_id', $pasienHapus->id)->get() as $allergy) {
+                    // Retain each version and its reaction/status for medication-safety checks.
+                    $allergy->update(['pasien_id' => $pasienUtama->id]);
+                    $movedCounts['patient_allergies']++;
+                }
+            }
+
+            $pasienHapus->forceFill([
+                'merged_into_pasien_id' => $pasienUtama->id,
+                'merged_at' => now(),
+            ])->save();
             $pasienHapus->delete();
 
+            $inherited = [];
+            foreach (['nik', 'nip', 'kepesertaan_id', 'telepon', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin', 'alamat', 'riwayat_alergi'] as $field) {
+                if (blank($pasienUtama->{$field}) && filled($pasienHapus->{$field})) {
+                    $pasienUtama->{$field} = $pasienHapus->{$field};
+                    $inherited[] = $field;
+                }
+            }
+            if ($inherited !== []) {
+                $pasienUtama->save();
+            }
+
+            DB::table('patient_merge_events')->insert([
+                'primary_pasien_id' => $pasienUtama->id,
+                'merged_pasien_id' => $pasienHapus->id,
+                'actor_user_id' => $request->user()->id,
+                'reason' => $reason !== '' ? $reason : 'Pengarsipan identitas duplikat tanpa riwayat pelayanan.',
+                'moved_counts' => json_encode($movedCounts, JSON_THROW_ON_ERROR),
+                'inherited_fields' => json_encode($inherited, JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+            ]);
+
+            app(ClinicalAuditRecorder::class)->record($request, 'patient.merge', $pasienUtama->id, metadata: [
+                'duplicate_patient_id' => $pasienHapus->id,
+                'transfer_history' => $transferHistory,
+                'moved_counts' => $movedCounts,
+                'inherited_fields' => $inherited,
+            ]);
+
             return redirect()->route('pelayanan.pasien.show', $pasienUtama)
-                ->with('success', 'Identitas duplikat berhasil diarsipkan.');
+                ->with('success', $transferHistory ? 'Identitas dan riwayat pasien duplikat berhasil digabungkan.' : 'Identitas duplikat berhasil diarsipkan.');
+        });
+    }
+
+    public function restore(Request $request, int $pasien, ClinicalAuditRecorder $audit): RedirectResponse
+    {
+        return DB::transaction(function () use ($request, $pasien, $audit): RedirectResponse {
+            $patient = Pasien::onlyTrashed()->whereKey($pasien)->lockForUpdate()->firstOrFail();
+
+            if ($patient->merged_into_pasien_id !== null) {
+                throw ValidationException::withMessages(['pasien' => 'Pasien yang telah digabungkan ke pasien lain tidak dapat dipulihkan.']);
+            }
+
+            if (filled($patient->nip) && Pasien::where('nip', $patient->nip)->exists()) {
+                throw ValidationException::withMessages(['pasien' => 'NIP pasien arsip sudah digunakan oleh pasien aktif lain.']);
+            }
+
+            if ($patient->kepesertaan_id !== null && Pasien::where('kepesertaan_id', $patient->kepesertaan_id)->exists()) {
+                throw ValidationException::withMessages(['pasien' => 'Kepesertaan pasien arsip sudah terhubung ke pasien aktif lain.']);
+            }
+
+            $patient->restore();
+            $audit->record($request, 'patient.restored', $patient->id);
+
+            return redirect()->route('pelayanan.pasien.show', $patient)
+                ->with('success', 'Data pasien arsip berhasil dipulihkan.');
         });
     }
 
     private function hasPatientHistory(Pasien $patient): bool
     {
         return filled($patient->riwayat_alergi)
+            || $patient->allergies()->exists()
             || $patient->kunjungan()->exists()
             || FarmasiMandiri::where('pasien_id', $patient->id)->exists()
             || GeneralConsent::where('pasien_id', $patient->id)->exists()

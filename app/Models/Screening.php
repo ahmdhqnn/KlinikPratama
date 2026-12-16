@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\ClinicalWorkflowSettings;
 use App\ClinicalSafetyService;
+use App\ClinicalWorkflowSettings;
 use App\DentalAssessment;
 use App\GeneralAssessment;
 use Illuminate\Database\Eloquent\Model;

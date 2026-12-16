@@ -1,6 +1,8 @@
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { StatusBadge } from '@/components/dashboard/status-badge';
 import { AllergyHistory } from '@/components/kunjungan/allergy-history';
+import { DentalSurfaceChart } from '@/components/odontogram/dental-surface-chart';
+import type { DentalFinding } from '@/components/odontogram/dental-types';
 import {
     DocumentArchiveModal,
     DocumentFileIcon,
@@ -145,6 +147,17 @@ interface Props {
     pagination: PaginationData | null;
     directRecords: DirectRecord[];
     generalConsent: { status: string; recordedAt: string | null; versionCurrent: boolean } | null;
+    cumulativeOdontogram?: Array<{
+        tooth_fdi: string;
+        surface: string;
+        finding_code: string;
+        notes?: string | null;
+        details?: Record<string, string> | null;
+        source_visit_id?: number;
+        source_visit_number?: string | null;
+        source_date?: string | null;
+    }>;
+    odontogramFindingLabels?: Record<string, string> | null;
     visitTab?: 'all' | 'upcoming';
     upcomingCount?: number;
     visitFilters?: { poli: string; dokter?: string; jenis?: string; status: string; tahun: string };
@@ -262,6 +275,8 @@ export default function PatientDetail({
     pagination,
     directRecords,
     generalConsent,
+    cumulativeOdontogram = [],
+    odontogramFindingLabels = null,
     visitTab = 'all',
     upcomingCount = 0,
     visitFilters = { poli: '', dokter: '', jenis: '', status: '', tahun: '' },
@@ -688,7 +703,7 @@ export default function PatientDetail({
                                         </div>
                                     </CardHeader>
                                     <CardContent className="flex-1 p-0">
-                                        <VisitHistory canSeeClinical={canSeeClinical} section={section} visits={patient.visits} />
+                                        <VisitHistory canSeeClinical={canSeeClinical} cumulativeOdontogram={cumulativeOdontogram} odontogramFindingLabels={odontogramFindingLabels} section={section} visits={patient.visits} />
                                         {pagination && <Pagination onlyWhenNeeded={false} pagination={pagination} />}
                                     </CardContent>
                                 </Card>
@@ -1179,9 +1194,21 @@ function DocumentsSectionCard({
     );
 }
 
-function VisitHistory({ visits, canSeeClinical, section }: { visits: Visit[]; canSeeClinical: boolean; section: string }) {
+function VisitHistory({
+    visits,
+    canSeeClinical,
+    section,
+    cumulativeOdontogram = [],
+    odontogramFindingLabels = null,
+}: {
+    visits: Visit[];
+    canSeeClinical: boolean;
+    section: string;
+    cumulativeOdontogram?: NonNullable<Props['cumulativeOdontogram']>;
+    odontogramFindingLabels?: Record<string, string> | null;
+}) {
     const visitHistory = ['informasi', 'kunjungan', 'kontrol'].includes(section);
-    if (!visitHistory) return <SpecificHistory section={section} visits={visits} />;
+    if (!visitHistory) return <SpecificHistory canSeeClinical={canSeeClinical} cumulativeOdontogram={cumulativeOdontogram} odontogramFindingLabels={odontogramFindingLabels} section={section} visits={visits} />;
     return (
         <TableScroll className="overflow-x-auto">
             <Table className="min-w-[820px]">
@@ -1234,8 +1261,22 @@ function VisitHistory({ visits, canSeeClinical, section }: { visits: Visit[]; ca
     );
 }
 
-function SpecificHistory({ visits, section }: { visits: Visit[]; section: string }) {
-    if (section === 'odontogram') return <OdontogramVisitHistory visits={visits} />;
+function SpecificHistory({
+    visits,
+    section,
+    canSeeClinical = false,
+    cumulativeOdontogram = [],
+    odontogramFindingLabels = null,
+}: {
+    visits: Visit[];
+    section: string;
+    canSeeClinical?: boolean;
+    cumulativeOdontogram?: NonNullable<Props['cumulativeOdontogram']>;
+    odontogramFindingLabels?: Record<string, string> | null;
+}) {
+    if (section === 'odontogram') {
+        return <OdontogramVisitHistory canSeeClinical={canSeeClinical} cumulativeOdontogram={cumulativeOdontogram} odontogramFindingLabels={odontogramFindingLabels} visits={visits} />;
+    }
 
     const headings: Record<string, [string, string, string, string]> = {
         'catatan-medis': ['Catatan medis', 'Status catatan', 'Keluhan / anamnesis', 'Tanggal & dokter'],
@@ -1265,9 +1306,43 @@ function SpecificHistory({ visits, section }: { visits: Visit[]; section: string
     </>;
 }
 
-function OdontogramVisitHistory({ visits }: { visits: Visit[] }) {
+function OdontogramVisitHistory({
+    visits,
+    canSeeClinical = false,
+    cumulativeOdontogram = [],
+    odontogramFindingLabels = null,
+}: {
+    visits: Visit[];
+    canSeeClinical?: boolean;
+    cumulativeOdontogram?: NonNullable<Props['cumulativeOdontogram']>;
+    odontogramFindingLabels?: Record<string, string> | null;
+}) {
+    const mappedFindings: DentalFinding[] = cumulativeOdontogram.map((item) => ({
+        toothFdi: item.tooth_fdi,
+        surface: item.surface,
+        findingCode: item.finding_code,
+        notes: item.notes ?? null,
+        details: item.details ?? null,
+    }));
+
     return (
-        <TableScroll className="overflow-x-auto">
+        <div className="space-y-4">
+            {canSeeClinical && mappedFindings.length > 0 && (
+                <div className="border-b border-neutral-100 p-4 sm:p-6">
+                    <div className="mb-3">
+                        <h4 className="text-sm font-semibold text-neutral-900">Peta odontogram kumulatif terakhir ({mappedFindings.length} kondisi aktif)</h4>
+                        <p className="mt-0.5 text-xs text-neutral-500">Proyeksi kondisi terbaru per gigi dan permukaan lintas kunjungan Poli Gigi yang telah disahkan dokter; snapshot historis tiap kunjungan tetap utuh.</p>
+                    </div>
+                    <DentalSurfaceChart
+                        disabled
+                        findingLabels={odontogramFindingLabels ?? {}}
+                        findings={mappedFindings}
+                        onSelect={() => undefined}
+                        selectedTooth=""
+                    />
+                </div>
+            )}
+            <TableScroll className="overflow-x-auto">
             <Table className="min-w-[980px]">
                 <TableHeader>
                     <TableRow>
@@ -1310,6 +1385,7 @@ function OdontogramVisitHistory({ visits }: { visits: Visit[] }) {
                 </TableBody>
             </Table>
         </TableScroll>
+        </div>
     );
 }
 

@@ -65,11 +65,22 @@ class CorrespondenceService
             'rujukan_internal' => 'RI', default => 'SK',
         };
 
-        $template = CorrespondenceTemplate::query()->firstOrCreate(['kode' => 'KLINIK-'.strtoupper($type)], [
-            'nama' => 'Format klinik - '.str_replace('_', ' ', $type), 'jenis' => $type,
-            'prefix' => $prefix, 'format_nomor' => '[prefix]/[urut]/KP/[bulan]/[tahun]',
-            'nomor_berikutnya' => 1, 'isi' => '', 'is_active' => true,
+        $code = 'KLINIK-'.strtoupper($type);
+        $now = now();
+        DB::table('correspondence_templates')->insertOrIgnore([
+            'kode' => $code,
+            'nama' => 'Format klinik - '.str_replace('_', ' ', $type),
+            'jenis' => $type,
+            'prefix' => $prefix,
+            'format_nomor' => '[prefix]/[urut]/KP/[bulan]/[tahun]',
+            'nomor_berikutnya' => 1,
+            'isi' => '',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
+
+        $template = CorrespondenceTemplate::query()->where('kode', $code)->firstOrFail();
         if (! $template->is_active || $template->jenis !== $type) {
             throw ValidationException::withMessages(['surat_template_id' => 'Format standar klinik tidak aktif atau tidak sesuai. Pilih template aktif yang sesuai.']);
         }

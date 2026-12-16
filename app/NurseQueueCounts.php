@@ -22,13 +22,15 @@ class NurseQueueCounts
     /** @return array{assessment: int, treatments: int} */
     private function counts(Builder $visits): array
     {
+        $scoped = (clone $visits)->whereHas('poliklinik', fn (Builder $clinic) => $clinic->registrable());
+
         return [
-            'assessment' => (clone $visits)
+            'assessment' => (clone $scoped)
                 ->whereDate('tanggal', '<=', today()->toDateString())
                 ->whereIn('status', ['menunggu', 'screening'])->where('kontrol_pending', false)
                 ->whereDoesntHave('screening', fn ($query) => $query->whereNotNull('submitted_at'))
                 ->count(),
-            'treatments' => (clone $visits)
+            'treatments' => (clone $scoped)
                 ->where('status', 'tindakan')
                 ->whereHas('pemeriksaan', fn ($query) => $query->whereNotNull('signed_at'))
                 ->whereHas('tindakanKunjungan', fn ($query) => $query

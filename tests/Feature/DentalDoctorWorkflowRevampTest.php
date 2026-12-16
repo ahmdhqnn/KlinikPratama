@@ -44,8 +44,7 @@ class DentalDoctorWorkflowRevampTest extends TestCase
 
         $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))
             ->assertInertia(fn ($page) => $page
-                ->where('visit.examinationFormDefaults.anamnesis', fn ($value) =>
-                    str_contains($value, 'Kontrol rutin dan ingin membersihkan karang gigi')
+                ->where('visit.examinationFormDefaults.anamnesis', fn ($value) => str_contains($value, 'Kontrol rutin dan ingin membersihkan karang gigi')
                     && str_contains($value, 'Skala nyeri: 0/10')
                     && str_contains($value, 'Hipertensi')
                     && str_contains($value, 'Amlodipine 5 mg 1x sehari')

@@ -329,6 +329,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::middleware(EnsureSuperAdminRole::class)->group(function (): void {
             Route::get('pasien-export', [PasienController::class, 'export'])->name('pasien.export');
             Route::post('pasien/gabung', [PasienController::class, 'gabung'])->name('pasien.gabung');
+            Route::post('pasien/{pasien}/restore', [PasienController::class, 'restore'])->whereNumber('pasien')->name('pasien.restore');
         });
 
         Route::middleware(EnsureRole::class.':super_admin,admin,pendaftaran')->group(function (): void {
@@ -399,6 +400,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('tindakan-perawat/{kunjungan}/{tindakanKunjungan}/selesai', [TindakanPerawatController::class, 'complete'])->name('tindakan.complete');
             Route::post('tindakan-perawat/{kunjungan}/{tindakanKunjungan}/tolak', [TindakanPerawatController::class, 'recordRefusal'])
                 ->middleware(EnsureRole::class.':perawat')->name('tindakan.refuse');
+            Route::post('tindakan-perawat/{kunjungan}/{tindakanKunjungan}/selesaikan-penolakan', [TindakanPerawatController::class, 'resolveRefusal'])
+                ->middleware(EnsureRole::class.':perawat')->name('tindakan.resolve-refusal');
             Route::post('tindakan-perawat/{kunjungan}/{tindakanKunjungan}/darurat', [TindakanPerawatController::class, 'recordEmergency'])
                 ->middleware(EnsureRole::class.':perawat')->name('tindakan.emergency');
         });
@@ -453,6 +456,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('kunjungan/{kunjungan}/edit', [RegistrationController::class, 'editKunjungan'])->name('edit-kunjungan');
         Route::put('kunjungan/{kunjungan}', [RegistrationController::class, 'updateKunjungan'])->name('update-kunjungan');
         Route::post('kunjungan/{kunjungan}/kedatangan', [KunjunganController::class, 'arrive'])->name('kunjungan.arrive');
+        Route::post('kunjungan/{kunjungan}/ttv-awal', [RegistrationController::class, 'storeInitialVitals'])->name('kunjungan.ttv-awal');
         Route::post('kunjungan/{kunjungan}/batal', [RegistrationController::class, 'batalKunjungan'])->name('batal-kunjungan');
 
         Route::get('pendaftaran-baru', [RegistrationController::class, 'pendaftaranBaru'])->name('pendaftaran-baru');

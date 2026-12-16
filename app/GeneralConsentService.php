@@ -16,9 +16,38 @@ class GeneralConsentService
 
     public const TEXT = 'Pasien menerima penjelasan tentang hak dan kewajiban pasien, tata tertib pelayanan, pemeriksaan klinis rutin non-invasif, pencatatan rekam medis elektronik, kerahasiaan data medis, serta hak memperoleh salinan informasi medis sesuai prosedur dan PMK No. 24 Tahun 2022. Data diproses untuk pelayanan kesehatan, pelaporan resmi, dan integrasi rekam medis elektronik nasional (SATUSEHAT) sesuai pilihan persetujuan berbagi data pasien. Pasien dapat bertanya dan menyampaikan keputusan melalui pasien sendiri atau wakil yang sah. Persetujuan umum ini bukan persetujuan seluruh tindakan medis invasif/berisiko tinggi atau izin pelepasan informasi kepada semua pihak. Tindakan tertentu dan pelepasan informasi memerlukan penilaian serta persetujuan/dasar hukum tersendiri. Pilihan opsional dapat ditolak atau ditarik tanpa otomatis menolak seluruh pelayanan. Pencabutan tidak menghapus rekam medis yang wajib disimpan.';
 
+    /**
+     * @return list<int>
+     */
+    public function patientLineageIds(int $pasienId): array
+    {
+        $ids = [$pasienId];
+        $frontier = [$pasienId];
+
+        while ($frontier !== []) {
+            $children = Pasien::withTrashed()
+                ->whereIn('merged_into_pasien_id', $frontier)
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            $newIds = array_values(array_diff($children, $ids));
+            if ($newIds === []) {
+                break;
+            }
+
+            $ids = [...$ids, ...$newIds];
+            $frontier = $newIds;
+        }
+
+        return $ids;
+    }
+
     public function latest(Kunjungan $visit): ?GeneralConsent
     {
-        return GeneralConsent::where('pasien_id', $visit->pasien_id)->latest('id')->first();
+        return GeneralConsent::whereIn('pasien_id', $this->patientLineageIds((int) $visit->pasien_id))
+            ->latest('id')
+            ->first();
     }
 
     public function activeDate(?GeneralConsent $consent): ?string

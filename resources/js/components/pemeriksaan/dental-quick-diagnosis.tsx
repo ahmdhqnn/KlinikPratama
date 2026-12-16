@@ -52,7 +52,7 @@ interface Props {
     allowManualCoding: boolean;
 }
 
-export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catalogDiagnoses, recordedDiagnoses, allowManualCoding }: Props) {
+export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catalogDiagnoses, recordedDiagnoses, selectedTooth, selectedSurfaces = [], allowManualCoding }: Props) {
     const [expanded, setExpanded] = useState(false);
     const [isManual, setIsManual] = useState(false);
     const [icdQuery, setIcdQuery] = useState('');
@@ -82,6 +82,15 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
     useEffect(() => {
         form.setData('jenis', hasPrimary ? 'tambahan' : 'utama');
     }, [hasPrimary]);
+
+    useEffect(() => {
+        if (!selectedTooth) return;
+        form.setData((prev) => ({
+            ...prev,
+            tooth_fdi: selectedTooth,
+            surfaces: selectedSurfaces.length > 0 ? selectedSurfaces : prev.surfaces,
+        }));
+    }, [selectedTooth, selectedSurfaces]);
 
     useEffect(() => {
         if (!icdQuery.trim() || icdQuery.trim().length < 2) {
@@ -162,9 +171,9 @@ export function DentalQuickDiagnosis({ onPendingChange, visitId, editable, catal
             ...data,
             is_manual: isManual,
             kode_icd10: isManual ? undefined : data.kode_icd10.trim(),
-            tooth_fdi: null,
-            dental_region: null,
-            surfaces: [],
+            tooth_fdi: data.tooth_fdi ? String(data.tooth_fdi).trim() : null,
+            dental_region: data.dental_region ? String(data.dental_region).trim() : null,
+            surfaces: Array.isArray(data.surfaces) ? data.surfaces : [],
         }));
         form.post(`/pelayanan/pemeriksaan/${visitId}/diagnosa`, {
             preserveScroll: true,

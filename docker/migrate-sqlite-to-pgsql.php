@@ -17,7 +17,6 @@ declare(strict_types=1);
  *
  *   php docker/migrate-sqlite-to-pgsql.php /path/snapshot.sqlite [--dry-run] [table...]
  */
-
 $root = dirname(__DIR__);
 $sqlitePath = $argv[1] ?? $root.'/database/database.sqlite';
 $dryRun = in_array('--dry-run', $argv, true);
@@ -129,6 +128,7 @@ try {
 
         if ($columns === []) {
             $report[$table] = ['sqlite' => $sqliteCount, 'pg' => $pgCount, 'copied' => 0, 'note' => 'no shared columns'];
+
             continue;
         }
         if ($pgCount > 0 && in_array($table, $replace, true) && ! $dryRun) {
@@ -138,9 +138,9 @@ try {
         if ($pgCount > 0) {
             $failures[] = "{$table} already holds {$pgCount} rows; target must be empty (or pass --replace={$table})";
             $report[$table] = ['sqlite' => $sqliteCount, 'pg' => $pgCount, 'copied' => 0, 'note' => 'target not empty'];
+
             continue;
         }
-
 
         $rows = $sqlite->query('select '.implode(',', array_map($quote, $columns)).' from '.$quote($table))->fetchAll();
         $sqlitePresent = [];

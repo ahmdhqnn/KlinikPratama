@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Models\DepoObat;
 use App\Models\Kunjungan;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -38,6 +39,9 @@ class PersediaanRecorder
                 throw ValidationException::withMessages(['items' => 'Obat/BHP tidak aktif atau jumlah tidak valid.']);
             }
             $depoId = $visit->poliklinik?->depo_obat_id;
+            if ($depoId === null && DepoObat::query()->exists()) {
+                throw ValidationException::withMessages(['items' => 'Depo obat poliklinik belum dikonfigurasi.']);
+            }
             $batches = $medicine->batches()->usable()->forDepo($depoId)->orderBy('expired_at')->orderBy('id')->lockForUpdate()->get();
             if (round((float) $batches->sum('stok'), 2) < round($quantity, 2)) {
                 throw ValidationException::withMessages(['items' => "Stok layak pakai {$medicine->nama} tidak mencukupi. Batch kedaluwarsa atau karantina tidak dapat digunakan."]);
@@ -60,6 +64,9 @@ class PersediaanRecorder
             $this->assertBalance($medicine);
             if (! $medicine->is_active || $medicine->jenis !== 'obat' || $quantity <= 0) {
                 throw ValidationException::withMessages(['obat_id' => 'Pilih obat aktif untuk layanan langsung.']);
+            }
+            if ($depoId === null && $actor->role !== 'super_admin' && DepoObat::query()->exists()) {
+                throw ValidationException::withMessages(['jumlah' => 'Depo obat poliklinik belum dikonfigurasi.']);
             }
             $batches = $medicine->batches()->usable()->forDepo($depoId)->orderBy('expired_at')->orderBy('id')->lockForUpdate()->get();
             if (round((float) $batches->sum('stok'), 2) < $quantity) {

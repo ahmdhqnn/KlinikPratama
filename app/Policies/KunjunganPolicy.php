@@ -15,6 +15,7 @@ class KunjunganPolicy
     {
         return $user->is_active && match ($service) {
             'screening', 'nursing' => $user->role === 'perawat',
+            'examination_draft' => $user->role === 'dokter' || ClinicalWorkflowSettings::canAdminAssistExamination($user),
             'examination', 'correspondence' => $user->role === 'dokter',
             'pharmacy' => $user->role === 'farmasi',
             'history', 'attachment' => in_array($user->role, ['dokter', 'perawat'], true),

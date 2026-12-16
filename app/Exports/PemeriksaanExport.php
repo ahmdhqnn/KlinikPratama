@@ -26,7 +26,7 @@ class PemeriksaanExport extends SafeSpreadsheetValueBinder implements FromQuery,
     public function query(): Builder
     {
         return (new DoctorExaminationReport)->query($this->doctorId, $this->period, $this->search, $this->status, $this->clinicId)
-            ->with('tindakanKunjungan')
+            ->with(['tindakanKunjungan.tindakan', 'pemeriksaan.clinicalNoteVersions'])
             ->when($this->doctorId === null, fn (Builder $query) => $query->with('pemeriksaan.dokter'));
     }
 
@@ -59,10 +59,16 @@ class PemeriksaanExport extends SafeSpreadsheetValueBinder implements FromQuery,
             $followUp .= ' — '.$exam->dental_follow_up_notes;
         }
 
+        $effectiveDiagnoses = $exam->signed_at && $exam->clinicalNoteVersions->isNotEmpty()
+            ? collect($exam->clinicalNoteVersions->sortByDesc('version')->first()->payload['diagnoses'] ?? [])
+                ->map(fn (array $d): string => trim((! empty($d['code']) ? $d['code'].' - ' : '').($d['name'] ?? '')))
+                ->implode('; ')
+            : $exam->diagnosa->map(fn ($diagnosis) => trim(($diagnosis->kode_icd10 ? $diagnosis->kode_icd10.' - ' : '').$diagnosis->nama_diagnosa))->implode('; ');
+
         return array_map(fn ($value) => is_string($value) && preg_match('/^[=+@-]/', $value) ? chr(39).$value : $value, [
             $visit->tanggal?->format('d/m/Y'), $visit->no_kunjungan, $visit->pasien?->no_rm, $visit->pasien?->nama,
             $visit->poliklinik?->nama, $visit->layananPoli?->nama, $exam->signed_at ? 'Final' : 'Draf', $exam->signed_at?->format('d/m/Y H:i'),
-            $exam->diagnosa->map(fn ($diagnosis) => trim(($diagnosis->kode_icd10 ? $diagnosis->kode_icd10.' - ' : '').$diagnosis->nama_diagnosa))->implode('; '),
+            $effectiveDiagnoses,
             $locations !== '' ? $locations : null,
             $procedures !== '' ? $procedures : null,
             $followUp,

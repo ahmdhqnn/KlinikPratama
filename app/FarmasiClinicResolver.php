@@ -121,7 +121,7 @@ class FarmasiClinicResolver
 
         $this->scopedClinicIdOrFail($user);
         $depoId = $this->depoId($user);
-        if ($depoId !== null && $batch->depo_id !== null && (int) $batch->depo_id !== $depoId) {
+        if ($depoId !== null && ($batch->depo_id === null || (int) $batch->depo_id !== $depoId)) {
             abort(404);
         }
     }

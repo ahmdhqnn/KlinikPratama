@@ -180,8 +180,10 @@ class UserController extends Controller
             'nakes_id' => [
                 Rule::requiredIf(
                     in_array($request->input('role'), ['dokter', 'perawat', 'farmasi'], true)
-                    && ($request->input('role') !== $user->role || ! $priorProfile)
-                    && $request->boolean('is_active', $user->is_active),
+                    && (
+                        $request->input('role') !== $user->role
+                        || (! $priorProfile && $request->boolean('is_active', $user->is_active))
+                    ),
                 ),
                 'nullable',
                 Rule::exists('nakes', 'id')->where(fn ($query) => $query

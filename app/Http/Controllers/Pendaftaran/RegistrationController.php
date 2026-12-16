@@ -17,6 +17,7 @@ use App\InternalReferralDirectory;
 use App\JadwalPraktikResolver;
 use App\Models\JadwalDokter;
 use App\Models\Kepesertaan;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\LayananPoli;
 use App\Models\Nakes;
@@ -24,6 +25,7 @@ use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\RuangPoli;
 use App\Models\RujukanInternal;
+use App\Models\Screening;
 use App\PatientRegistrationService;
 use App\PerawatClinicResolver;
 use App\PracticeScheduleAccess;
@@ -60,11 +62,13 @@ class RegistrationController extends Controller
             'sedang_pemeriksaan' => (clone $base)->whereDate('tanggal', $today)->whereIn('status', ['screening', 'pemeriksaan', 'tindakan'])->count(),
         ];
 
-        $schedules = Nakes::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->where('is_active', true)->where('jabatan', 'dokter')->orderBy('nama')->get(['id', 'nama'])
-            ->flatMap(fn (Nakes $doctor) => $this->schedule->doctorSchedule($doctor->id, $today)
-                ->filter(fn (array $schedule) => $clinicId === null || (int) $schedule['id'] === $clinicId)
-                ->map(fn (array $schedule): array => [...$schedule, 'doctor' => $doctor->nama, 'doctorId' => $doctor->id]))
-            ->sortBy(['clinic', 'start', 'doctor'])->values();
+        $activeDoctors = Nakes::query()
+            ->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))
+            ->where('is_active', true)
+            ->where('jabatan', 'dokter')
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'poliklinik_id']);
+        $schedules = $this->schedule->doctorSchedulesForDate($activeDoctors, $today, $clinicId);
         $visits = (clone $base)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan'])
             ->whereDate('tanggal', $today)->latest('created_at')->latest('id')->paginate(3)->withQueryString();
 
@@ -1336,6 +1340,53 @@ class RegistrationController extends Controller
         }, attempts: 5);
 
         return redirect()->route('pendaftaran.kunjungan-per-poli', ['tanggal' => $date])->with('success', 'Data kunjungan berhasil diperbarui.');
+    }
+
+    public function storeInitialVitals(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'pendaftaran', 403);
+        abort_unless(KlinikSetting::pelaksanaTtv() === 'pendaftaran', 403, 'Pencatatan TTV awal oleh pendaftaran tidak diaktifkan.');
+        app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $kunjungan->poliklinik_id);
+
+        $data = $request->validate([
+            'td_sistole' => ['nullable', 'integer', 'between:30,300'],
+            'td_diastole' => ['nullable', 'integer', 'between:20,200'],
+            'nadi' => ['nullable', 'integer', 'between:20,300'],
+            'respirasi' => ['nullable', 'integer', 'between:4,100'],
+            'spo2' => ['nullable', 'integer', 'between:30,100'],
+            'suhu' => ['nullable', 'numeric', 'between:30,45'],
+            'berat_badan' => ['nullable', 'numeric', 'gt:0', 'max:500'],
+            'tinggi_badan' => ['nullable', 'numeric', 'gt:0', 'max:300'],
+            'lingkar_perut' => ['nullable', 'numeric', 'gt:0', 'max:300'],
+        ]);
+
+        if (isset($data['td_sistole'], $data['td_diastole']) && (int) $data['td_sistole'] <= (int) $data['td_diastole']) {
+            throw ValidationException::withMessages(['td_diastole' => 'Tekanan diastole harus lebih rendah daripada sistole.']);
+        }
+
+        DB::transaction(function () use ($request, $kunjungan, $data, $auditRecorder): void {
+            $visit = Kunjungan::with('screening')->whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $visit->poliklinik_id);
+            $this->scheduling->ensureServiceDate($visit);
+            abort_unless(
+                $visit->status === 'menunggu' && ! $visit->kontrol_pending && $visit->screening?->submitted_at === null,
+                422,
+                'TTV awal pendaftaran hanya dapat dicatat pada kunjungan menunggu yang belum dikaji perawat.'
+            );
+
+            $payload = array_filter($data, static fn (mixed $value): bool => $value !== null && $value !== '');
+            Screening::updateOrCreate(
+                ['kunjungan_id' => $visit->id],
+                [
+                    ...$payload,
+                    'vitals_measured_at' => now(),
+                    'recorded_by_user_id' => $request->user()->id,
+                ]
+            );
+            $auditRecorder->record($request, 'registration.initial_vitals_saved', $visit->pasien_id, $visit->id, ['clinic_id' => $visit->poliklinik_id]);
+        });
+
+        return back()->with('success', 'Draf TTV awal tersimpan untuk diverifikasi perawat.');
     }
 
     public function batalKunjungan(Request $request, Kunjungan $kunjungan): RedirectResponse

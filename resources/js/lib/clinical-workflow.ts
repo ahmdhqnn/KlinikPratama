@@ -8,6 +8,7 @@ export interface ClinicalWorkflowConfig {
     registration_membership_manage?: 'nonaktif' | 'aktif';
     practice_schedule_manage?: 'admin' | 'pendaftaran' | 'perawat' | 'keduanya';
     nurse_general_consent?: 'nonaktif' | 'aktif';
+    scoped_admin_clinical_assistance?: 'nonaktif' | 'draf_subjektif_administratif' | 'draf_scribe_pemeriksaan';
 
     umum_complaint_details: NurseOptionalAssignment;
     umum_associated_symptoms: NurseOptionalAssignment;
@@ -40,6 +41,7 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     registration_membership_manage: 'nonaktif',
     practice_schedule_manage: 'admin',
     nurse_general_consent: 'nonaktif',
+    scoped_admin_clinical_assistance: 'nonaktif',
     umum_complaint_details: 'nonaktif',
     umum_associated_symptoms: 'perawat',
     umum_arrival_condition: 'perawat',
@@ -110,6 +112,7 @@ export function resolveClinicalWorkflow(
         registration_membership_manage: config.registration_membership_manage as ClinicalWorkflowConfig['registration_membership_manage'] ?? defaultClinicalWorkflow.registration_membership_manage,
         practice_schedule_manage: config.practice_schedule_manage as ClinicalWorkflowConfig['practice_schedule_manage'] ?? defaultClinicalWorkflow.practice_schedule_manage,
         nurse_general_consent: config.nurse_general_consent as ClinicalWorkflowConfig['nurse_general_consent'] ?? defaultClinicalWorkflow.nurse_general_consent,
+        scoped_admin_clinical_assistance: config.scoped_admin_clinical_assistance as ClinicalWorkflowConfig['scoped_admin_clinical_assistance'] ?? defaultClinicalWorkflow.scoped_admin_clinical_assistance,
         umum_complaint_details: normalizeNurseHelper(config.umum_complaint_details, fallback.umum_complaint_details),
         umum_associated_symptoms: normalizeNurseHelper(config.umum_associated_symptoms, fallback.umum_associated_symptoms),
         umum_arrival_condition: normalizeNurseHelper(config.umum_arrival_condition, fallback.umum_arrival_condition),

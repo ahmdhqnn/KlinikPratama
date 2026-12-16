@@ -11,6 +11,8 @@ use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Stok\PersediaanController;
 use App\Imports\ObatImport;
+use App\Models\FarmasiItem;
+use App\Models\FarmasiMandiri;
 use App\Models\Obat;
 use App\Models\ResepObat;
 use App\Models\StokMutasi;
@@ -187,6 +189,12 @@ class ObatController extends Controller
         $data['nama'] = preg_replace('/\s+/u', ' ', trim($data['nama']));
         try {
             DB::transaction(function () use ($request, $obat, $data): void {
+                $obat = Obat::whereKey($obat->id)->lockForUpdate()->firstOrFail();
+                if ($obat->jenis !== $data['jenis'] && $this->isReferencedInTransactions($obat)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'jenis' => 'Jenis obat/BHP tidak dapat diubah karena sudah memiliki riwayat transaksi atau persediaan.',
+                    ]);
+                }
                 $obat->update($data);
                 app(ClinicalAuditRecorder::class)->record($request, 'medicine.updated', metadata: ['medicine_id' => $obat->id]);
             });
@@ -202,8 +210,7 @@ class ObatController extends Controller
         DB::transaction(function () use ($request, $obat): void {
             $obat = Obat::whereKey($obat->id)->lockForUpdate()->firstOrFail();
             if ((float) $obat->stok > 0 || $obat->batches()->where('stok', '>', 0)->exists()
-                || $obat->stokMutasi()->exists() || $obat->tindakanBhp()->exists()
-                || ResepObat::withoutGlobalScope('active_clinical_entries')->where('obat_id', $obat->id)->exists()) {
+                || $this->isReferencedInTransactions($obat)) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['obat' => 'Item memiliki stok atau riwayat pelayanan/persediaan. Nonaktifkan item untuk mempertahankan jejak klinis.']);
             }
             $obat->delete();
@@ -211,6 +218,15 @@ class ObatController extends Controller
         });
 
         return back()->with('success', 'Item obat/BHP berhasil dihapus.');
+    }
+
+    private function isReferencedInTransactions(Obat $obat): bool
+    {
+        return $obat->stokMutasi()->exists()
+            || $obat->tindakanBhp()->exists()
+            || ResepObat::withoutGlobalScope('active_clinical_entries')->where('obat_id', $obat->id)->exists()
+            || FarmasiItem::withoutGlobalScope('active_clinical_entries')->where('obat_id', $obat->id)->exists()
+            || FarmasiMandiri::where('obat_id', $obat->id)->exists();
     }
 
     public function stok(Obat $obat): Response

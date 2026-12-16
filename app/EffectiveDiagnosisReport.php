@@ -54,9 +54,9 @@ class EffectiveDiagnosisReport
 
         $driver = DB::connection()->getDriverName();
         [$rows, $code, $name] = match ($driver) {
-            'sqlite' => ["json_each(v.payload, '$.diagnoses') j", "json_extract(j.value, '$.code')", "json_extract(j.value, '$.name')"],
-            'mysql', 'mariadb' => ["JSON_TABLE(v.payload, '$.diagnoses[*]' COLUMNS(code TEXT PATH '$.code', name TEXT PATH '$.name')) j", 'j.code', 'j.name'],
-            'pgsql' => ["jsonb_array_elements(v.payload::jsonb->'diagnoses') j(value)", "j.value->>'code'", "j.value->>'name'"],
+            'sqlite' => ["json_each(v.payload, '$.diagnoses') j", "json_extract(j.value, '$.code')", "COALESCE(json_extract(j.value, '$.coding_display'), json_extract(j.value, '$.name'))"],
+            'mysql', 'mariadb' => ["JSON_TABLE(v.payload, '$.diagnoses[*]' COLUMNS(code TEXT PATH '$.code', name TEXT PATH '$.name', coding_display TEXT PATH '$.coding_display')) j", 'j.code', 'COALESCE(j.coding_display, j.name)'],
+            'pgsql' => ["jsonb_array_elements(v.payload::jsonb->'diagnoses') j(value)", "j.value->>'code'", "COALESCE(j.value->>'coding_display', j.value->>'name')"],
             default => throw new \LogicException('Mesin database laporan diagnosis belum didukung.'),
         };
 

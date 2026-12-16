@@ -58,7 +58,7 @@ class KepesertaanController extends Controller
             'filterCategory' => $filters['kategori'] ?? '',
             'filterStatus' => $filters['status_kepegawaian'] ?? '',
             'canManage' => ClinicalWorkflowSettings::canManageMembership($request->user()),
-            'canDelete' => $request->user()->isAdmin(),
+            'canDelete' => $request->user()->isSuperAdmin(),
             'urls' => ['index' => route('kepesertaan.index'), 'import' => route('kepesertaan.import'), 'template' => route('kepesertaan.template')],
         ]);
     }

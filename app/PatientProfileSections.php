@@ -234,7 +234,9 @@ final class PatientProfileSections
             'recordSummary' => match ($section) {
                 'catatan-medis' => Str::limit($visit->pemeriksaan?->anamnesis ?: 'Catatan pemeriksaan dokter', 140),
                 'pengkajian' => Str::limit($visit->screening?->keluhan ?: 'Pengkajian awal tersimpan', 140),
-                'odontogram' => $visit->odontogram_findings_count.' temuan odontogram',
+                'odontogram' => ($visit->pemeriksaan?->signed_at && $visit->pemeriksaan->relationLoaded('clinicalNoteVersions') && $visit->pemeriksaan->clinicalNoteVersions->isNotEmpty()
+                    ? count($visit->pemeriksaan->clinicalNoteVersions->sortByDesc('version')->first()->payload['odontogram'] ?? [])
+                    : $visit->odontogram_findings_count).' temuan odontogram',
                 'tindakan' => $visit->tindakan_kunjungan_count.' tindakan tercatat',
                 'persetujuan' => $visit->informed_consent_count > 0 ? $visit->informed_consent_count.' persetujuan tindakan' : 'Persetujuan umum',
                 'surat' => $visit->suratMedis->count().' surat medis',
@@ -257,6 +259,10 @@ final class PatientProfileSections
             ];
         }
 
+        if ($section === 'odontogram' && $canSeeClinical && $items->isNotEmpty()) {
+            $result['cumulativeOdontogram'] = app(PatientOdontogramProjection::class)->forPatient((int) $items->first()->pasien_id);
+        }
+
         return $result;
     }
 
@@ -273,6 +279,7 @@ final class PatientProfileSections
             $id = $groupId($findings[$index]);
             if (! $id || ! $groups->has($id)) {
                 $result[] = $row;
+
                 continue;
             }
             if (isset($seen[$id])) {
@@ -330,7 +337,33 @@ final class PatientProfileSections
                         implode(' · ', array_filter([OdontogramFinding::findingLabels()[$item['finding_code']] ?? $item['finding_code'], DentalAssessment::detailSummary($item['details'] ?? null), $item['notes'] ?? null])), $doctor, $actions),
                     ['toothFdi' => (string) $item['tooth_fdi']],
                 ),
-                'tindakan' => $row($item['name'], 'Rencana tindakan final', implode(' · ', array_filter([$item['code'] ?? null, $item['note'] ?? null])), $doctor, $actions),
+                'tindakan' => (function () use ($item, $visit, $doctor, $actions, $row): array {
+                    $live = $visit->tindakanKunjungan->firstWhere('id', $item['id'] ?? null);
+                    $status = $live?->execution_status ?? ($item['execution_status'] ?? 'recorded');
+                    $statusLabel = match ($status) {
+                        'completed' => 'Selesai',
+                        'in_progress' => 'Dalam pelaksanaan',
+                        'cancelled' => 'Dibatalkan',
+                        'pending' => 'Menunggu pelaksanaan',
+                        default => 'Rencana tindakan final',
+                    };
+                    $location = DentalCatalog::formatLocation(
+                        $live?->dental_region ?? ($item['dental_region'] ?? null),
+                        $live?->tooth_fdi ?? ($item['tooth_fdi'] ?? null),
+                        $live?->tooth_fdis ?? ($item['tooth_fdis'] ?? null),
+                        $live?->surfaces ?? ($item['surfaces'] ?? null),
+                        $live?->tooth_surfaces ?? ($item['tooth_surfaces'] ?? null)
+                    );
+
+                    return $row(
+                        $item['name'],
+                        $statusLabel,
+                        implode(' · ', array_filter([$item['code'] ?? null, $location, $live?->execution_result, $item['note'] ?? null])),
+                        $live?->performedBy?->name ?? $doctor,
+                        $actions,
+                        $live?->performed_at?->format('d/m/Y H:i')
+                    );
+                })(),
                 'obat' => $row($item['name'], ! empty($item['external']) ? 'Resep luar' : 'Resep klinik',
                     trim(($item['quantity'] ?? '').' '.($item['unit'] ?? '')).' · '.($item['instructions'] ?? 'Aturan pakai belum dicatat'),
                     $doctor, $role === 'farmasi' ? $actions : [$specific('Lihat resep dan penyerahan'), $record]),
@@ -403,7 +436,13 @@ final class PatientProfileSections
                     $consent = $procedure->informedConsents->sortByDesc('id')->first();
 
                     return $row($actions[$index + 1]['label'], 'Persetujuan tindakan', match ($consent?->decision) {
-                        'accepted' => 'Disetujui', 'refused' => 'Ditolak', 'withdrawn' => 'Dicabut', default => 'Belum terdokumentasi',
+                        'accepted' => 'Disetujui',
+                        'oral' => 'Disetujui lisan',
+                        'not_required' => 'Tercakup Persetujuan Umum',
+                        'emergency' => 'Tindakan gawat darurat',
+                        'refused' => 'Ditolak',
+                        'withdrawn' => 'Dicabut',
+                        default => 'Belum terdokumentasi',
                     }, $consent?->recordedBy?->name, [$actions[$index + 1]], $consent?->recorded_at?->format('d/m/Y H:i'));
                 })->all() : []),
             ],

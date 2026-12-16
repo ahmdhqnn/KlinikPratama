@@ -30,11 +30,16 @@ class AggregateClinicalReportController extends Controller
     {
         $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
 
-        return FarmasiMandiri::query()->join('poliklinik', 'poliklinik.id', '=', 'farmasi_mandiris.poliklinik_id')
+        $query = FarmasiMandiri::query()->join('poliklinik', 'poliklinik.id', '=', 'farmasi_mandiris.poliklinik_id');
+        $effectiveDate = $query->getConnection()->getDriverName() === 'pgsql'
+            ? 'COALESCE(farmasi_mandiris.diserahkan_pada, farmasi_mandiris.verified_at, farmasi_mandiris.created_at)::date'
+            : 'DATE(COALESCE(farmasi_mandiris.diserahkan_pada, farmasi_mandiris.verified_at, farmasi_mandiris.created_at))';
+
+        return $query
             ->when($clinicId !== null, fn (Builder $query) => $query->where('farmasi_mandiris.poliklinik_id', $clinicId))
             ->when($clinicId === null ? $filters['poli'] : null, fn (Builder $query, string $poli) => $query->where('poliklinik.jenis', $poli))
-            ->when($filters['from'], fn (Builder $query, string $from) => $query->whereDate('farmasi_mandiris.created_at', '>=', $from))
-            ->when($filters['to'], fn (Builder $query, string $to) => $query->whereDate('farmasi_mandiris.created_at', '<=', $to));
+            ->when($filters['from'], fn (Builder $query, string $from) => $query->whereRaw("{$effectiveDate} >= ?", [$from]))
+            ->when($filters['to'], fn (Builder $query, string $to) => $query->whereRaw("{$effectiveDate} <= ?", [$to]));
     }
 
     private function directMedicineRows(Request $request, array $filters): array

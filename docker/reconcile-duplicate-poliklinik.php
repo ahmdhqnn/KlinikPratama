@@ -18,14 +18,14 @@ declare(strict_types=1);
  *
  *   php docker/reconcile-duplicate-poliklinik.php [--dry-run]
  */
-
 $root = dirname(__DIR__);
 $dryRun = in_array('--dry-run', $argv, true);
 
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 
 $merges = [

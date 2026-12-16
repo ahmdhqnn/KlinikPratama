@@ -98,12 +98,12 @@ final class VisitSchedulingService
         Pasien::whereKey($source->pasien_id)->lockForUpdate()->firstOrFail();
         $reservation = Kunjungan::where('kontrol_asal_id', $source->id)->lockForUpdate()->first();
 
-        if ($reservation && ! in_array($reservation->status, ['menunggu', 'batal'], true)) {
+        if ($reservation && (! in_array($reservation->status, ['menunggu', 'batal'], true) || ($reservation->status === 'menunggu' && $reservation->arrived_at !== null))) {
             return;
         }
 
         if ($date === null) {
-            if ($reservation?->status === 'menunggu') {
+            if ($reservation?->status === 'menunggu' && $reservation->arrived_at === null) {
                 $reservation->update(['status' => 'batal']);
             }
 
@@ -145,6 +145,11 @@ final class VisitSchedulingService
                 ?? LayananPoli::query()->whereKey($source->layanan_poli_id)->active()->value('id'),
             'dokter_id' => $source->dokter_id,
             'tanggal' => $date,
+            'no_antrian' => null,
+            'arrived_at' => null,
+            'cancelled_at' => null,
+            'cancelled_by' => null,
+            'cancellation_reason' => null,
             'estimated_arrival_time' => null,
             'status' => 'menunggu',
             'kontrol_pending' => true,

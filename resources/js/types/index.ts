@@ -8,11 +8,15 @@ export interface AppUser {
     role: string;
     roleLabel: string;
     canManageMedicines?: boolean;
+    canVerifyPharmacyCredentials?: boolean;
+    clinicId?: number | null;
     clinicType?: string | null;
     clinicName?: string | null;
     photoUrl: string | null;
     hasSigningPin?: boolean;
     mustSetupSigningPin?: boolean;
+    mustChangePassword?: boolean;
+    sessionVersion?: number;
 }
 
 export interface NurseConfirmationItem {
@@ -37,6 +41,11 @@ export interface SharedProps extends PageProps {
     pharmacyQueues?: { handovers: number; directMedicineReady: number; directMedicineWaiting: number; notifications: NurseConfirmationItem[] } | null;
     breadcrumbs?: BreadcrumbItem[];
     auth: { user: AppUser | null };
+    sessionSecurity?: {
+        idleMinutes: number;
+        warningMinutes?: number;
+        checkUrl?: string;
+    };
     flash: {
         success?: string | null;
         error?: string | null;

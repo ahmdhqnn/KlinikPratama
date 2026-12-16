@@ -15,7 +15,9 @@ class NursingProcedureReportQuery
         return TindakanKunjungan::query()
             ->with(['kunjungan.pasien', 'kunjungan.poliklinik', 'kunjungan.dokter', 'performedBy', 'tindakan'])
             ->where('execution_role', 'perawat')
-            ->when($userId, fn (Builder $query, int $id) => $query->where('performed_by', $id))
+            ->when($userId, fn (Builder $query, int $id) => $query->where(fn (Builder $scoped) => $scoped
+                ->where('performed_by', $id)
+                ->orWhere(fn (Builder $pending) => $pending->whereNull('performed_by')->where('execution_status', 'pending'))))
             ->whereHas('kunjungan', fn (Builder $visit) => $visit
                 ->whereHas('poliklinik', fn (Builder $clinic) => $clinic->where('is_active', true)->whereIn('jenis', ['umum', 'gigi']))
                 ->when($clinicId !== null, fn (Builder $query) => $query->where('poliklinik_id', $clinicId))

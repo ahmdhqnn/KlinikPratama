@@ -578,7 +578,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
-        const queueProps: Record<string, string> = { admin: 'adminQueues', super_admin: 'adminQueues', perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
+        const queueProps: Record<string, string> = { perawat: 'nurseQueues', dokter: 'doctorQueues', farmasi: 'pharmacyQueues', pendaftaran: 'registrationReferralCount' };
         const queueProp = queueProps[user?.role ?? ''];
         if (!queueProp) {
             return;

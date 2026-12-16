@@ -7,11 +7,15 @@ use App\ClinicScopeResolver;
 use App\Exports\OperationalReportExport;
 use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
+use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
+use App\Models\PharmacyStaffCredential;
 use App\Models\Poliklinik;
 use App\Models\StokMutasi;
+use App\Models\User;
 use App\PersediaanRecorder;
+use App\PharmacyStaffAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,7 +96,7 @@ class PersediaanController extends Controller
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
         abort_unless($request->user()->isSuperAdmin() || Obat::forClinicType(app(ClinicScopeResolver::class)->clinic($request->user())?->jenis)->whereKey($obat->id)->exists(), 403);
         $filters = $request->validate([
-            'batch_status' => ['nullable', 'in:tersedia,karantina,kedaluwarsa'],
+            'batch_status' => ['nullable', 'in:tersedia,karantina,near_expiry,kedaluwarsa'],
             'jenis_mutasi' => ['nullable', 'in:masuk,keluar,opname,rusak,pemusnahan,retur,verifikasi_masuk,verifikasi_keluar'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
@@ -102,6 +106,10 @@ class PersediaanController extends Controller
             ->when($filters['batch_status'] ?? null, function (Builder $query, string $status): void {
                 if ($status === 'kedaluwarsa') {
                     $query->whereDate('expired_at', '<=', today());
+                } elseif ($status === 'near_expiry') {
+                    $query->where('status', 'tersedia')
+                        ->whereDate('expired_at', '>', today())
+                        ->whereDate('expired_at', '<=', today()->addDays(90));
                 } else {
                     $query->where('status', $status);
                 }
@@ -145,12 +153,19 @@ class PersediaanController extends Controller
             ]),
             'batchBalance' => (float) $allDepoBatches->sum('stok'),
             'balanceScope' => $depoId === null ? 'global' : 'batch',
+            'clinics' => $request->user()->isSuperAdmin()
+                ? Poliklinik::registrable()->whereNotNull('depo_obat_id')->orderBy('nama')->get(['id', 'nama'])
+                    ->map(fn (Poliklinik $clinic): array => ['id' => $clinic->id, 'name' => $clinic->nama])->values()->all()
+                : [],
+            'canReleaseQuarantine' => $this->canPerformClinicalPharmacyStockAction($request->user()),
+            'canDispose' => $this->canPerformClinicalPharmacyStockAction($request->user()),
             'movements' => $this->pageData($movements), 'today' => today()->toDateString(),
         ]);
     }
 
     public function receive(Request $request, Obat $obat, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
+        $this->authorizeStockMutation($request->user(), requireApoteker: false);
         $data = $request->validate([
             ...$this->batchRules(),
             'sumber' => ['required', 'in:distribusi,hibah,saldo_awal,lainnya'],
@@ -167,8 +182,9 @@ class PersediaanController extends Controller
 
     public function adjust(Request $request, ObatBatch $batch, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
+        $this->authorizeStockMutation($request->user(), requireApoteker: $request->input('jenis') === 'pemusnahan');
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
-        abort_if($depoId !== null && (int) $batch->depo_id !== $depoId, 403);
+        abort_if($depoId !== null && ($batch->depo_id === null || (int) $batch->depo_id !== $depoId), 403);
         $data = $request->validate([
             'jenis' => ['required', 'in:opname,rusak,pemusnahan'],
             'jumlah' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
@@ -181,8 +197,9 @@ class PersediaanController extends Controller
 
     public function reconcile(Request $request, ObatBatch $batch, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
+        $this->authorizeStockMutation($request->user(), requireApoteker: true);
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
-        abort_if($depoId !== null && (int) $batch->depo_id !== $depoId, 403);
+        abort_if($depoId !== null && ($batch->depo_id === null || (int) $batch->depo_id !== $depoId), 403);
         $data = $request->validate($this->batchRules());
         $inventory->reconcile($batch, $data, $request->user());
 
@@ -192,14 +209,74 @@ class PersediaanController extends Controller
     public function returnDispensing(Request $request, StokMutasi $mutasi, PersediaanRecorder $inventory, FarmasiClinicResolver $pharmacyClinics): RedirectResponse
     {
         abort_unless($request->user()->isAnyAdmin() || $request->user()->role === 'farmasi', 403);
+        $this->authorizeStockMutation($request->user(), requireApoteker: false);
         $depoId = $this->resolveDepoId($request, $pharmacyClinics);
-        if ($depoId !== null && (int) $mutasi->depo_id !== $depoId) {
+        if ($depoId !== null && ($mutasi->depo_id === null || (int) $mutasi->depo_id !== $depoId)) {
             abort(404);
         }
         $data = $request->validate(['jumlah' => ['required', 'integer', 'min:1', 'max:99999999'], 'alasan' => ['required', 'string', 'min:5', 'max:1000']]);
         $inventory->returnDispensing($mutasi, (float) $data['jumlah'], $data['alasan'], $request->user());
 
         return back()->with('success', 'Obat retur masuk karantina untuk pemeriksaan farmasi.');
+    }
+
+    private function authorizeStockMutation(User $user, bool $requireApoteker): void
+    {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        if ($user->role === 'admin') {
+            abort_if($requireApoteker, 403, 'Pelepasan karantina dan pemusnahan obat hanya dapat dilakukan oleh apoteker terverifikasi.');
+
+            return;
+        }
+
+        if ($user->role !== 'farmasi') {
+            abort(403);
+        }
+
+        $profile = Nakes::where('user_id', $user->id)
+            ->where('is_active', true)
+            ->whereIn('jabatan', ['farmasi', 'apotek'])
+            ->first();
+
+        if (! $profile) {
+            return;
+        }
+
+        $hasCredentialHistory = PharmacyStaffCredential::where('nakes_id', $profile->id)->exists();
+        if (! $hasCredentialHistory) {
+            return;
+        }
+
+        $activeCredential = app(PharmacyStaffAccess::class)->current($user);
+        abort_unless($activeCredential !== null, 403, 'Kredensial farmasi telah dicabut atau kedaluwarsa.');
+        if ($requireApoteker) {
+            abort_unless($activeCredential->qualification === 'apoteker', 403, 'Tindakan ini memerlukan kualifikasi apoteker aktif.');
+        }
+    }
+
+    private function canPerformClinicalPharmacyStockAction(User $user): bool
+    {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        if ($user->role !== 'farmasi') {
+            return false;
+        }
+
+        $profile = Nakes::where('user_id', $user->id)
+            ->where('is_active', true)
+            ->whereIn('jabatan', ['farmasi', 'apotek'])
+            ->first();
+
+        if (! $profile || ! PharmacyStaffCredential::where('nakes_id', $profile->id)->exists()) {
+            return true;
+        }
+
+        return app(PharmacyStaffAccess::class)->current($user)?->qualification === 'apoteker';
     }
 
     private function resolveDepoId(Request $request, FarmasiClinicResolver $pharmacyClinics, ?int $adminClinicId = null): ?int

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 export interface MasterDentalTreatment {
     id: number;
+    code?: string | null;
     name: string;
     icd9Code?: string | null;
     canDelegateToNurse?: boolean;
@@ -201,7 +202,7 @@ export function DentalQuickProcedure({
 
         const nextRole: 'dokter' | 'perawat' =
             form.data.execution_role === 'perawat' && item.canDelegateToNurse === false ? 'dokter' : form.data.execution_role;
-        const scalingNeedsRegion = item.name === 'Pembersihan Karang Gigi';
+        const scalingNeedsRegion = item.code === 'PG-TDK-19' || item.name === 'Pembersihan Karang Gigi';
 
         form.setData((prev) => ({
             ...prev,

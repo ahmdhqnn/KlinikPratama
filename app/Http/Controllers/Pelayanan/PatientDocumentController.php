@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pelayanan;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicScopeResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ArchivePatientDocumentRequest;
 use App\Http\Requests\StorePatientDocumentRequest;
@@ -49,7 +50,9 @@ class PatientDocumentController extends Controller
                 );
 
                 $visit = ! empty($validated['kunjungan_id']) ? Kunjungan::query()->find($validated['kunjungan_id']) : null;
-                $poliklinikId = $visit?->poliklinik_id ?? $request->user()->nakes?->poliklinik_id;
+                $poliklinikId = $visit?->poliklinik_id
+                    ?? app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user())
+                    ?? $request->user()->nakes?->poliklinik_id;
 
                 $document = PatientDocument::query()->create([
                     'uuid' => $uuid,

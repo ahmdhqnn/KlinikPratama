@@ -58,6 +58,7 @@ interface Treatment {
     signatureUrl?: string | null;
     completeUrl: string;
     refuseUrl?: string | null;
+    resolveRefusalUrl?: string | null;
     emergencyUrl?: string | null;
 }
 
@@ -354,7 +355,12 @@ function TreatmentForm({ item, canComplete, adminAssistance, isEmergencyVisit, p
     const defaultRefusalDecision = ['accepted', 'oral'].includes(consent?.decision ?? '') ? 'withdrawn' : 'refused';
 
     const [refuseOpen, setRefuseOpen] = useState(false);
+    const [resolveRefusalOpen, setResolveRefusalOpen] = useState(false);
     const [emergencyOpen, setEmergencyOpen] = useState(false);
+
+    const resolveRefusalForm = useForm({
+        doctor_coordination_note: '',
+    });
 
     const refuseForm = useForm({
         decision: defaultRefusalDecision,
@@ -546,6 +552,20 @@ function TreatmentForm({ item, canComplete, adminAssistance, isEmergencyVisit, p
                                         }}
                                     >
                                         <Ban className="size-4" />Catat penolakan / pencabutan
+                                    </Button>
+                                )}
+                                {item.resolveRefusalUrl && (
+                                    <Button
+                                        size="sm"
+                                        type="button"
+                                        variant="default"
+                                        onClick={() => {
+                                            resolveRefusalForm.clearErrors();
+                                            resolveRefusalForm.reset();
+                                            setResolveRefusalOpen(true);
+                                        }}
+                                    >
+                                        <ClipboardCheck className="size-4" />Selesaikan penolakan
                                     </Button>
                                 )}
                                 {canActivateEmergency && (
@@ -772,6 +792,52 @@ function TreatmentForm({ item, canComplete, adminAssistance, isEmergencyVisit, p
                                 variant="destructive"
                             >
                                 {emergencyForm.processing ? 'Mengaktifkan…' : 'Aktifkan mode darurat'}
+                            </Button>
+                            </FormActionFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={resolveRefusalOpen} onOpenChange={setResolveRefusalOpen}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Selesaikan tindak lanjut penolakan</DialogTitle>
+                        <DialogDescription>
+                            Catat hasil koordinasi dengan dokter penanggung jawab agar tindakan dibatalkan secara resmi dan alur kunjungan dapat dilanjutkan ke farmasi atau selesai.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form
+                        className="space-y-4"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!item.resolveRefusalUrl) return;
+                            resolveRefusalForm.post(item.resolveRefusalUrl, {
+                                preserveScroll: true,
+                                onSuccess: () => setResolveRefusalOpen(false),
+                            });
+                        }}
+                    >
+                        <Field
+                            htmlFor={`resolve-refusal-note-${item.id}`}
+                            label="Catatan koordinasi dokter"
+                            error={resolveRefusalForm.errors.doctor_coordination_note}
+                            required
+                        >
+                            <Textarea
+                                id={`resolve-refusal-note-${item.id}`}
+                                minLength={15}
+                                maxLength={2000}
+                                required
+                                rows={3}
+                                value={resolveRefusalForm.data.doctor_coordination_note}
+                                onChange={(event) => resolveRefusalForm.setData('doctor_coordination_note', event.target.value)}
+                                placeholder="Tuliskan hasil koordinasi dengan dokter penanggung jawab (minimal 15 karakter)."
+                            />
+                        </Field>
+                        <FormActionFooter className="pt-2">
+                            <Button disabled={resolveRefusalForm.processing} type="button" variant="secondary" onClick={() => setResolveRefusalOpen(false)}>Batal</Button>
+                            <Button disabled={resolveRefusalForm.processing || resolveRefusalForm.data.doctor_coordination_note.trim().length < 15} type="submit">
+                                {resolveRefusalForm.processing ? 'Menyimpan…' : 'Tutup tindakan & lanjutkan kunjungan'}
                             </Button>
                         </FormActionFooter>
                     </form>

@@ -44,6 +44,9 @@ class CheckClinicalSecurity extends Command
                 'protect_medical_document_verifications_update', 'protect_medical_document_verifications_delete',
                 'protect_medical_document_verification_events_update', 'protect_medical_document_verification_events_delete',
             ]),
+            'patient_merge_append_only' => $this->hasTriggers($driver, [
+                'protect_patient_merge_events_update', 'protect_patient_merge_events_delete',
+            ]),
         ];
 
         if ($this->option('production')) {

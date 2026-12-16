@@ -271,10 +271,8 @@ class PersuratanController extends Controller
     public function printPrescription(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder): Response
     {
         if ($request->routeIs('farmasi.resep-luar.cetak')) {
-            abort_unless(in_array($request->user()?->role, ['admin', 'farmasi'], true) && $kunjungan->pemeriksaan?->signed_at !== null, 404);
-            if ($request->user()->role === 'farmasi') {
-                app(FarmasiClinicResolver::class)->authorizeVisit($request->user(), $kunjungan);
-            }
+            abort_unless($request->user()?->role === 'farmasi' && $kunjungan->pemeriksaan?->signed_at !== null, 404);
+            app(FarmasiClinicResolver::class)->authorizeVisit($request->user(), $kunjungan);
         } else {
             $this->authorizeVisitDocument($request->user(), $kunjungan);
         }

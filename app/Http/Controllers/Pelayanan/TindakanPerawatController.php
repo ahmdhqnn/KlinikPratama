@@ -8,6 +8,7 @@ use App\ClinicalWorkflowSettings;
 use App\ClinicDocumentProfile;
 use App\ClinicScopeResolver;
 use App\DateRangeFilter;
+use App\DentalCatalog;
 use App\Exports\NursingProcedureExport;
 use App\GeneralConsentService;
 use App\Http\Controllers\Controller;
@@ -192,9 +193,12 @@ class TindakanPerawatController extends Controller
                 'treatments' => $kunjungan->tindakanKunjungan->where('execution_role', 'perawat')->map(function (TindakanKunjungan $item) use ($kunjungan, $consent, $isNurse): array {
                     $item->setRelation('kunjungan', $kunjungan);
 
+                    $latestConsent = $consent->latest($item);
+
                     return [
                         'id' => $item->id, 'name' => $item->nama_tindakan ?? $item->nama_tindakan_manual ?? $item->tindakan?->nama,
-                        'code' => $item->kode_icd9cm, 'quantity' => $item->jumlah, 'toothFdi' => $item->tooth_fdi,
+                        'code' => $item->kode_icd9cm, 'quantity' => $item->jumlah,
+                        'toothFdi' => DentalCatalog::formatLocation($item->dental_region, $item->tooth_fdi, $item->tooth_fdis, $item->surfaces, $item->tooth_surfaces) ?? $item->tooth_fdi,
                         'instructions' => $item->catatan, 'status' => $item->execution_status,
                         'result' => $item->execution_result, 'performedBy' => $item->performedBy?->name,
                         'performedAt' => $item->performed_at?->format('d/m/Y H:i'),
@@ -203,6 +207,8 @@ class TindakanPerawatController extends Controller
                             ? (($session = ProcedureSignatureSession::pending()->where('procedure_id', $item->id)->latest()->first()) ? route('procedure-signature.show', $session) : null) : null,
                         'completeUrl' => route('pelayanan.tindakan.complete', [$kunjungan, $item]),
                         'refuseUrl' => $isNurse ? route('pelayanan.tindakan.refuse', [$kunjungan, $item]) : null,
+                        'resolveRefusalUrl' => $isNurse && $item->execution_status === 'pending' && in_array($latestConsent?->decision, ['refused', 'withdrawn'], true)
+                            ? route('pelayanan.tindakan.resolve-refusal', [$kunjungan, $item]) : null,
                         'emergencyUrl' => $isNurse ? route('pelayanan.tindakan.emergency', [$kunjungan, $item]) : null,
                     ];
                 })->values(),
@@ -272,6 +278,7 @@ class TindakanPerawatController extends Controller
         }
 
         $data = $request->validate([
+            'request_id' => ['nullable', 'uuid'],
             'decision' => ['required', Rule::in(['refused', 'withdrawn'])],
             'signer_name' => ['required', 'string', 'min:2', 'max:150'],
             'signer_relationship' => ['required', Rule::in(array_keys(ProcedureConsentService::RELATIONSHIP_LABELS))],
@@ -302,7 +309,10 @@ class TindakanPerawatController extends Controller
                 throw ValidationException::withMessages(['decision' => 'Tidak ada persetujuan aktif yang dapat dicabut; gunakan status penolakan tindakan.']);
             }
 
-            $requestId = (string) Str::uuid();
+            $requestId = filled($data['request_id'] ?? null) ? (string) $data['request_id'] : (string) Str::uuid();
+            if (InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->where('request_id', $requestId)->exists()) {
+                return;
+            }
             $planHash = $consent->planHash($procedure);
             $record = InformedConsent::create([
                 'kunjungan_id' => $visit->id,
@@ -343,6 +353,63 @@ class TindakanPerawatController extends Controller
             ->with('warning', 'Penolakan / pencabutan persetujuan tercatat. Pelaksanaan tindakan dikunci dan wajib dikoordinasikan kepada dokter penanggung jawab.');
     }
 
+    public function resolveRefusal(Request $request, Kunjungan $kunjungan, TindakanKunjungan $tindakanKunjungan, PerawatClinicResolver $clinics, ClinicalNoteRecorder $notes, ClinicalAuditRecorder $audit, ProcedureConsentService $consent): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'perawat', 403);
+        $this->authorizeVisit($request, $kunjungan, $clinics);
+        abort_unless($tindakanKunjungan->kunjungan_id === $kunjungan->id, 404);
+
+        if (is_string($request->input('doctor_coordination_note'))) {
+            $request->merge(['doctor_coordination_note' => trim($request->input('doctor_coordination_note'))]);
+        }
+
+        $data = $request->validate([
+            'doctor_coordination_note' => ['required', 'string', 'min:15', 'max:2000'],
+        ], [
+            'doctor_coordination_note.min' => 'Catat hasil koordinasi dengan dokter penanggung jawab minimal 15 karakter.',
+        ]);
+
+        $nextStatus = DB::transaction(function () use ($request, $kunjungan, $tindakanKunjungan, $clinics, $notes, $audit, $consent, $data): string {
+            $visit = Kunjungan::with(['dokter', 'poliklinik', 'pasien'])->whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
+            $this->authorizeVisit($request, $visit, $clinics);
+            abort_unless($visit->status === 'tindakan', 422, 'Kunjungan tidak berada pada tahap tindakan perawat.');
+            $examination = $visit->pemeriksaan()->lockForUpdate()->first();
+            abort_unless($examination?->signed_at && $notes->verify($examination), 422, 'Catatan dokter belum ditandatangani atau integritasnya tidak valid.');
+            $procedure = $visit->tindakanKunjungan()->with(['tindakan', 'informedConsents'])->whereKey($tindakanKunjungan->id)->lockForUpdate()->firstOrFail();
+            $procedure->setRelation('kunjungan', $visit);
+            abort_unless($procedure->execution_role === 'perawat', 422, 'Tindakan ini tidak ditugaskan kepada perawat.');
+            abort_unless($procedure->execution_status === 'pending', 409, 'Tindakan tidak lagi menunggu pelaksanaan.');
+            $latest = $consent->latest($procedure);
+            abort_unless(in_array($latest?->decision, ['refused', 'withdrawn'], true), 422, 'Penyelesaian penolakan hanya berlaku untuk tindakan yang ditolak atau dicabut persetujuannya.');
+
+            $procedure->update([
+                'execution_status' => 'cancelled',
+                'execution_result' => 'Tidak dilaksanakan (penolakan/pencabutan persetujuan): '.$data['doctor_coordination_note'],
+                'performed_by' => $request->user()->id,
+                'performed_at' => now(),
+            ]);
+
+            app(VisitCareWorkflow::class)->advance($visit);
+
+            $audit->record($request, 'nursing_procedure.refusal_resolved', $visit->pasien_id, $visit->id, [
+                'procedure_id' => $procedure->id,
+                'consent_id' => $latest->id,
+                'next_status' => $visit->status,
+            ]);
+
+            return $visit->status;
+        });
+
+        $message = match ($nextStatus) {
+            'farmasi' => 'Penolakan tindakan telah diselesaikan. Pasien diteruskan ke farmasi.',
+            'selesai' => 'Penolakan tindakan telah diselesaikan. Kunjungan dinyatakan selesai.',
+            default => 'Penolakan tindakan telah diselesaikan. Lanjutkan tindakan lain yang masih menunggu.',
+        };
+
+        return redirect()->route($nextStatus === 'tindakan' ? 'pelayanan.tindakan.show' : 'pelayanan.tindakan.index', $nextStatus === 'tindakan' ? $kunjungan : [])
+            ->with('success', $message);
+    }
+
     public function recordEmergency(Request $request, Kunjungan $kunjungan, TindakanKunjungan $tindakanKunjungan, PerawatClinicResolver $clinics, ClinicalNoteRecorder $notes, ClinicalAuditRecorder $audit, ProcedureConsentService $consent): RedirectResponse
     {
         abort_unless($request->user()->role === 'perawat', 403);
@@ -354,6 +421,7 @@ class TindakanPerawatController extends Controller
         }
 
         $data = $request->validate([
+            'request_id' => ['nullable', 'uuid'],
             'reason' => ['required', 'string', 'min:20', 'max:2000'],
             'emergency_without_available_signer' => ['required', 'accepted'],
         ], [
@@ -383,7 +451,10 @@ class TindakanPerawatController extends Controller
                 throw ValidationException::withMessages(['procedure_consent' => 'Penolakan atau pencabutan persetujuan yang tercatat tidak dapat dilewati dengan mode darurat.']);
             }
 
-            $requestId = (string) Str::uuid();
+            $requestId = filled($data['request_id'] ?? null) ? (string) $data['request_id'] : (string) Str::uuid();
+            if (InformedConsent::query()->where('tindakan_kunjungan_id', $procedure->id)->where('request_id', $requestId)->exists()) {
+                return;
+            }
             $planHash = $consent->planHash($procedure);
             $record = InformedConsent::create([
                 'kunjungan_id' => $visit->id,
@@ -533,7 +604,7 @@ class TindakanPerawatController extends Controller
             'name' => $procedure->nama_tindakan ?? $procedure->nama_tindakan_manual ?? $procedure->tindakan?->nama ?? 'Tindakan',
             'code' => $procedure->kode_icd9cm,
             'quantity' => $procedure->jumlah,
-            'tooth' => $procedure->tooth_fdi,
+            'tooth' => DentalCatalog::formatLocation($procedure->dental_region, $procedure->tooth_fdi, $procedure->tooth_fdis, $procedure->surfaces, $procedure->tooth_surfaces) ?? $procedure->tooth_fdi,
             'instructions' => $procedure->catatan,
             'status' => $procedure->execution_status,
             'result' => $procedure->execution_result,

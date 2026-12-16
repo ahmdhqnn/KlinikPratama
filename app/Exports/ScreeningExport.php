@@ -54,7 +54,7 @@ class ScreeningExport extends SafeSpreadsheetValueBinder implements FromQuery, W
         // can exceed Excel's cell limit and silently truncate assessment data.
         $general = $screening->generalAssessmentSummary();
         $clinical = array_diff_key($summary, $general, array_flip(['Pengirim pengkajian pertama', 'Waktu pengiriman pertama', 'Waktu pengiriman terakhir', 'Waktu pencatatan TTV', 'Petugas pengkajian TTV', 'Waktu pencatatan triase']));
-        $notes = array_filter(array_slice($clinical, 0, count(Screening::SAFETY_FIELDS) + 8, true), fn ($value): bool => filled($value));
+        $notes = array_filter($clinical, fn ($value): bool => filled($value));
         if ($visit->poliklinik?->jenis === 'gigi') {
             $notes = [...$notes, ...array_filter(GeneralAssessment::handoverSummary($screening->general_assessment), fn ($value): bool => filled($value))];
         }

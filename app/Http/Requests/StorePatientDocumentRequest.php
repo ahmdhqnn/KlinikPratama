@@ -6,6 +6,7 @@ use App\ClinicScopeResolver;
 use App\Models\OdontogramFinding;
 use App\Models\Pasien;
 use App\Models\PatientDocument;
+use App\PerawatClinicResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,11 @@ class StorePatientDocumentRequest extends FormRequest
     {
         /** @var Pasien|null $patient */
         $patient = $this->route('pasien');
-        $clinicId = in_array($this->user()->role, ['admin', 'pendaftaran'], true) ? app(ClinicScopeResolver::class)->requireClinicId($this->user()) : null;
+        $clinicId = match ($this->user()->role) {
+            'admin', 'pendaftaran' => app(ClinicScopeResolver::class)->requireClinicId($this->user()),
+            'perawat' => app(PerawatClinicResolver::class)->clinicId($this->user()) ?? 0,
+            default => null,
+        };
 
         return [
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:10240'],

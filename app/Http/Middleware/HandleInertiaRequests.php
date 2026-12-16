@@ -296,7 +296,9 @@ class HandleInertiaRequests extends Middleware
     private function pendingHandovers(?int $clinicId = null): int
     {
         return Kunjungan::query()
+            ->whereHas('poliklinik', fn (Builder $clinic) => $clinic->registrable())
             ->when($clinicId !== null, fn (Builder $query) => $query->where('poliklinik_id', $clinicId))
+            ->whereDate('tanggal', '<=', today()->toDateString())
             ->where('status', 'farmasi')
             ->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'selesai'))
             ->count();

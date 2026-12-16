@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
 use App\ClinicalNoteRecorder;
+use App\DentalCatalog;
 use App\DoctorAccessService;
 use App\Models\ClinicalNoteVersion;
 use App\Models\ClinicalTerminology;
@@ -46,7 +47,9 @@ class DiagnosisCodingCorrectionController extends Controller
             'visit' => ['id' => $kunjungan->id, 'patient' => $kunjungan->pasien->nama, 'number' => $kunjungan->no_kunjungan],
             'diagnoses' => collect($version->payload['diagnoses'] ?? [])->values()->map(fn (array $item, int $index): array => [
                 'key' => $index, 'code' => $item['code'] ?? null, 'name' => $item['name'],
-                'type' => $item['type'], 'tooth' => $item['tooth_fdi'] ?? null,
+                'codingDisplay' => $item['coding_display'] ?? null,
+                'type' => $item['type'],
+                'tooth' => DentalCatalog::formatLocation($item['dental_region'] ?? null, $item['tooth_fdi'] ?? null, null, $item['surfaces'] ?? null) ?? ($item['tooth_fdi'] ?? null),
                 'status' => $item['coding_status'] ?? 'legacy',
             ])->all(),
             'history' => $version->payload['coding_reconciliations'] ?? [],
@@ -95,12 +98,16 @@ class DiagnosisCodingCorrectionController extends Controller
             }
             $old = $diagnoses[$data['diagnosis_key']];
             if (($old['code'] ?? null) === $term->code && ($old['code_system'] ?? null) === 'icd10_who'
-                && ($old['code_release'] ?? null) === $term->release && $old['name'] === $term->display && ($old['coding_status'] ?? null) === 'verified') {
+                && ($old['code_release'] ?? null) === $term->release && ($old['coding_display'] ?? $old['name']) === $term->display && ($old['coding_status'] ?? null) === 'verified') {
                 throw ValidationException::withMessages(['terminology_id' => 'Diagnosis sudah memakai kode dan versi terverifikasi yang sama.']);
             }
+            $preserveCustomName = filled($old['name'] ?? null)
+                && ($old['name'] !== ($old['coding_display'] ?? null));
             $diagnoses[$data['diagnosis_key']] = [...$old,
                 'code' => $term->code, 'code_system' => 'icd10_who', 'code_release' => $term->release,
-                'name' => $term->display, 'coding_status' => 'verified', 'coding_unresolved_reason' => null,
+                'name' => $preserveCustomName ? $old['name'] : $term->display,
+                'coding_display' => $term->display,
+                'coding_status' => 'verified', 'coding_unresolved_reason' => null,
                 'coding_verified_by' => $request->user()->id, 'coding_verified_at' => now()->toIso8601String(),
             ];
             $payload['diagnoses'] = $diagnoses;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\ClinicScopeResolver;
 use App\DentalAssessment;
 use App\GeneralAssessment;
 use App\Models\Kunjungan;
@@ -66,6 +67,9 @@ class StoreScreeningRequest extends FormRequest
         abort_unless(in_array($visit->poliklinik?->jenis, ['umum', 'gigi'], true), 404);
         if ($this->user()->role === 'perawat') {
             abort_unless((int) $visit->poliklinik_id === app(PerawatClinicResolver::class)->clinicId($this->user()), 404);
+        }
+        if ($this->user()->role === 'admin') {
+            app(ClinicScopeResolver::class)->authorizeClinic($this->user(), $visit->poliklinik_id);
         }
         abort_unless($visit->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
         abort_unless($visit->screening?->started_at !== null || $visit->screening?->submitted_at !== null, 422, 'Klik Mulai pengkajian sebelum mengisi atau menyimpan hasil.');

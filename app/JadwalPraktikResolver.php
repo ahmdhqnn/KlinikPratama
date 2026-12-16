@@ -114,4 +114,77 @@ class JadwalPraktikResolver
 
         return $entries->filter(fn (array $entry): bool => ! $doctor->poliklinik_id || (int) $entry['id'] === (int) $doctor->poliklinik_id)->values();
     }
+
+    /**
+     * Batch-resolve schedules for multiple active doctors on a given date (eliminates N+1 queries).
+     *
+     * @param  Collection<int, Nakes>  $doctors
+     * @return Collection<int, array{id: int, clinic: string, start: string, end: string, doctor: string, doctorId: int}>
+     */
+    public function doctorSchedulesForDate(Collection $doctors, Carbon $date, ?int $clinicId = null): Collection
+    {
+        if ($doctors->isEmpty()) {
+            return collect();
+        }
+
+        $doctorIds = $doctors->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $day = $date->toDateString();
+        $isRegularDay = ! $this->isHoliday($day) && in_array($date->dayOfWeekIso, [1, 2, 3, 4], true);
+
+        $regularByDoctor = $isRegularDay
+            ? JadwalDokter::query()
+                ->with('poliklinik:id,nama')
+                ->whereHas('poliklinik', fn ($query) => $query->registrable())
+                ->whereIn('dokter_id', $doctorIds)
+                ->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))
+                ->where('hari', strtolower($date->locale('id')->dayName))
+                ->where('is_active', true)
+                ->where(fn ($query) => $this->orWhereDateBound($query->whereNull('berlaku_mulai'), 'berlaku_mulai', '<=', $day))
+                ->where(fn ($query) => $this->orWhereDateBound($query->whereNull('berlaku_sampai'), 'berlaku_sampai', '>=', $day))
+                ->get()
+                ->groupBy('dokter_id')
+            : collect();
+
+        $exceptions = $this->whereExactDate(
+            DB::table('jadwal_khusus_dokter')
+                ->whereIn('dokter_id', $doctorIds)
+                ->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId)),
+            'tanggal',
+            $day,
+        )->get();
+        $exceptionClinicIds = $exceptions->pluck('poliklinik_id')->unique()->all();
+        $exceptionClinics = $exceptionClinicIds === []
+            ? collect()
+            : Poliklinik::registrable()->whereIn('id', $exceptionClinicIds)->pluck('nama', 'id');
+        $exceptionsByDoctor = $exceptions->groupBy('dokter_id');
+
+        return $doctors->flatMap(function (Nakes $doctor) use ($regularByDoctor, $exceptionsByDoctor, $exceptionClinics, $clinicId): Collection {
+            $entries = collect($regularByDoctor->get($doctor->id, []))->mapWithKeys(fn (JadwalDokter $schedule): array => [
+                $schedule->poliklinik_id => [
+                    'id' => (int) $schedule->poliklinik_id,
+                    'clinic' => $schedule->poliklinik?->nama ?? 'Poliklinik',
+                    'start' => '',
+                    'end' => '',
+                ],
+            ]);
+
+            foreach ($exceptionsByDoctor->get($doctor->id, []) as $exception) {
+                $entries->forget($exception->poliklinik_id);
+                if ($exception->is_active && $exceptionClinics->has($exception->poliklinik_id)) {
+                    $entries->put($exception->poliklinik_id, [
+                        'id' => (int) $exception->poliklinik_id,
+                        'clinic' => $exceptionClinics[$exception->poliklinik_id] ?? 'Poliklinik',
+                        'start' => substr((string) $exception->jam_mulai, 0, 5),
+                        'end' => substr((string) $exception->jam_selesai, 0, 5),
+                    ]);
+                }
+            }
+
+            return $entries
+                ->filter(fn (array $entry): bool => (! $doctor->poliklinik_id || (int) $entry['id'] === (int) $doctor->poliklinik_id)
+                    && ($clinicId === null || (int) $entry['id'] === $clinicId))
+                ->map(fn (array $entry): array => [...$entry, 'doctor' => $doctor->nama, 'doctorId' => (int) $doctor->id])
+                ->values();
+        })->sortBy(['clinic', 'start', 'doctor'])->values();
+    }
 }
