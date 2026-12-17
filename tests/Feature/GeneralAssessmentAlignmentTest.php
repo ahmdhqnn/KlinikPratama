@@ -19,11 +19,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\PostsScreeningWithRevision;
 use Tests\TestCase;
 
 class GeneralAssessmentAlignmentTest extends TestCase
 {
     use RefreshDatabase;
+    use PostsScreeningWithRevision;
 
     public function test_general_narrative_notes_and_confirmed_absence_reach_print_and_doctor(): void
     {
@@ -40,8 +42,15 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $payload['riwayat_kondisi_khusus'] = $noSpecial;
         $payload['riwayat_penyakit_keluarga'] = $noFamily;
 
-        $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->actingAs($nurse)->beginNursingAssessment($visit);
+        $payload['screening_revision'] = $visit->fresh()->screening?->revisionToken() ?? 'new';
+        $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $screening = $visit->fresh()->screening;
+        $this->assertDatabaseHas('kunjungan_perawat', [
+            'kunjungan_id' => $visit->id,
+            'slot' => 1,
+            'nakes_id' => $screening->submitted_petugas_id,
+        ]);
         $this->assertSame($complaint, $screening->general_assessment['complaint_notes']);
         $this->assertSame($additional, $screening->pemeriksaan_fisik);
         $this->get(route('pelayanan.screening.print', $visit))->assertInertia(fn (Assert $page) => $page
@@ -154,7 +163,9 @@ class GeneralAssessmentAlignmentTest extends TestCase
         if ($clinicType === 'gigi') {
             $payload['general_assessment'] = [];
         }
-        $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->actingAs($nurse)->beginNursingAssessment($visit);
+        $payload['screening_revision'] = $visit->fresh()->screening?->revisionToken() ?? 'new';
+        $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $revision = $visit->fresh()->screening->revisionToken();
         $this->assertSame($nurse->id, $visit->screening->submitted_by_user_id);
         $originalSubmission = $visit->screening->submitted_at->toISOString();
@@ -234,6 +245,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $signature = [...$signature, 'review_nursing_assessment' => true, 'screening_revision' => str_repeat('a', 64)];
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)->assertSessionHasErrors('screening_revision');
         $signature['screening_revision'] = $visit->fresh()->screening->revisionToken();
+        $signature['nurse_assignment_revision'] = app(\App\VisitNurseAssignments::class)->revision($visit);
         $signature['nursing_clarification'] = 'Obat telah diverifikasi langsung';
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)->assertSessionHasNoErrors();
         $final = ClinicalNoteVersion::sole();

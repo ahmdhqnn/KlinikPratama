@@ -164,10 +164,13 @@ class DirectMedicineStateMachineTest extends TestCase
         $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
 
         $record->forceFill(['status' => FarmasiMandiri::STATUS_DISPENSED, 'petugas_id' => $pharmacist->id, 'diserahkan_pada' => now()])->save();
+        $visitLinkMigration = require database_path('migrations/2026_12_17_060000_link_direct_medicine_to_visits.php');
         $migration = require database_path('migrations/2026_12_08_120000_upgrade_farmasi_mandiris_for_two_way_verification.php');
+        $visitLinkMigration->down();
         $migration->down();
         $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
         $migration->up();
+        $visitLinkMigration->up();
         $this->assertDatabaseRejects(fn () => DB::table('farmasi_mandiris')->where('id', $record->id)->delete(), 'Catatan klinis dilindungi');
     }
 

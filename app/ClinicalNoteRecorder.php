@@ -18,7 +18,8 @@ class ClinicalNoteRecorder
         $visit->loadMissing(['tindakanKunjungan.tindakan', 'tindakanKunjungan.informedConsents', 'resep.resepObat', 'rujukanInternal', 'odontogramFindings', 'dentalSoftTissueFindings']);
 
         return [
-            'doctor' => ['name' => $visit->dokter?->nama, 'sip' => $visit->dokter?->no_sip, 'str' => $visit->dokter?->no_str],
+            'doctor' => ['name' => $visit->dokter?->nama, 'nip' => $visit->dokter?->nip, 'sip' => $visit->dokter?->no_sip, 'str' => $visit->dokter?->no_str],
+            'visit_nurses' => app(VisitNurseAssignments::class)->summary($visit),
             'supporting_exams' => $examination->supporting_exams,
             'review_of_systems' => $examination->review_of_systems,
             'clinical_assessment' => $examination->clinical_assessment,

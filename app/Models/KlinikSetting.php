@@ -11,6 +11,7 @@ class KlinikSetting extends Model
 
     protected $casts = [
         'clinical_workflow' => 'array',
+        'session_idle_minutes' => 'integer',
     ];
 
     protected $fillable = [
@@ -33,6 +34,7 @@ class KlinikSetting extends Model
         'website',
         'pelaksana_ttv',
         'clinical_workflow',
+        'session_idle_minutes',
     ];
 
     protected $attributes = [

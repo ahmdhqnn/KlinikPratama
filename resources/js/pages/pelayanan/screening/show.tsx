@@ -8,6 +8,8 @@ import { GeneralAssessmentNarrativeField, GeneralNursingAssessment, type General
 import { additionalNarrative, assessmentNoteNarrative, complaintNarrative, composeNarrative, manualNarrative, systemsNarrative } from '@/lib/general-screening-narrative';
 import { AssistanceReasonField } from '@/components/kunjungan/assistance-reason-field';
 import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
+import { VisitNursePanel, type NurseAssignment } from '@/components/kunjungan/visit-nurse-panel';
+import type { NurseCandidate } from '@/components/kunjungan/visit-nurse-fields';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { isNoAllergyReport } from '@/lib/allergy-status';
 import { classifyAsiaPacificBmi, evaluateVitalsTriage } from '@/lib/prescribing-safety';
@@ -102,6 +104,7 @@ interface Visit {
     attachmentArchive?: ClinicalAttachment[]; attachments?: ClinicalAttachment[]; attachmentUploadUrl?: string;
     versions?: ScreeningVersionSummary[];
     id: number; number: string; status: string; examinationStarted: boolean; editable: boolean; submitted: boolean; clinic: string; serviceName?: string; serviceCode?: string | null; clinicType: 'umum' | 'gigi'; doctor: string;
+    nurseAssignments: NurseAssignment[]; nurseAssignmentRevision: string; nurseCandidates: NurseCandidate[];
     maternalApplicable?: boolean;
     patient: {
         name: string;
@@ -890,25 +893,19 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     });
 
     const dentalSectionOrder: Section[] = ['complaint', 'history', 'dental_history', 'vitals', 'dental_pain', 'mucosa', 'diagnosis', 'anthropometry', 'nutrition', 'triage', 'assessment_note'];
-    const assessment = isDental
-        ? [...parts].sort((a, b) => dentalSectionOrder.indexOf(a.id) - dentalSectionOrder.indexOf(b.id)).map(({ id, title, description, content }) => (
-            <Card key={id} id={`dental-nurse-${id}`} className="min-w-0 scroll-mt-24">
+    const assessment = (isDental
+        ? [...parts].sort((a, b) => dentalSectionOrder.indexOf(a.id) - dentalSectionOrder.indexOf(b.id))
+        : parts
+    ).map(({ id, title, description, content }) => (
+            <Card key={id} id={`${isDental ? 'dental' : 'general'}-nurse-${id}`} className="min-w-0 scroll-mt-24">
                 <CardHeader className="border-b border-neutral-200"><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader>
                 <CardContent className="min-w-0 space-y-4 pt-5 sm:pt-6">{content}</CardContent>
             </Card>
-        ))
-        : mode === 'ringkas'
-        ? section('ringkas', 'Pengkajian awal', 'Isi bagian yang sesuai dengan kunjungan ini. Buka tab Lengkap untuk melihat seluruh isian.', parts.filter(({ id }) => !isDental || id !== 'nutrition').map(({ id, title, description, content }) =>
-            <section key={id} aria-labelledby={`compact-${id}-title`} className="min-w-0 space-y-4 border-t border-neutral-100 pt-5 first:border-t-0 first:pt-0">
-                <AssessmentHeading id={`compact-${id}-title`} title={title} description={description} />
-                {content}
-            </section>,
-        ))
-        : parts.map(({ id, title, description, content }, index) => section(id, `${index + 1}. ${title}`, description, content));
+        ));
     const storedStatus = (value: unknown) => value === 'ada' ? 'Ada' : value === 'tidak_ada' ? 'Tidak ada' : value === 'belum_diketahui' ? 'Belum diketahui' : 'Belum tercatat';
 
     return <><Head title={`Pengkajian awal ${isDental ? 'gigi' : 'umum'} - ${visit.patient.name}`} />
-        <form className="space-y-6" noValidate onSubmit={submit}>
+        <div className="space-y-6">
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-neutral-700">{visit.clinic}</p>
@@ -923,6 +920,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             </header>
             {assistance}
 
+            {!assessmentStarted && <>
             <Card aria-label="Profil pasien" className="overflow-hidden">
                 <CardContent className="p-0 sm:p-0">
                     <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -943,7 +941,9 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                         <ProfileDetail label="Usia">{visit.patient.age == null ? 'Belum diketahui' : `${visit.patient.age} tahun`}</ProfileDetail>
                         <ProfileDetail label="Golongan darah">{visit.patient.bloodType || 'Belum diketahui'}</ProfileDetail>
                         <ProfileDetail label="No. kunjungan">{visit.number}</ProfileDetail>
+                        <ProfileDetail label="Jenis layanan">{visit.serviceName || 'Belum diisi'}</ProfileDetail>
                         <ProfileDetail label="Dokter">{visit.doctor || 'Belum ditentukan'}</ProfileDetail>
+                        <ProfileDetail label="Alergi tersimpan">{visit.patient.allergyHistory || 'Belum tercatat'}</ProfileDetail>
                         <ProfileDetail label="Mulai pengkajian">{visit.startedAt || 'Belum dimulai'}</ProfileDetail><ProfileDetail label="TTV terakhir dicatat">{visit.vitalsRecordedAt || 'Waktu belum tercatat'}</ProfileDetail><ProfileDetail label="Triase terakhir dicatat">{visit.triageRecordedAt || 'Waktu belum tercatat'}</ProfileDetail>
                     </dl>
                     <div className="flex flex-col gap-4 border-t border-neutral-100 p-5 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-4">
@@ -957,18 +957,22 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                                 </Field>
                                 : <dl><ProfileDetail label={isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkajian'}>{currentStaff ?? 'Mengikuti akun perawat'}</ProfileDetail></dl>}
                         </div>
-                        {!assessmentStarted && <Button className="w-full shrink-0 sm:w-auto" disabled={starting || form.processing} type="button" onClick={start}>
+                        <Button className="w-full shrink-0 sm:w-auto" disabled={!editable || starting || form.processing} type="button" onClick={start}>
                             <Play className="size-4" />{starting ? 'Memulai…' : 'Mulai pengkajian'}
-                        </Button>}
+                        </Button>
                     </div>
                 </CardContent>
             </Card>
+            <VisitNursePanel key={visit.nurseAssignmentRevision} visitId={visit.id} clinicType={visit.clinicType} assignments={visit.nurseAssignments} candidates={visit.nurseCandidates} revision={visit.nurseAssignmentRevision} canEdit={visit.editable} />
+            {visit.patient.allergyHistory && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Riwayat alergi tersimpan:</strong> {visit.patient.allergyHistory}<p className="mt-1 text-xs">Konfirmasi kembali dengan pasien. Riwayat sebelumnya tetap tersedia untuk membantu pengkajian.</p></div>}
+            {Object.keys(form.errors).length > 0 && <div data-validation-summary tabIndex={-1} role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><strong>Pengkajian belum dapat dimulai.</strong><ul className="mt-2 list-inside list-disc">{Object.entries(form.errors).map(([name, error]) => <li key={name}>{error}</li>)}</ul></div>}
+            <p role="status" className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm">Klik Mulai pengkajian untuk membuka formulir pengkajian awal pasien.</p>
+            </>}
+            {assessmentStarted && <form className="space-y-6" noValidate onSubmit={submit}>
             {visit.submitted && <div className="rounded-xl bg-surface p-4 text-sm"><strong>{visit.reviewedAt ? 'Telah ditinjau dokter' : 'Menunggu evaluasi dokter'}</strong><p>Dikirim: {visit.submittedAt ?? 'Waktu tidak tercatat'} · {visit.submittedBy ?? currentStaff ?? 'Petugas pengkajian'} · Penerima: {visit.doctor}</p>{visit.reviewedAt && <p>Ditinjau dan ditandatangani dokter: {visit.reviewedAt}</p>}</div>}
             {visit.submitted && <Alert autoDismissMs={10000} dismissLabel="Tutup pesan pengkajian" key={visit.id}><AlertDescription><strong>Pengkajian sudah dikirim.</strong> {editable ? 'Anda dapat memperbarui catatan sebelum dokter mulai.' : 'Pengkajian tersedia untuk dibaca dan dicetak.'}</AlertDescription></Alert>}
-            {visit.patient.allergyHistory && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Riwayat alergi tersimpan:</strong> {visit.patient.allergyHistory}<p className="mt-1 text-xs">Konfirmasi kembali dengan pasien. Riwayat sebelumnya tetap tersedia untuk membantu pengkajian.</p></div>}
             {Object.keys(form.errors).length > 0 && <div data-validation-summary tabIndex={-1} role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><strong>Pengkajian belum dapat disimpan.</strong><ul className="mt-2 list-inside list-disc">{Object.entries(form.errors).map(([name, error]) => <li key={name}>{error}</li>)}</ul></div>}
             <ScreeningVersionHistory versions={visit.versions} />
-            {!assessmentStarted && <p role="status" className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm">Klik Mulai pengkajian untuk membuka formulir pengkajian awal pasien.</p>}
             {assessmentStarted && (
                 <PatientContextBar
                     serviceName={visit.serviceName}
@@ -1102,7 +1106,8 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     </div>
                 </div>
             </footer>
-        </form>
+            </form>}
+        </div>
     </>;
 }
 

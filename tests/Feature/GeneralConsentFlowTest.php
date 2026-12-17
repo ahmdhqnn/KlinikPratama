@@ -17,11 +17,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\PostsScreeningWithRevision;
 use Tests\TestCase;
 
 class GeneralConsentFlowTest extends TestCase
 {
     use RefreshDatabase;
+    use PostsScreeningWithRevision;
 
     public function test_in_person_confirmation_uses_the_patient_identity_and_verifies_without_an_upload(): void
     {

@@ -53,7 +53,8 @@ class MasterLayananPoliTest extends TestCase
         LayananPoli::seedDefaults($umum);
         $umum->layananPoli()->where('kode', 'PU-UMUM')->update(['nama' => 'Nama Khusus', 'is_active' => false]);
         LayananPoli::seedDefaults($umum);
-        $this->assertSame(4, $umum->layananPoli()->count());
+        $this->assertSame(5, $umum->layananPoli()->count());
+        $this->assertDatabaseHas('layanan_poli', ['poliklinik_id' => $umum->id, 'kode' => 'PU-OBAT', 'nama' => 'Layanan Obat Langsung']);
         $this->assertDatabaseHas('layanan_poli', ['poliklinik_id' => $umum->id, 'kode' => 'PU-UMUM', 'nama' => 'Nama Khusus', 'is_active' => false]);
     }
 
@@ -98,7 +99,7 @@ class MasterLayananPoliTest extends TestCase
             $this->assertStringContainsString('Catatan klinis dilindungi', $exception->getMessage());
         }
         $migration->up();
-        $this->assertSame(4, $clinic->layananPoli()->count());
+        $this->assertSame(5, $clinic->layananPoli()->count());
         $this->assertDatabaseHas('kunjungan', ['id' => $visit->id]);
     }
 }

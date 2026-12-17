@@ -34,7 +34,7 @@ export function MedicalLetterFields({ type, value, onChange, errors = {} }: {
         {type === 'sehat' && <>
             <Field htmlFor="medical-purpose" label="Keperluan surat" required error={errors['details.purpose']}><Input id="medical-purpose" required maxLength={500} placeholder="Contoh: Pemberkasan PPPK / perjalanan dinas / persyaratan diklat" value={value.purpose} onChange={(e) => update('purpose', e.target.value)} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
-                <Field htmlFor="medical-color_vision" label="Tes buta warna (opsional)" error={errors['details.color_vision']}>
+                <Field htmlFor="medical-color_vision" label="Tes buta warna" error={errors['details.color_vision']}>
                     <Select id="medical-color_vision" value={value.color_vision ?? ''} onChange={(e) => update('color_vision', e.target.value)}>
                         <option value="">Tidak dicantumkan / belum diperiksa</option>
                         <option value="Tidak buta warna (Normal)">Tidak buta warna (Normal)</option>
@@ -42,7 +42,7 @@ export function MedicalLetterFields({ type, value, onChange, errors = {} }: {
                         <option value="Buta warna total">Buta warna total</option>
                     </Select>
                 </Field>
-                <Field htmlFor="medical-visual_acuity" label="Tajam penglihatan / visus (opsional)" error={errors['details.visual_acuity']}>
+                <Field htmlFor="medical-visual_acuity" label="Tajam penglihatan / visus" error={errors['details.visual_acuity']}>
                     <Input id="medical-visual_acuity" maxLength={120} placeholder="Contoh: OD 6/6 · OS 6/6 (dengan/tanpa kacamata)" value={value.visual_acuity ?? ''} onChange={(e) => update('visual_acuity', e.target.value)} />
                 </Field>
             </div>

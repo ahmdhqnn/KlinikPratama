@@ -26,6 +26,7 @@ interface Visit {
     unit: string;
     status: string;
     examinationStarted?: boolean;
+    directMedicine?: boolean;
 }
 
 interface Props {
@@ -70,7 +71,7 @@ export default function VisitReport({ filters, clinics, clinicServices = [], doc
                 <ReportTableCard title="Daftar kunjungan pasien" description={`${new Intl.NumberFormat('id-ID').format(visits.total)} kunjungan tercatat.`} icon={<Activity className="size-5" />} pagination={visits}>
                     <Table className="min-w-[850px]">
                         <TableHeader><TableRow><TableHead>No. kunjungan</TableHead><TableHead>Tanggal</TableHead><TableHead>Pasien</TableHead><TableHead>Poliklinik</TableHead><TableHead>Dokter</TableHead><TableHead>Unit kerja</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                        <TableBody>{visits.data.length ? visits.data.map((visit) => <TableRow key={visit.id}><TableCell className="font-sans tabular-nums text-xs font-semibold">{visit.number}</TableCell><TableCell>{visit.date ?? 'Belum diisi'}</TableCell><TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell><TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell><TableCell>{visit.doctor ?? 'Belum diisi'}</TableCell><TableCell>{visit.unit}</TableCell><TableCell><StatusBadge examinationStarted={visit.examinationStarted} status={visit.status} /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Tidak ada data kunjungan pada filter ini." /></TableCell></TableRow>}</TableBody>
+                        <TableBody>{visits.data.length ? visits.data.map((visit) => <TableRow key={visit.id}><TableCell className="font-sans tabular-nums text-xs font-semibold">{visit.number}</TableCell><TableCell>{visit.date ?? 'Belum diisi'}</TableCell><TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell><TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell><TableCell>{visit.doctor ?? 'Belum diisi'}</TableCell><TableCell>{visit.unit}</TableCell><TableCell><StatusBadge examinationStarted={visit.examinationStarted} directMedicine={visit.directMedicine} status={visit.status} /></TableCell></TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Tidak ada data kunjungan pada filter ini." /></TableCell></TableRow>}</TableBody>
                     </Table>
                 </ReportTableCard>
             </div>

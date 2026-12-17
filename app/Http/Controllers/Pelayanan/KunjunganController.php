@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Pelayanan;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicQuota;
 use App\ClinicScopeResolver;
+use App\DoctorAccessService;
 use App\GeneralConsentService;
 use App\HakLayananVerifier;
 use App\Http\Controllers\Controller;
@@ -64,6 +66,7 @@ class KunjunganController extends Controller
             'doctor' => $visit->dokter?->nama,
             'eligibility' => $visit->verified_at ? 'Terverifikasi' : 'Belum diverifikasi',
             'status' => $visit->status,
+            'directMedicine' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'pendingReservation' => $visit->isPendingReservation(),
             'isReservation' => $visit->tanggal->isFuture() && $visit->status === 'menunggu',
@@ -199,6 +202,7 @@ class KunjunganController extends Controller
             'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'doctor' => $visit->dokter?->nama,
             'status' => $visit->status,
+            'directMedicine' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'pendingReservation' => $visit->isPendingReservation(),
             'isReservation' => $visit->tanggal->isFuture() && $visit->status === 'menunggu',
@@ -247,6 +251,7 @@ class KunjunganController extends Controller
             'patientSearchUrl' => route('pelayanan.kunjungan.pasien.search'),
             'returnUrl' => route($request->user()->isAnyAdmin() ? 'pelayanan.antrian' : 'pelayanan.kunjungan.index'),
             'today' => today()->toDateString(),
+            'canMarkUrgent' => in_array($request->user()->role, ['super_admin', 'admin', 'pendaftaran', 'dokter'], true),
         ]);
     }
 
@@ -280,7 +285,7 @@ class KunjunganController extends Controller
             'layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule($request->integer('poliklinik_id'))],
             'dokter_id' => ['nullable', Rule::exists('nakes', 'id')->where('jabatan', 'dokter')->where('is_active', true)->whereNull('deleted_at')],
             'tanggal' => ['required', 'date_format:Y-m-d'],
-            'estimated_arrival_time' => $this->scheduling->estimatedArrivalTimeRules($request->integer('poliklinik_id')),
+            'estimated_arrival_time' => $this->scheduling->estimatedArrivalTimeRules($request->integer('poliklinik_id'), $request->input('tanggal')),
             'jenis_pasien' => ['required', 'in:baru,lama'],
             'catatan' => ['nullable', 'string'],
         ]);
@@ -288,11 +293,14 @@ class KunjunganController extends Controller
             ? trim($data['catatan'])
             : null;
         $data['dokter_id'] = $this->scheduling->resolveDoctor($data['dokter_id'] ?? null, (int) $data['poliklinik_id'], $data['tanggal']);
-        $data['status'] = 'menunggu';
+        [$firstNurse, $secondNurse] = app(\App\VisitNurseAssignments::class)->selection($request, (int) $data['poliklinik_id'], (int) $data['layanan_poli_id']);
+        $data['status'] = $this->scheduling->registrationStatus((int) $data['layanan_poli_id'], $data['tanggal']);
 
-        $kunjungan = DB::transaction(function () use ($data, $request): Kunjungan {
+        $quotaWarning = null;
+        $kunjungan = DB::transaction(function () use ($data, $request, $firstNurse, $secondNurse, &$quotaWarning): Kunjungan {
             $patient = Pasien::whereKey($data['pasien_id'])->lockForUpdate()->firstOrFail();
             $this->scheduling->ensureNoDuplicate($patient->id, (int) $data['poliklinik_id'], $data['tanggal']);
+            $quotaWarning = app(ClinicQuota::class)->check($request, (int) $data['poliklinik_id'], $data['tanggal']);
 
             $visit = Kunjungan::create([
                 'general_consent_required' => true,
@@ -301,14 +309,17 @@ class KunjunganController extends Controller
                 'no_antrian' => Kunjungan::nextQueueNumber((int) $data['poliklinik_id'], $data['tanggal']),
                 ...$data,
                 ...app(HakLayananVerifier::class)->patient($patient, $request),
+                ...app(ClinicQuota::class)->urgentData($request),
             ]);
-            app(ClinicalAuditRecorder::class)->record($request, 'visit.registered', $visit->pasien_id, $visit->id, ['clinic_id' => $visit->poliklinik_id, 'date' => $visit->tanggal->toDateString(), 'estimated_arrival_time' => $visit->estimated_arrival_time, 'arrived_at' => $visit->arrived_at?->toIso8601String()]);
+            app(\App\VisitNurseAssignments::class)->sync($visit, $firstNurse, $secondNurse, $request->user()->id);
+            app(ClinicalAuditRecorder::class)->record($request, 'visit.registered', $visit->pasien_id, $visit->id, ['clinic_id' => $visit->poliklinik_id, 'date' => $visit->tanggal->toDateString(), 'estimated_arrival_time' => $visit->estimated_arrival_time, 'arrived_at' => $visit->arrived_at?->toIso8601String(), 'urgent_registration' => $visit->urgent_registration, 'urgent_reason' => $visit->urgent_reason]);
 
             return $visit;
         }, attempts: 5);
 
         return redirect()->route('pelayanan.kunjungan.show', $kunjungan)
-            ->with('success', "Kunjungan berhasil didaftarkan: {$kunjungan->no_kunjungan}");
+            ->with('success', "Kunjungan berhasil didaftarkan: {$kunjungan->no_kunjungan}")
+            ->with('warning', $quotaWarning);
     }
 
     public function show(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, PatientAllergyHistory $allergies): Response
@@ -319,11 +330,13 @@ class KunjunganController extends Controller
         }
         $auditRecorder->record($request, 'visit.view', $kunjungan->pasien_id, $kunjungan->id);
         $kunjungan->load([
-            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening:id,kunjungan_id,submitted_at,vitals_measured_at,td_sistole,td_diastole,nadi,respirasi,spo2,suhu,berat_badan,tinggi_badan,lingkar_perut,riwayat_alergi,alergi_jenis,alergi_reaksi',
+            'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening:id,kunjungan_id,submitted_at,submitted_petugas_id,petugas_id,vitals_measured_at,td_sistole,td_diastole,nadi,respirasi,spo2,suhu,berat_badan,tinggi_badan,lingkar_perut,riwayat_alergi,alergi_jenis,alergi_reaksi',
+            'perawatAssignments.nakes',
             'pemeriksaan', 'farmasi:id,kunjungan_id,status', 'tindakanKunjungan', 'resep.resepObat',
         ]);
 
         $role = $request->user()->role;
+        $directMedicine = $kunjungan->isDirectMedicine() && ! $kunjungan->pemeriksaan;
         $isRegistrationPage = $request->routeIs('pendaftaran.kunjungan.show');
         $canViewRme = $role === 'perawat';
         $screeningCompleted = $kunjungan->screening !== null && ($kunjungan->screening->submitted_at !== null
@@ -337,6 +350,7 @@ class KunjunganController extends Controller
         $canScreen = $role === 'perawat' && $kunjungan->canUpdateScreening();
         $canRecordInitialVitals = $role === 'pendaftaran'
             && KlinikSetting::pelaksanaTtv() === 'pendaftaran'
+            && ! $directMedicine
             && $kunjungan->status === 'menunggu'
             && ! $kunjungan->isPendingReservation()
             && ! $kunjungan->tanggal->isFuture()
@@ -376,6 +390,9 @@ class KunjunganController extends Controller
                     : null,
                 'patient' => $kunjungan->pasien ? route('pelayanan.pasien.show', $kunjungan->pasien) : null,
                 'screening' => $canScreen ? route('pelayanan.screening.show', $kunjungan) : null,
+                'directAssessment' => $directMedicine && $role === 'dokter' && $kunjungan->status === 'pemeriksaan'
+                    && (int) $kunjungan->dokter_id === (int) app(DoctorAccessService::class)->doctorId($request->user())
+                    ? route('dokter.obat-langsung.create', ['kunjungan_id' => $kunjungan->id]) : null,
                 'screeningPrint' => $role === 'perawat' && $kunjungan->screening
                     ? route('pelayanan.screening.print', $kunjungan) : null,
                 'medicalRecord' => $canViewRme && $kunjungan->pasien
@@ -396,11 +413,15 @@ class KunjunganController extends Controller
                 'status' => $kunjungan->status,
                 'examinationStarted' => $kunjungan->pemeriksaan?->started_at !== null,
                 'screeningSubmitted' => $kunjungan->screening?->submitted_at !== null,
+                'directMedicine' => $directMedicine,
+                'directMedicineDecision' => $directMedicine ? $kunjungan->direct_medicine_decision : null,
+                'directMedicineNote' => $directMedicine && in_array($role, ['dokter', 'perawat'], true) ? $kunjungan->direct_medicine_note : null,
                 'pendingReservation' => $kunjungan->isPendingReservation(),
                 'controlNotes' => $canViewRme ? $kunjungan->kontrol_catatan : null,
                 'isReservation' => $kunjungan->tanggal->isFuture() && $kunjungan->status === 'menunggu',
                 'clinic' => $kunjungan->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi',
                 'doctor' => $kunjungan->dokter?->nama,
+                'nurseAssignments' => app(\App\VisitNurseAssignments::class)->summary($kunjungan),
                 'eligibility' => $kunjungan->hak_layanan_snapshot,
                 'verifiedAt' => $kunjungan->verified_at?->format('d/m/Y H:i'),
                 'patientType' => $kunjungan->jenis_pasien,
@@ -416,12 +437,19 @@ class KunjunganController extends Controller
                 ],
                 'progress' => [
                     ['label' => 'Verifikasi hak layanan', 'done' => (bool) $kunjungan->verified_at],
-                    ['label' => 'Pengkajian awal perawat', 'done' => $screeningCompleted, 'active' => $kunjungan->status === 'screening', 'note' => $kunjungan->screening && ! $screeningCompleted ? 'Draf pengkajian belum dikirim ke dokter.' : null],
-                    ['label' => 'Pemeriksaan dokter', 'done' => $kunjungan->pemeriksaan?->status === 'selesai'],
+                    ...($directMedicine
+                        ? [['label' => 'Asesmen obat langsung oleh dokter', 'done' => $kunjungan->direct_medicine_decision !== null, 'active' => $kunjungan->status === 'pemeriksaan']]
+                        : [
+                            ['label' => 'Pengkajian awal perawat', 'done' => $screeningCompleted, 'active' => $kunjungan->status === 'screening', 'note' => $kunjungan->screening && ! $screeningCompleted ? 'Draf pengkajian belum dikirim ke dokter.' : null],
+                            ['label' => 'Pemeriksaan dokter', 'done' => $kunjungan->pemeriksaan?->status === 'selesai'],
+                        ]),
                     ...($kunjungan->tindakanKunjungan->where('execution_role', 'perawat')->isNotEmpty() ? [
                         ['label' => 'Tindakan perawat', 'done' => ! $kunjungan->tindakanKunjungan->where('execution_role', 'perawat')->contains('execution_status', 'pending'), 'active' => $kunjungan->status === 'tindakan'],
                     ] : []),
-                    ...($kunjungan->resep?->resepObat->contains('is_resep_luar', false) ? [
+                    ...($directMedicine && $kunjungan->direct_medicine_decision === 'recommended'
+                        ? [['label' => 'Penyerahan obat langsung', 'done' => $kunjungan->status === 'selesai', 'active' => $kunjungan->status === 'farmasi']]
+                        : []),
+                    ...(! $directMedicine && $kunjungan->resep?->resepObat->contains('is_resep_luar', false) ? [
                         ['label' => 'Farmasi', 'done' => $kunjungan->farmasi?->status === 'selesai'],
                     ] : []),
                     ['label' => 'Kunjungan selesai', 'done' => $kunjungan->status === 'selesai'],
@@ -487,7 +515,7 @@ class KunjunganController extends Controller
             && preg_match('/^\/pelayanan\/pasien\/\d+(?:\/rekam-medis)?$/', $path) === 1;
     }
 
-    public function edit(Kunjungan $kunjungan): Response|RedirectResponse
+    public function edit(Request $request, Kunjungan $kunjungan): Response|RedirectResponse
     {
         app(ClinicScopeResolver::class)->authorizeClinic(request()->user(), $kunjungan->poliklinik_id);
         abort_unless($kunjungan->status === 'menunggu', 422, 'Kunjungan yang sudah dilayani tidak dapat diubah dari pendaftaran.');
@@ -506,17 +534,24 @@ class KunjunganController extends Controller
                 'clinicId' => $kunjungan->poliklinik_id,
                 'serviceId' => $kunjungan->layanan_poli_id,
                 'doctorId' => $kunjungan->dokter_id,
+                'perawat_1_id' => (string) ($kunjungan->perawatAssignments()->where('slot', 1)->value('nakes_id') ?? ''),
+                'perawat_2_id' => (string) ($kunjungan->perawatAssignments()->where('slot', 2)->value('nakes_id') ?? ''),
+                'nurseAssignmentRevision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan),
                 'date' => $kunjungan->tanggal?->toDateString(),
                 'estimatedArrivalTime' => $kunjungan->estimated_arrival_time ? substr($kunjungan->estimated_arrival_time, 0, 5) : null,
                 'patientType' => $kunjungan->jenis_pasien,
                 'eligibility' => $kunjungan->hak_layanan_snapshot,
                 'verifiedAt' => $kunjungan->verified_at?->format('d/m/Y H:i'),
                 'notes' => $kunjungan->catatan,
+                'urgentRegistration' => (bool) $kunjungan->urgent_registration,
+                'urgentReason' => $kunjungan->urgent_reason,
             ],
             ...$this->formOptions($poliklinikList),
-            'clinicServices' => LayananPoli::query()->whereIn('poliklinik_id', $poliklinikList->pluck('id'))->where(fn ($query) => $query->where('is_active', true)->orWhereKey($kunjungan->layanan_poli_id))->ordered()->get(['id', 'poliklinik_id', 'nama', 'is_active'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama.($service->is_active ? '' : ' (nonaktif)')]),
+            'clinicServices' => LayananPoli::query()->whereIn('poliklinik_id', $poliklinikList->pluck('id'))->where(fn ($query) => $query->where('is_active', true)->orWhereKey($kunjungan->layanan_poli_id))->ordered()->get(['id', 'poliklinik_id', 'nama', 'kode', 'is_active'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama.($service->is_active ? '' : ' (nonaktif)'), 'code' => $service->kode]),
             'doctorsUrl' => route('pelayanan.dokter.by-poli'),
+            'nurseCandidates' => app(\App\VisitNurseAssignments::class)->candidates($clinicId),
             'today' => today()->toDateString(),
+            'canMarkUrgent' => in_array($request->user()->role, ['super_admin', 'admin', 'pendaftaran', 'dokter'], true),
         ]);
     }
 
@@ -533,15 +568,19 @@ class KunjunganController extends Controller
             'layanan_poli_id' => ['required', 'integer', $this->scheduling->serviceRule($request->integer('poliklinik_id'), $kunjungan)],
             'dokter_id' => ['nullable', Rule::exists('nakes', 'id')->where('jabatan', 'dokter')->where('is_active', true)->whereNull('deleted_at')],
             'tanggal' => ['required', 'date_format:Y-m-d'],
-            'estimated_arrival_time' => $this->scheduling->estimatedArrivalTimeRules($request->integer('poliklinik_id')),
+            'estimated_arrival_time' => $this->scheduling->estimatedArrivalTimeRules($request->integer('poliklinik_id'), $request->input('tanggal') ?? $kunjungan->tanggal?->toDateString()),
             'jenis_pasien' => ['required', 'in:baru,lama'],
             'catatan' => ['nullable', 'string'],
         ]);
         $data['catatan'] = filled($data['catatan'] ?? null)
             ? trim($data['catatan'])
             : null;
+        [$firstNurse, $secondNurse] = app(\App\VisitNurseAssignments::class)->selection($request, (int) $data['poliklinik_id'], (int) $data['layanan_poli_id']);
 
-        DB::transaction(function () use ($kunjungan, $data, $request): void {
+        $data['status'] = $this->scheduling->registrationStatus((int) $data['layanan_poli_id'], $data['tanggal']);
+
+        $quotaWarning = null;
+        DB::transaction(function () use ($kunjungan, $data, $request, $firstNurse, $secondNurse, &$quotaWarning): void {
             Pasien::whereKey($kunjungan->pasien_id)->lockForUpdate()->firstOrFail();
             $lockedVisit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             app(ClinicScopeResolver::class)->authorizeClinic($request->user(), $lockedVisit->poliklinik_id);
@@ -552,11 +591,12 @@ class KunjunganController extends Controller
             }
             $data['dokter_id'] = $this->scheduling->resolveDoctorForUpdate($lockedVisit, $data['dokter_id'] ?? null, (int) $data['poliklinik_id'], $data['tanggal']);
             $this->scheduling->ensureNoDuplicate($lockedVisit->pasien_id, (int) $data['poliklinik_id'], $data['tanggal'], $lockedVisit->id);
+            $quotaWarning = app(ClinicQuota::class)->check($request, (int) $data['poliklinik_id'], $data['tanggal'], $lockedVisit);
             if ((int) $lockedVisit->poliklinik_id !== (int) $data['poliklinik_id']) {
                 $data['estimated_arrival_time'] ??= null;
             }
             $pendingReservation = $lockedVisit->isPendingReservation();
-            $previous = $lockedVisit->only(['poliklinik_id', 'layanan_poli_id', 'dokter_id', 'tanggal', 'no_antrian', 'estimated_arrival_time', 'arrived_at']);
+            $previous = $lockedVisit->only(['poliklinik_id', 'layanan_poli_id', 'dokter_id', 'tanggal', 'no_antrian', 'estimated_arrival_time', 'arrived_at', 'urgent_registration', 'urgent_reason', 'urgent_marked_by']);
             $slotChanged = (int) $lockedVisit->poliklinik_id !== (int) $data['poliklinik_id']
                 || $lockedVisit->tanggal?->toDateString() !== $data['tanggal'];
             $queueNumber = ($pendingReservation || $slotChanged || $lockedVisit->no_antrian === null)
@@ -568,14 +608,19 @@ class KunjunganController extends Controller
                 'no_antrian' => $queueNumber,
                 ...($pendingReservation ? ['registered_by' => $request->user()->id] : []),
                 ...app(HakLayananVerifier::class)->patient($lockedVisit->pasien, $request),
+                ...app(ClinicQuota::class)->urgentData($request, $lockedVisit),
             ]);
+            if ($lockedVisit->perawatAssignments()->exists() && ! $request->filled('nurse_assignment_revision')) {
+                throw ValidationException::withMessages(['nurse_assignment_revision' => 'Muat ulang penugasan perawat sebelum mengubah kunjungan.']);
+            }
+            app(\App\VisitNurseAssignments::class)->sync($lockedVisit, $firstNurse, $secondNurse, $request->user()->id, $request->input('nurse_assignment_revision'));
             if ($pendingReservation) {
                 app(ClinicalAuditRecorder::class)->record($request, 'reservation.confirm', $lockedVisit->pasien_id, $lockedVisit->id);
             }
             app(ClinicalAuditRecorder::class)->record($request, 'visit.updated', $lockedVisit->pasien_id, $lockedVisit->id, ['previous' => $previous, 'current' => $lockedVisit->only(array_keys($previous))]);
         }, attempts: 5);
 
-        return redirect()->route('pelayanan.kunjungan.show', $kunjungan)->with('success', 'Kunjungan berhasil diperbarui.');
+        return redirect()->route('pelayanan.kunjungan.show', $kunjungan)->with('success', 'Kunjungan berhasil diperbarui.')->with('warning', $quotaWarning);
     }
 
     public function arrive(Request $request, Kunjungan $kunjungan): RedirectResponse
@@ -649,7 +694,8 @@ class KunjunganController extends Controller
             'clinicLocked' => $clinicId !== null,
             'scopedClinicId' => $clinicId,
             'clinics' => $poliklinikList->map(fn (Poliklinik $clinic) => ['id' => $clinic->id, 'name' => $clinic->nama, 'type' => $clinic->jenis]),
-            'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->active()->ordered()->get(['id', 'poliklinik_id', 'nama'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama]),
+            'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->active()->ordered()->get(['id', 'poliklinik_id', 'nama', 'kode'])->map(fn (LayananPoli $service) => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama, 'code' => $service->kode]),
+            'nurseCandidates' => app(\App\VisitNurseAssignments::class)->candidates($clinicId),
         ];
     }
 

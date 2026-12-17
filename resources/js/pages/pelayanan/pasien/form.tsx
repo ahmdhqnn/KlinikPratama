@@ -23,6 +23,7 @@ interface Patient {
     bloodType: string | null;
     religion: string | null;
     phone: string | null;
+    email: string | null;
     address: string | null;
     rt: string | null;
     rw: string | null;
@@ -48,7 +49,7 @@ export default function PatientForm({ patient, backUrl }: Props) {
         registration_type: patient ? 'manual' : 'directory', kepesertaan_id: patient?.membershipId?.toString() ?? '',
         nama: patient?.name ?? '', nik: patient?.nik ?? '', nip: patient?.memberNip ?? '', unit_kerja: patient?.unit ?? '',
         tempat_lahir: patient?.birthPlace ?? '', tanggal_lahir: patient?.birthDate ?? '', jenis_kelamin: patient?.gender ?? '',
-        golongan_darah: patient?.bloodType ?? '', agama: patient?.religion ?? '', telepon: patient?.phone ?? '',
+        golongan_darah: patient?.bloodType ?? '', agama: patient?.religion ?? '', telepon: patient?.phone ?? '', email: patient?.email ?? '',
         alamat: patient?.address ?? '', rt: patient?.rt ?? '', rw: patient?.rw ?? '', kelurahan: patient?.village ?? '',
         kecamatan: patient?.district ?? '', riwayat_alergi: '',
     });
@@ -103,9 +104,10 @@ function PatientIdentityCard({ form }: { form: ReturnType<typeof useForm<FormDat
             <CardContent className="space-y-6">
                 <PatientFields data={form.data} errors={form.errors} onChange={(field, value) => form.setData(field, value)} showPhone={false} />
                 <section className="space-y-4">
-                    <div><h3 className="text-sm font-semibold text-neutral-950">Kontak pasien</h3><p className="mt-1 text-sm text-neutral-500">Catat nomor telepon aktif yang dapat dihubungi untuk koordinasi jadwal atau tindak lanjut kunjungan.</p></div>
+                    <div><h3 className="text-sm font-semibold text-neutral-950">Kontak pasien</h3><p className="mt-1 text-sm text-neutral-500">Catat nomor telepon dan email pasien yang dapat dihubungi.</p></div>
                     <div className="grid gap-4 md:grid-cols-2">
                         <Field error={form.errors.telepon} htmlFor="admin-patient-phone" label="Nomor telepon"><Input placeholder={identityPlaceholders.telepon} autoComplete="tel" id="admin-patient-phone" onChange={(event) => form.setData('telepon', event.target.value)} type="tel" value={form.data.telepon} /></Field>
+                        <Field className="md:col-span-2" error={form.errors.email} htmlFor="admin-patient-email" label="Email pasien"><Input placeholder={identityPlaceholders.email} autoComplete="email" id="admin-patient-email" maxLength={254} onChange={(event) => form.setData('email', event.target.value)} type="email" value={form.data.email} /></Field>
                     </div>
                 </section>
             </CardContent>

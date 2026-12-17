@@ -12,13 +12,14 @@ import type { ReactNode } from 'react';
 interface Props {
     followUp: FollowUpData;
     pendingDirectMedicines: number;
+    pendingDirectVisits?: number;
     stats: { visitsToday: number; totalVisits: number; waitingExaminations: number; completedToday: number };
     schedule: Array<{ id: number; clinic: string; start: string; end: string }>;
     recentVisits: PaginationData & { data: DashboardVisit[] };
 }
 
-export default function DoctorDashboard({ stats, schedule, recentVisits, followUp, pendingDirectMedicines }: Props) {
-    usePoll(10_000, { only: ['stats', 'recentVisits', 'doctorQueues', 'pendingDirectMedicines'] });
+export default function DoctorDashboard({ stats, schedule, recentVisits, followUp, pendingDirectMedicines, pendingDirectVisits = 0 }: Props) {
+    usePoll(10_000, { only: ['stats', 'recentVisits', 'doctorQueues', 'pendingDirectMedicines', 'pendingDirectVisits'] });
     const { auth } = usePage<{ auth?: { user?: { clinicType?: string | null } | null } }>().props;
     const practiceLabel = auth?.user?.clinicType === 'gigi' ? 'Praktik dokter gigi' : auth?.user?.clinicType === 'umum' ? 'Praktik dokter umum' : 'Praktik dokter';
 
@@ -38,6 +39,7 @@ export default function DoctorDashboard({ stats, schedule, recentVisits, followU
                     <StatCard description="Pemeriksaan dokter sudah ditandatangani hari ini" href="/dokter/kunjungan" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan selesai" value={stats.completedToday} />
                 </section>
                 <FollowUp data={followUp} />
+                {pendingDirectVisits > 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 pt-5 sm:p-6 sm:pt-6"><div className="flex min-w-0 items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><Pill className="size-5" /></span><div className="min-w-0"><p className="text-sm font-semibold text-neutral-950">{pendingDirectVisits.toLocaleString('id-ID')} kunjungan obat langsung menunggu asesmen</p><p className="mt-1 text-xs text-neutral-500">Nilai kebutuhan obat pada menu Obat langsung sebelum pasien menuju apoteker.</p></div></div><Button asChild size="sm"><Link href="/dokter/obat-langsung">Buka antrean</Link></Button></CardContent></Card>}
                 {pendingDirectMedicines > 0 && (
                     <Card>
                         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 pt-5 sm:p-6 sm:pt-6">

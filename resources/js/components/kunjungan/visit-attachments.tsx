@@ -78,14 +78,14 @@ export function VisitAttachments({ attachments = [], archive = [], uploadUrl, di
         {uploadUrl && <fieldset disabled={busy} className="min-w-0 space-y-4">
             <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
                 <div className="min-w-0 space-y-2">
-                    <Attachment id="patient-attachment" label="Dokumen pendukung (opsional)" accept=".pdf,.jpg,.jpeg,.png,.webp" inputKey={inputKey} fileName={form.data.file?.name} disabled={busy || attachments.length >= 10} error={form.errors.file} onFileChange={(file) => {
+                    <Attachment id="patient-attachment" label="Dokumen pendukung" accept=".pdf,.jpg,.jpeg,.png,.webp" inputKey={inputKey} fileName={form.data.file?.name} disabled={busy || attachments.length >= 10} error={form.errors.file} onFileChange={(file) => {
                         form.clearErrors('file');
                         form.setData('file', file);
                         if (file && file.size > 5 * 1024 * 1024) { form.setError('file', 'Ukuran setiap lampiran maksimal 5 MB.'); }
                     }} />
                     <p className="text-xs leading-5 text-neutral-500">PDF, JPG, PNG, atau WebP. Maksimal 5 MB per berkas dan 10 lampiran aktif per kunjungan ({attachments.length}/10).</p>
                 </div>
-                <Field htmlFor="attachment-note" label="Keterangan lampiran (opsional)" error={form.errors.note}>
+                <Field htmlFor="attachment-note" label="Keterangan lampiran" error={form.errors.note}>
                     <Textarea id="attachment-note" className="min-h-20" maxLength={1000} placeholder="Jenis dokumen, fasilitas penerbit, dan tanggal pemeriksaan" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
                 </Field>
             </div>

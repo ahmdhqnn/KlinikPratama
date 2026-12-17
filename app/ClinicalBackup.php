@@ -2,9 +2,10 @@
 
 namespace App;
 
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -57,9 +58,9 @@ class ClinicalBackup
                 $dbArchivePath = $work.'/database.sqlite';
                 DB::connection()->getPdo()->exec('VACUUM INTO '.DB::connection()->getPdo()->quote($dbArchivePath));
             } else {
-                $dbArchiveName = 'database.pgsql.json';
-                $dbArchivePath = $work.'/database.pgsql.json';
-                $this->dumpPostgresSnapshot($dbArchivePath);
+                $dbArchiveName = 'database.pgsql.dump';
+                $dbArchivePath = $work.'/database.pgsql.dump';
+                $this->dumpPostgres($dbArchivePath);
             }
 
             if ($zip->open($work.'/backup.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
@@ -72,8 +73,14 @@ class ClinicalBackup
                     $files['private/'.$path] = Storage::disk('local')->path($path);
                 }
             }
+            foreach (Storage::disk('public')->allFiles('clinic') as $path) {
+                $files['public/'.$path] = Storage::disk('public')->path($path);
+            }
+            if ($driver === 'pgsql') {
+                $this->verifyCurrentReferencedFiles($files);
+            }
             $manifest = [
-                'format' => 1,
+                'format' => $driver === 'pgsql' ? 2 : 1,
                 'driver' => $driver,
                 'created_at' => now()->toIso8601String(),
                 'local_only' => $localOnly,
@@ -104,7 +111,7 @@ class ClinicalBackup
             }
             // Read back from the destination: a successful upload alone is not verification.
             $this->verify($name);
-            if (! Storage::disk(config('clinical_backup.disk'))->put('last-success.json', json_encode(['at' => now()->toIso8601String(), 'archive' => $name, 'driver' => $driver, 'local_only' => $localOnly], JSON_THROW_ON_ERROR))) {
+            if (! Storage::disk(config('clinical_backup.disk'))->put('last-success.json', json_encode(['at' => now()->toIso8601String(), 'archive' => $name, 'driver' => $driver, 'local_only' => $localOnly, 'archive_verified' => true, 'restore_verified' => $driver === 'sqlite'], JSON_THROW_ON_ERROR))) {
                 throw new RuntimeException('Status pemantauan backup belum dapat disimpan.');
             }
             $this->pruneOldArchives($name);
@@ -121,7 +128,7 @@ class ClinicalBackup
         }
     }
 
-    public function verify(string $name): void
+    public function verify(string $name, ?string $restoreDatabase = null): void
     {
         if (! preg_match('/^clinical-[A-Za-z0-9-]+\.zip$/D', $name)) {
             throw new RuntimeException('Nama arsip tidak valid.');
@@ -154,12 +161,18 @@ class ClinicalBackup
             }
             $manifest = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
             $driver = $manifest['driver'] ?? 'sqlite';
-            $dbEntryName = $driver === 'pgsql' ? 'database.pgsql.json' : 'database.sqlite';
-            if (($manifest['format'] ?? null) !== 1 || empty($manifest['files'][$dbEntryName])) {
+            $format = $manifest['format'] ?? null;
+            $dbEntryName = match (true) {
+                $driver === 'sqlite' && $format === 1 => 'database.sqlite',
+                $driver === 'pgsql' && $format === 1 => 'database.pgsql.json',
+                $driver === 'pgsql' && $format === 2 => 'database.pgsql.dump',
+                default => null,
+            };
+            if ($dbEntryName === null || empty($manifest['files'][$dbEntryName])) {
                 throw new RuntimeException('Manifest backup tidak lengkap.');
             }
             foreach ($manifest['files'] as $path => $expected) {
-                if ($path !== $dbEntryName && (! str_starts_with($path, 'private/') || str_contains($path, '..') || str_contains($path, '\\'))) {
+                if ($path !== $dbEntryName && ((! str_starts_with($path, 'private/') && ! str_starts_with($path, 'public/clinic/')) || str_contains($path, '..') || str_contains($path, '\\'))) {
                     throw new RuntimeException('Path arsip tidak diizinkan.');
                 }
                 $entry = $zip->getStream($path);
@@ -175,6 +188,9 @@ class ClinicalBackup
             }
 
             if ($driver === 'sqlite') {
+                if ($restoreDatabase !== null) {
+                    throw new RuntimeException('Uji restore PostgreSQL hanya berlaku untuk arsip PostgreSQL native.');
+                }
                 $entry = $zip->getStream('database.sqlite');
                 $dbFile = fopen($work.'/restored.sqlite', 'wb');
                 stream_copy_to_stream($entry, $dbFile);
@@ -186,7 +202,7 @@ class ClinicalBackup
                 }
                 $this->verifyReferencedFilesFromSqlite($restored, $manifest['files']);
                 $restored = null;
-            } else {
+            } elseif ($format === 1) {
                 $snapshotRaw = $zip->getFromName('database.pgsql.json');
                 if ($snapshotRaw === false) {
                     throw new RuntimeException('Snapshot PostgreSQL tidak dapat dibaca.');
@@ -196,6 +212,26 @@ class ClinicalBackup
                     throw new RuntimeException('Format snapshot PostgreSQL tidak valid.');
                 }
                 $this->verifyReferencedFilesFromSnapshot($snapshot['tables'], $manifest['files']);
+                if ($restoreDatabase !== null) {
+                    throw new RuntimeException('Snapshot PostgreSQL lama tidak mendukung uji restore native.');
+                }
+            } else {
+                $entry = $zip->getStream($dbEntryName);
+                $dumpFile = fopen($work.'/database.pgsql.dump', 'wb');
+                stream_copy_to_stream($entry, $dumpFile);
+                fclose($entry);
+                fclose($dumpFile);
+                if (! Process::timeout(120)->run([config('clinical_backup.pg_restore_binary'), '--list', $work.'/database.pgsql.dump'])->successful()) {
+                    throw new RuntimeException('Arsip PostgreSQL tidak dapat dibaca oleh pg_restore.');
+                }
+                if ($restoreDatabase !== null) {
+                    $this->restorePostgresToIsolatedDatabase($work.'/database.pgsql.dump', $restoreDatabase, $manifest['files']);
+                    if (! Storage::disk(config('clinical_backup.disk'))->put('last-restore-test.json', json_encode([
+                        'at' => now()->toIso8601String(), 'archive' => $name, 'target' => $restoreDatabase,
+                    ], JSON_THROW_ON_ERROR))) {
+                        throw new RuntimeException('Status uji restore tidak dapat disimpan.');
+                    }
+                }
             }
 
             $zip->close();
@@ -212,28 +248,84 @@ class ClinicalBackup
         }
     }
 
-    private function dumpPostgresSnapshot(string $destination): void
+    private function dumpPostgres(string $destination): void
     {
-        $snapshot = DB::transaction(function (): array {
-            DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-            $tables = [];
-            foreach (Schema::getTableListing(schemaQualified: false) as $table) {
-                $rows = DB::table($table)->get()->map(fn (object $row): array => (array) $row)->all();
-                $tables[$table] = [
-                    'count' => count($rows),
-                    'rows' => $rows,
-                ];
+        $config = DB::connection()->getConfig();
+        $command = [
+            config('clinical_backup.pg_dump_binary'), '--format=custom', '--no-owner', '--no-acl', '--no-password',
+            '--host='.(string) $config['host'], '--port='.(string) $config['port'],
+            '--username='.(string) $config['username'], '--file='.$destination,
+            '--dbname='.(string) $config['database'],
+        ];
+        if (! Process::env($this->pgEnvironment($config))->timeout(600)->run($command)->successful() || ! is_file($destination) || filesize($destination) === 0) {
+            throw new RuntimeException('pg_dump gagal membuat cadangan PostgreSQL yang dapat dibaca.');
+        }
+    }
+
+    /** @param array<string, mixed> $config */
+    private function pgEnvironment(array $config): array
+    {
+        return [
+            'PGPASSWORD' => (string) ($config['password'] ?? ''),
+            'PGSSLMODE' => (string) ($config['sslmode'] ?? 'prefer'),
+        ];
+    }
+
+    /** @param array<string, string> $files */
+    private function verifyCurrentReferencedFiles(array $files, ?Connection $connection = null): void
+    {
+        $connection ??= DB::connection();
+        $schema = $connection->getSchemaBuilder();
+        $missing = 0;
+        foreach (self::REFERENCED_FILE_COLUMNS as [$table, $column]) {
+            if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column)) {
+                continue;
             }
+            foreach ($connection->table($table)->whereNotNull($column)->cursor() as $row) {
+                $value = $row->{$column};
+                if ($value !== '') {
+                    $missing += $this->countMissingArchivePaths($column, (string) $value, $files);
+                }
+            }
+        }
+        if ($schema->hasTable('klinik_settings') && $schema->hasColumn('klinik_settings', 'logo')) {
+            foreach ($connection->table('klinik_settings')->whereNotNull('logo')->pluck('logo') as $logo) {
+                $missing += array_key_exists('public/'.$logo, $files) ? 0 : 1;
+            }
+        }
+        if ($missing > 0) {
+            throw new RuntimeException('Backup belum lengkap: '.$missing.' referensi berkas klinis tidak tercakup arsip.');
+        }
+    }
 
-            return [
-                'engine' => 'pgsql',
-                'database' => DB::connection()->getDatabaseName(),
-                'exported_at' => now()->toIso8601String(),
-                'tables' => $tables,
+    /** @param array<string, string> $files */
+    private function restorePostgresToIsolatedDatabase(string $dump, string $targetDatabase, array $files): void
+    {
+        $source = DB::connection()->getConfig();
+        if (! preg_match('/^clinic_restore_[a-z0-9_]{1,48}$/D', $targetDatabase) || $targetDatabase === $source['database']) {
+            throw new RuntimeException('Database uji restore harus bernama clinic_restore_* dan berbeda dari database layanan.');
+        }
+        $target = DB::build([...$source, 'url' => null, 'database' => $targetDatabase, 'name' => 'clinical_restore_'.Str::uuid()]);
+        try {
+            if ($target->selectOne('SELECT current_database() AS name')->name !== $targetDatabase
+                || (int) $target->selectOne("SELECT count(*) AS total FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')")->total !== 0) {
+                throw new RuntimeException('Database uji restore harus terpisah dan kosong.');
+            }
+            $command = [
+                config('clinical_backup.pg_restore_binary'), '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', '--no-password',
+                '--host='.(string) $source['host'], '--port='.(string) $source['port'],
+                '--username='.(string) $source['username'], '--dbname='.$targetDatabase, $dump,
             ];
-        });
-
-        File::put($destination, json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            if (! Process::env($this->pgEnvironment($source))->timeout(900)->run($command)->successful()) {
+                throw new RuntimeException('Pemulihan PostgreSQL ke database uji gagal.');
+            }
+            if (! $target->getSchemaBuilder()->hasTable('pasien') || ! $target->getSchemaBuilder()->hasTable('kunjungan')) {
+                throw new RuntimeException('Tabel klinis tidak ditemukan setelah uji restore.');
+            }
+            $this->verifyCurrentReferencedFiles($files, $target);
+        } finally {
+            $target->disconnect();
+        }
     }
 
     private function verifyReferencedFilesFromSqlite(\PDO $database, array $files): void

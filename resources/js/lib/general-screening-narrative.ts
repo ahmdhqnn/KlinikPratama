@@ -104,8 +104,7 @@ export function assessmentNoteNarrative(data: {
     const diastolic = clean(data.td_diastole);
     const bp = systolic || diastolic ? `TD ${systolic || '?'}/${diastolic || '?'} mmHg` : '';
     const bmiValue = clean(data.bmi);
-    const bmiCategory = clean(data.bmiCategory);
-    const bmiText = bmiValue ? `IMT ${bmiValue} kg/m²${bmiCategory ? ` (${bmiCategory})` : ''}` : '';
+    const bmiText = bmiValue ? `IMT ${bmiValue} kg/m²` : '';
 
     const historyParts: string[] = [];
     if (complaint) {

@@ -25,7 +25,7 @@ class FarmasiMandiri extends Model
     protected $table = 'farmasi_mandiris';
 
     protected $fillable = [
-        'request_key', 'request_fingerprint', 'nomor', 'pasien_id', 'poliklinik_id', 'depo_id',
+        'request_key', 'request_fingerprint', 'nomor', 'pasien_id', 'poliklinik_id', 'depo_id', 'kunjungan_id',
         'obat_id', 'petugas_id', 'jumlah', 'aturan_pakai', 'dasar_pemberian', 'catatan', 'diserahkan_pada',
         'status', 'initiated_by_role', 'requested_by', 'dokter_id', 'verified_by', 'verified_at',
         'doctor_clinical_checked', 'doctor_counseling_given', 'doctor_notes', 'rejection_reason',
@@ -60,6 +60,11 @@ class FarmasiMandiri extends Model
     public function pasien(): BelongsTo
     {
         return $this->belongsTo(Pasien::class)->withTrashed();
+    }
+
+    public function kunjungan(): BelongsTo
+    {
+        return $this->belongsTo(Kunjungan::class);
     }
 
     public function poliklinik(): BelongsTo

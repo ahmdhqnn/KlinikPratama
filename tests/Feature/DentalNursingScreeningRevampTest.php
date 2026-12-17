@@ -12,11 +12,13 @@ use App\Models\Screening;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\PostsScreeningWithRevision;
 use Tests\TestCase;
 
 class DentalNursingScreeningRevampTest extends TestCase
 {
     use RefreshDatabase;
+    use PostsScreeningWithRevision;
 
     private function seedDentalVisit(string $gender = 'P', ?string $kategori = 'asn', ?string $jenisLainnya = null): array
     {
@@ -92,6 +94,11 @@ class DentalNursingScreeningRevampTest extends TestCase
 
         $screening = $visit->fresh()->screening;
         $this->assertNotNull($screening->submitted_at);
+        $this->assertDatabaseHas('kunjungan_perawat', [
+            'kunjungan_id' => $visit->id,
+            'slot' => 1,
+            'nakes_id' => $screening->submitted_petugas_id,
+        ]);
         $this->assertSame('Tekanan darah dan suhu tercatat', $screening->vitalMeasurementSummary());
         $this->assertNull($screening->sumber_informasi);
         $this->assertSame('ada', $screening->status_riwayat_penyakit);

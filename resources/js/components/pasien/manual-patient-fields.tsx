@@ -20,6 +20,7 @@ export interface ManualPatientIdentity {
     agama: string;
     unit_kerja: string;
     telepon: string;
+    email: string;
     alamat: string;
     rt: string;
     rw: string;
@@ -54,6 +55,7 @@ export function ManualPatientFields({ value, errors, onChange, showAllergy = fal
                 <Field error={errors.agama} htmlFor="manual-agama" label="Agama"><ReligionSelect id="manual-agama" onChange={(event) => onChange('agama', event.target.value)} value={value.agama} /></Field>
                 <Field error={errors.unit_kerja} htmlFor="manual-unit-kerja" label="Unit kerja / kategori kunjungan"><WorkUnitSelect allowGeneral={!lockIdentity} id="manual-unit-kerja" value={value.unit_kerja} onChange={(unit) => onChange('unit_kerja', unit)} /></Field>
                 <Field error={errors.telepon} htmlFor="manual-telepon" label="Nomor telepon"><Input placeholder={identityPlaceholders.telepon} autoComplete="tel" id="manual-telepon" onChange={(event) => onChange('telepon', event.target.value)} type="tel" value={value.telepon} /></Field>
+                <Field className="md:col-span-2" error={errors.email} htmlFor="manual-email" label="Email pasien"><Input placeholder={identityPlaceholders.email} autoComplete="email" id="manual-email" maxLength={254} onChange={(event) => onChange('email', event.target.value)} type="email" value={value.email} /></Field>
             </div>
             <Field error={errors.alamat} htmlFor="manual-alamat" label="Alamat"><Textarea placeholder={identityPlaceholders.alamat} id="manual-alamat" onChange={(event) => onChange('alamat', event.target.value)} rows={2} value={value.alamat} /></Field>
             {showAllergy && <Field error={errors.riwayat_alergi} htmlFor="manual-alergi" label="Riwayat alergi"><Textarea id="manual-alergi" onChange={(event) => onChange('riwayat_alergi', event.target.value)} placeholder={identityPlaceholders.riwayat_alergi} value={value.riwayat_alergi} /></Field>}

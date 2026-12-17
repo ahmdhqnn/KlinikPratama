@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -20,6 +21,24 @@ use Tests\TestCase;
 class ScreeningWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Existing form scenarios submit the revision displayed by the screening page. */
+    public function post($uri, array $data = [], array $headers = []): TestResponse
+    {
+        if (preg_match('~/pelayanan/screening/(\d+)$~', $uri, $matches) && ! array_key_exists('screening_revision', $data)) {
+            $data['screening_revision'] = Kunjungan::find((int) $matches[1])?->screening?->revisionToken() ?? 'new';
+        }
+
+        return parent::post($uri, $data, $headers);
+    }
+
+    public function test_screening_save_requires_revision_token(): void
+    {
+        [$nurse, $visit] = $this->context();
+        $this->actingAs($nurse)->post(route('pelayanan.screening.start', $visit));
+        parent::post(route('pelayanan.screening.store', $visit), ['tindakan' => 'draf', 'keluhan' => 'Keluhan awal'])
+            ->assertSessionHasErrors('screening_revision');
+    }
 
     public function test_start_marks_the_visit_in_progress_and_records_the_actual_nurse(): void
     {

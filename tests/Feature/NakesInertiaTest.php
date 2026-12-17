@@ -64,6 +64,7 @@ class NakesInertiaTest extends TestCase
             'poliklinik_id' => $clinic->id,
             'no_sip' => 'SIP-001',
             'no_str' => 'STR-001',
+            'nip' => '198001012010011001',
             'telepon' => '08123456789',
             'buat_akun' => true,
             'email' => 'dokter-uji@klinik.test',
@@ -73,6 +74,9 @@ class NakesInertiaTest extends TestCase
 
         $staff = Nakes::query()->where('nama', 'dr. Dokter Uji')->firstOrFail();
         $this->assertMatchesRegularExpression('/^SDM-MED-DOK-\d{6}$/', $staff->kode);
+        $this->assertSame('198001012010011001', $staff->nip);
+        $this->get(route('master.nakes.index', ['search' => 'dr. Dokter Uji']))
+            ->assertInertia(fn (Assert $page) => $page->where('staff.data.0.nip', '198001012010011001'));
         $account = User::query()->where('email', 'dokter-uji@klinik.test')->firstOrFail();
         $this->assertSame($account->id, $staff->user_id);
         $this->assertSame('dokter', $account->role);
@@ -88,10 +92,11 @@ class NakesInertiaTest extends TestCase
             'poliklinik_id' => $clinic->id,
             'no_sip' => 'SIP-001',
             'no_str' => 'STR-001',
+            'nip' => '198001012010011002',
             'telepon' => '08123456789',
             'is_active' => false,
         ])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('nakes', ['id' => $staff->id, 'nama' => 'dr. Dokter Uji, Sp.PD', 'is_active' => false]);
+        $this->assertDatabaseHas('nakes', ['id' => $staff->id, 'nama' => 'dr. Dokter Uji, Sp.PD', 'nip' => '198001012010011002', 'is_active' => false]);
         $this->assertSame($staff->kode, $staff->fresh()->kode);
         $this->assertFalse($account->fresh()->is_active);
 

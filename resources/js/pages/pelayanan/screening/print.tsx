@@ -30,7 +30,11 @@ interface Props {
         serviceName?: string;
         clinicType: string | null;
         doctorName: string | null;
+        doctorNip?: string | null;
         nurseName: string | null;
+        nurseNip?: string | null;
+        nurseSip?: string | null;
+        nurseStr?: string | null;
         recordedBy?: string | null;
         visitStatus: string;
         isDraft: boolean;
@@ -135,8 +139,8 @@ export default function ScreeningPrint({ document }: Props) {
                 }} />}
 
                 <div className="screening-print-signatures mt-12 grid break-inside-avoid grid-cols-2 gap-8 border-t border-neutral-400 pt-4 text-center text-sm print:mt-8">
-                    <SignatureBlock clinicName={document.clinicName} date={document.printDate} heading={isDental ? 'Perawat Gigi / TGM,' : 'Petugas pengkajian awal,'} name={document.nurseName?.trim() || 'Petugas belum tercatat'} signature={document.signatureDataUrl} note={document.submittedAt ? `Dikirim: ${document.submittedAt}` : (isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkaji')} />
-                    <SignatureBlock date={document.printDate} heading="Dokter tujuan," name={document.doctorName?.trim() || 'Dokter tujuan belum tercatat'} note="Dokter tujuan; bukan bukti verifikasi atau tanda tangan" subheading="Serah terima dokter pemeriksa," />
+                    <SignatureBlock clinicName={document.clinicName} date={document.printDate} heading={isDental ? 'Perawat Gigi / TGM,' : 'Petugas pengkajian awal,'} name={document.nurseName?.trim() || 'Petugas belum tercatat'} nip={document.nurseNip} sip={document.nurseSip} str={document.nurseStr} signature={document.signatureDataUrl} note={document.submittedAt ? `Dikirim: ${document.submittedAt}` : (isDental ? 'Perawat Gigi / TGM' : 'Petugas pengkaji')} />
+                    <SignatureBlock date={document.printDate} heading="Dokter tujuan," name={document.doctorName?.trim() || 'Dokter tujuan belum tercatat'} nip={document.doctorNip} note="Dokter tujuan; bukan bukti verifikasi atau tanda tangan" subheading="Serah terima dokter pemeriksa," />
                 </div>
 
                 <ClinicalDocumentFooter reference={document.visitNumber} printedAt={document.printedAt} description="Dokumen ini memuat data pengkajian yang tercatat pada kunjungan ini." />
@@ -163,13 +167,16 @@ function PrintSection({ title, rows, emphasized = false, note = null }: { title:
     </section>;
 }
 
-function SignatureBlock({ clinicName, date, heading, name, signature, note, subheading }: { clinicName?: string; date: string; heading: string; name: string; signature?: string | null; note: string; subheading?: string }) {
+function SignatureBlock({ clinicName, date, heading, name, nip, sip, str, signature, note, subheading }: { clinicName?: string; date: string; heading: string; name: string; nip?: string | null; sip?: string | null; str?: string | null; signature?: string | null; note: string; subheading?: string }) {
     return <div>
         {subheading && <p className="text-neutral-700 print:text-neutral-800">{subheading}</p>}
         {clinicName && <p className="text-neutral-700 print:text-neutral-800">{clinicName}, {date}</p>}
         <p className="mt-1 text-neutral-600 print:text-neutral-700">{heading}</p>
         <div className="flex h-20 items-center justify-center">{signature && <img alt={`Tanda tangan ${name}`} className="h-20 max-w-48 bg-white object-contain" src={signature} />}</div>
         <p className="font-semibold text-neutral-900 underline underline-offset-2 print:text-black">{name}</p>
+        <p className="text-xs text-neutral-600">NIP: {nip || '—'}</p>
+        {sip && <p className="text-xs text-neutral-600">SIP: {sip}</p>}
+        {str && <p className="text-xs text-neutral-600">STR: {str}</p>}
         <p className="mt-1 text-xs text-neutral-500 print:text-neutral-600">{note}</p>
     </div>;
 }

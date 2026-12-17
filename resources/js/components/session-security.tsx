@@ -9,10 +9,12 @@ export function SessionSecurity() {
     const security = usePage().props.sessionSecurity as Security | null | undefined;
     const [warning, setWarning] = useState(false);
     const [lockState, setLockState] = useState<'checking' | 'offline' | null>(null);
+    const [idleMinutes, setIdleMinutes] = useState(security?.idleMinutes ?? 15);
     const verifySession = useRef<() => void>(() => undefined);
     const continueSession = useRef<() => void>(() => undefined);
     useEffect(() => {
         if (!security) return;
+        setIdleMinutes(security.idleMinutes);
         let deadline = Date.now() + Math.max(0, security.expiresAt - security.serverNow);
         let lastSent = 0;
         let pending = false;
@@ -45,6 +47,7 @@ export function SessionSecurity() {
                     const result = await response.json() as Security;
                     if (disposed) return;
                     if (result.userId !== security!.userId) { switchAccount(); return; }
+                    if (typeof result.idleMinutes === 'number') setIdleMinutes(result.idleMinutes);
                     lastSent = Date.now();
                     deadline = lastSent + Math.max(0, result.expiresAt - result.serverNow - (lastSent - sentAt));
                     setWarning(false);
@@ -72,6 +75,7 @@ export function SessionSecurity() {
                 const result = await response.json() as Security;
                 if (disposed) return;
                 if (result.userId !== security!.userId) { switchAccount(); return; }
+                if (typeof result.idleMinutes === 'number') setIdleMinutes(result.idleMinutes);
                 deadline = Date.now() + Math.max(0, result.expiresAt - result.serverNow - (Date.now() - sentAt));
                 if (Date.now() >= deadline) { expire(); return; }
                 document.body.style.visibility = previousVisibility;
@@ -108,5 +112,5 @@ export function SessionSecurity() {
             <p className="mt-2 text-sm leading-6 text-neutral-600">{lockState === 'checking' ? 'Memeriksa akun dan masa aktif sesi sebelum membuka kembali halaman.' : 'Periksa koneksi lalu coba kembali. Draf Anda tetap tersedia.'}</p>
             {lockState === 'checking' ? <progress aria-label="Verifikasi sesi berlangsung" className="mt-6 h-1 w-32 accent-neutral-700" /> : <Button className="mt-5" variant="secondary" onClick={() => verifySession.current()}>Periksa ulang sesi</Button>}
         </section>
-    </div>}{security?.mustChangePassword && <Alert className="mb-4"><AlertTitle>Ubah kata sandi sementara</AlertTitle><AlertDescription>Gunakan kata sandi pribadi yang baru melalui bagian Kata sandi sebelum melanjutkan pelayanan.</AlertDescription></Alert>}{warning && <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-lg"><Alert><AlertTitle>Sesi segera berakhir</AlertTitle><AlertDescription>Sesi berakhir setelah 15 menit tanpa aktivitas. Simpan pekerjaan yang sedang diisi.</AlertDescription><Button className="mt-3" onClick={() => continueSession.current()} variant="secondary">Lanjutkan bekerja</Button></Alert></div>}</>;
+    </div>}{security?.mustChangePassword && <Alert className="mb-4"><AlertTitle>Ubah kata sandi sementara</AlertTitle><AlertDescription>Gunakan kata sandi pribadi yang baru melalui bagian Kata sandi sebelum melanjutkan pelayanan.</AlertDescription></Alert>}{warning && <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-lg"><Alert><AlertTitle>Sesi segera berakhir</AlertTitle><AlertDescription>Sesi berakhir setelah {idleMinutes} menit tanpa aktivitas. Simpan pekerjaan yang sedang diisi.</AlertDescription><Button className="mt-3" onClick={() => continueSession.current()} variant="secondary">Lanjutkan bekerja</Button></Alert></div>}</>;
 }

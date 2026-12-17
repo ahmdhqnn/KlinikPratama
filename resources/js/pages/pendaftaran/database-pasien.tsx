@@ -22,6 +22,7 @@ interface Patient {
     birthDate: string;
     age: number | null;
     phone: string | null;
+    email: string | null;
     membership: string;
     registeredAt: string;
     viewUrl: string;
@@ -60,7 +61,7 @@ export default function PatientDatabase({ stats, categories = {}, filters: initi
                 <div>
                     <p className="text-sm font-medium text-neutral-700">Data induk pasien</p>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Pasien</h2>
-                    <p className="mt-1 text-sm text-neutral-500">Telusuri data pasien terdaftar berdasarkan nomor rekam medis, nama lengkap, NIK, NIP, atau nomor telepon. Verifikasi kepesertaan internal dikelola oleh admin.</p>
+                    <p className="mt-1 text-sm text-neutral-500">Telusuri data pasien terdaftar berdasarkan nomor rekam medis, nama lengkap, NIK, NIP, nomor telepon, atau email. Verifikasi kepesertaan internal dikelola oleh admin.</p>
                 </div>
                 <SummaryStatGrid ariaLabel="Ringkasan data pasien terdaftar" columns={4}>
                     <StatCard label="Total pasien" value={stats?.total ?? patients.total} description="Seluruh rekam medis aktif" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
@@ -70,7 +71,7 @@ export default function PatientDatabase({ stats, categories = {}, filters: initi
                 </SummaryStatGrid>
                 <FilterPanel><form className={categoryEntries.length > 0 ? 'grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'grid min-w-0 gap-4 sm:grid-cols-2'} onSubmit={applyFilters}>
                             <Field htmlFor="patient-database-search" label="Cari pasien">
-                                <Input id="patient-database-search" onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Cari nama, No. RM, NIK, NIP, atau telepon" value={filters.search} />
+                                <Input id="patient-database-search" onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Cari nama, No. RM, NIK, NIP, telepon, atau email" value={filters.search} />
                             </Field>
                             <Field htmlFor="patient-database-gender" label="Jenis kelamin">
                                 <Select id="patient-database-gender" onChange={(event) => setFilters({ ...filters, jenisKelamin: event.target.value })} value={filters.jenisKelamin}>
@@ -97,7 +98,7 @@ export default function PatientDatabase({ stats, categories = {}, filters: initi
                     <CardContent className="p-0">
                         <TableScroll className="overflow-x-auto">
                             <Table className="min-w-[980px]">
-                                <TableHeader><TableRow><TableHead>No. RM</TableHead><TableHead>Nama</TableHead><TableHead>JK</TableHead><TableHead>Tanggal lahir</TableHead><TableHead>Telepon</TableHead><TableHead>Kepesertaan</TableHead><TableHead>Terdaftar</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
+                                <TableHeader><TableRow><TableHead>No. RM</TableHead><TableHead>Nama</TableHead><TableHead>JK</TableHead><TableHead>Tanggal lahir</TableHead><TableHead>Kontak</TableHead><TableHead>Kepesertaan</TableHead><TableHead>Terdaftar</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {patients.data.length > 0 ? patients.data.map((patient) => (
                                         <TableRow key={patient.id}>
@@ -105,7 +106,7 @@ export default function PatientDatabase({ stats, categories = {}, filters: initi
                                             <TableCell className="font-medium text-neutral-900">{patient.name}{patient.nip && <p className="mt-1 font-sans tabular-nums text-xs font-normal text-neutral-500">NIP: {patient.nip}</p>}</TableCell>
                                             <TableCell className="text-neutral-600">{patient.gender === 'L' ? 'Laki-laki' : patient.gender === 'P' ? 'Perempuan' : 'Belum diisi'}</TableCell>
                                             <TableCell className="whitespace-nowrap text-neutral-600">{patient.birthDate}{patient.age !== null && <span className="ml-1 text-xs text-neutral-500">({patient.age} th)</span>}</TableCell>
-                                            <TableCell className="text-neutral-600">{patient.phone || 'Belum diisi'}</TableCell>
+                                            <TableCell className="text-neutral-600"><div>{patient.phone || 'Telepon belum diisi'}</div><div className="max-w-48 truncate text-xs" title={patient.email ?? undefined}>{patient.email || 'Email belum diisi'}</div></TableCell>
                                             <TableCell className="text-neutral-600">{patient.membership}</TableCell>
                                             <TableCell className="whitespace-nowrap text-neutral-500">{patient.registeredAt}</TableCell>
                                             <TableCell><div className="flex justify-center gap-2"><ActionButton asChild action="detail" label={`Lihat ${patient.name}`}><Link href={patient.viewUrl} /></ActionButton><ActionButton disabledReason="Data ini belum dapat diubah pada tahap pelayanan saat ini." disabled={!patient.editUrl} asChild action="edit" label={`Edit ${patient.name}`}><Link href={patient.editUrl ?? ''} /></ActionButton></div></TableCell>

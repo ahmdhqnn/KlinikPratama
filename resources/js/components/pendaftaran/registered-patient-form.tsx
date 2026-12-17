@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/react';
 import { Check, Search, UserRound, UserRoundPlus, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { VisitFields, type VisitFormValues } from '@/components/pendaftaran/visit-fields';
+import type { NurseCandidate } from '@/components/kunjungan/visit-nurse-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty } from '@/components/ui/empty';
@@ -30,6 +31,7 @@ export interface PatientResult {
     tanggal_lahir_tampil: string | null;
     umur: number | null;
     telepon: string | null;
+    email: string | null;
     eligibilityReason: string | null;
     generalConsentSignedAt?: string | null;
     nik: string | null;
@@ -53,16 +55,18 @@ interface Props {
     initialPatient?: PatientResult | null;
     clinics: Option[];
     clinicServices: { id: number; clinicId: number; name: string }[];
+    nurseCandidates?: NurseCandidate[];
     clinicLocked?: boolean;
     scopedClinicId?: number | null;
     today: string;
     doctorsUrl: string;
+    quotaUrl?: string;
 }
 
-export function RegisteredPatientForm({ clinics, clinicServices, today, doctorsUrl, initialPatient = null, internalReferral, clinicLocked = false, scopedClinicId = null }: Props) {
+export function RegisteredPatientForm({ clinics, clinicServices, nurseCandidates = [], today, doctorsUrl, quotaUrl, initialPatient = null, internalReferral, clinicLocked = false, scopedClinicId = null }: Props) {
     const form = useForm<PatientForm>({
         ...(internalReferral ? { rujukan_internal_id: internalReferral.id } : {}),
-        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', tanggal: today, estimated_arrival_time: '', catatan: '',
+        pasien_id: initialPatient?.id.toString() ?? '', poliklinik_id: (internalReferral?.clinicId ?? scopedClinicId ?? clinics.find((clinic) => clinic.type === 'umum')?.id)?.toString() ?? '', layanan_poli_id: '', dokter_id: '', perawat_1_id: '', perawat_2_id: '', tanggal: today, estimated_arrival_time: '', catatan: '', urgent_registration: '0', urgent_reason: '',
     });
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<PatientResult[]>([]);
@@ -227,11 +231,13 @@ export function RegisteredPatientForm({ clinics, clinicServices, today, doctorsU
                         </CardHeader>
                         <CardContent>
                             <VisitFields
+                                nurseCandidates={nurseCandidates}
                                 clinicServices={clinicServices}
                                 clinics={clinics}
                                 clinicLocked={clinicLocked || Boolean(internalReferral)}
                                 today={today}
                                 doctorsUrl={doctorsUrl}
+                                quotaUrl={quotaUrl}
                                 errors={form.errors}
                                 onChange={(fields) => form.setData((data) => ({ ...data, ...fields }))}
                                 values={form.data}
@@ -256,7 +262,7 @@ export function RegisteredPatientIdentity({ patient }: { patient: PatientResult 
         ['Jenis kelamin', patient.jenis_kelamin === 'L' ? 'Laki-laki' : patient.jenis_kelamin === 'P' ? 'Perempuan' : null],
         ['Tempat, tanggal lahir', [patient.tempat_lahir, patient.tanggal_lahir_tampil || patient.tanggal_lahir].filter(Boolean).join(', ') + (patient.umur === null || patient.umur === undefined ? '' : ` (${patient.umur} tahun)`)],
         ['Golongan darah', patient.golongan_darah],
-        ['Agama', patient.agama], ['Nomor telepon', patient.telepon],
+        ['Agama', patient.agama], ['Nomor telepon', patient.telepon], ['Email pasien', patient.email],
         ['Kepesertaan', patient.membership], ['Unit kerja', patient.unit_kerja], ['Alamat', patient.alamat],
     ];
 

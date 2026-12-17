@@ -32,13 +32,21 @@ export const visitStatusFilterLabels: Record<string, string> = {
     pemeriksaan: 'Menunggu / sedang diperiksa',
 };
 
-export function StatusBadge({ status, reservation = false, pendingReservation = false, context = 'visit', examinationStarted = false, treatmentStarted = false }: { status: string; examinationStarted?: boolean; treatmentStarted?: boolean; reservation?: boolean; pendingReservation?: boolean; context?: 'visit' | 'nurse' | 'pharmacy' }) {
+export function StatusBadge({ status, reservation = false, pendingReservation = false, context = 'visit', examinationStarted = false, treatmentStarted = false, directMedicine = false }: { status: string; examinationStarted?: boolean; treatmentStarted?: boolean; reservation?: boolean; pendingReservation?: boolean; directMedicine?: boolean; context?: 'visit' | 'nurse' | 'pharmacy' }) {
     if (pendingReservation) {
         return <Badge variant="default">Menunggu konfirmasi</Badge>;
     }
 
     if (reservation) {
         return <Badge variant="default">Reservasi</Badge>;
+    }
+
+    if (context === 'visit' && directMedicine && status === 'pemeriksaan') {
+        return <Badge className="justify-center text-center leading-4">Menunggu asesmen obat langsung</Badge>;
+    }
+
+    if (context === 'visit' && directMedicine && status === 'farmasi') {
+        return <Badge className="justify-center text-center leading-4">Menunggu penyerahan obat langsung</Badge>;
     }
 
     if (context === 'visit' && status === 'pemeriksaan' && examinationStarted) {

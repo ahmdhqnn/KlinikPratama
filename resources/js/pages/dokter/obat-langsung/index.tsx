@@ -44,6 +44,16 @@ interface RecordItem {
     printUrl: string | null;
 }
 
+interface DirectVisit {
+    id: number;
+    number: string;
+    date: string;
+    patient: string;
+    medicalRecordNumber: string;
+    service: string;
+    url: string;
+}
+
 type RecordPage = PaginationData & { data: RecordItem[] };
 
 interface Filters {
@@ -59,12 +69,14 @@ export default function DoctorDirectMedicineIndex({
     filters,
     pendingRequests,
     records,
+    directVisits,
 }: {
     stats: { waiting: number; ready: number; dispensedToday: number; myRecommendations: number };
     status?: string;
     filters?: Filters;
     pendingRequests: RecordPage;
     records: RecordPage;
+    directVisits?: PaginationData & { data: DirectVisit[] };
 }) {
     const initialFilters: Filters = {
         search: filters?.search ?? '',
@@ -190,6 +202,22 @@ export default function DoctorDirectMedicineIndex({
                         value={stats.myRecommendations}
                     />
                 </section>
+
+                {directVisits && <DataTableWrapper
+                    title="Kunjungan menunggu asesmen obat langsung"
+                    description="Pasien yang didaftarkan untuk layanan ini langsung dinilai dokter tanpa pengkajian perawat."
+                    pagination={directVisits}
+                >
+                    <Table className="min-w-[680px]">
+                        <TableHeader><TableRow><TableHead>No. kunjungan</TableHead><TableHead>Pasien</TableHead><TableHead>Tanggal</TableHead><TableHead>Layanan</TableHead><TableHead>Aksi</TableHead></TableRow></TableHeader>
+                        <TableBody>{directVisits.data.length ? directVisits.data.map((visit) => <TableRow key={visit.id}>
+                            <TableCell className="whitespace-nowrap font-medium">{visit.number}</TableCell>
+                            <TableCell><span className="font-medium">{visit.patient}</span><span className="block text-xs text-neutral-500">{visit.medicalRecordNumber}</span></TableCell>
+                            <TableCell>{visit.date}</TableCell><TableCell>{visit.service}</TableCell>
+                            <TableCell><Button asChild size="sm"><Link href={visit.url}>Mulai asesmen</Link></Button></TableCell>
+                        </TableRow>) : <TableRow><TableCell colSpan={5}><Empty size="compact" title="Tidak ada kunjungan obat langsung yang menunggu asesmen." /></TableCell></TableRow>}</TableBody>
+                    </Table>
+                </DataTableWrapper>}
 
                 <RecordTable
                     description="Permintaan obat langsung dari apoteker yang menunggu keputusan Anda."

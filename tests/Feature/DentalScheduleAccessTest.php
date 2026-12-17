@@ -66,7 +66,11 @@ class DentalScheduleAccessTest extends TestCase
         $this->freezeTime();
         [$nurse, $clinic, $doctor] = $this->dentalContext();
         $data = ['dokter_id' => $doctor->id, 'poliklinik_id' => $clinic->id];
-        $date = today()->addWeek()->toDateString();
+        $holidayDate = today()->addWeek();
+        while (DB::table('hari_libur_praktik')->whereDate('tanggal', $holidayDate->toDateString())->exists()) {
+            $holidayDate->addDay();
+        }
+        $date = $holidayDate->toDateString();
         $holidayId = DB::table('hari_libur_praktik')->insertGetId(['tanggal' => $date, 'nama' => 'Libur instansi', 'jenis' => 'instansi', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->actingAs(User::factory()->create(['role' => 'admin', 'poliklinik_id' => $clinic->id, 'is_active' => true]))->post(route('pendaftaran.jadwal-praktik.asn'), $data)->assertRedirect()->assertSessionHasNoErrors();

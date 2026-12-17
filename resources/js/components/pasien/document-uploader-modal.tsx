@@ -91,7 +91,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
             issuerPlaceholder: 'Contoh: Disdukcapil / Unit Kepegawaian / Instansi',
             visitEmptyOption: 'Tidak dikaitkan ke kunjungan tertentu (arsip pasien)',
             visitHelper: 'Kosongkan apabila dokumen berlaku umum untuk identitas atau kepesertaan pasien.',
-            notesLabel: 'Keterangan administrasi (opsional)',
+            notesLabel: 'Keterangan administrasi',
             notesPlaceholder: 'Catat nomor dokumen atau keterangan verifikasi secara ringkas.',
         };
     }
@@ -104,7 +104,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
             issuerPlaceholder: 'Contoh: RSUD / Puskesmas / Unit Kepegawaian',
             visitEmptyOption: 'Bukan kunjungan di aplikasi (arsip pasien / fasyankes lain)',
             visitHelper: 'Kosongkan apabila berkas merupakan dokumen identitas atau riwayat dari fasyankes sebelumnya.',
-            notesLabel: 'Keterangan arsip (opsional)',
+            notesLabel: 'Keterangan arsip',
             notesPlaceholder: 'Catat sumber dokumen atau keterangan kelengkapan administrasi secara ringkas.',
         };
     }
@@ -117,7 +117,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
             issuerPlaceholder: 'Contoh: RSGM / Laboratorium Radiologi / Klinik Gigi Sebelumnya',
             visitEmptyOption: 'Bukan kunjungan di aplikasi (RME / riwayat eksternal)',
             visitHelper: 'Kosongkan apabila berkas merupakan RME lama atau hasil penunjang dari fasyankes lain.',
-            notesLabel: 'Catatan klinis (opsional)',
+            notesLabel: 'Catatan klinis',
             notesPlaceholder: 'Catat ringkasan temuan radiologi, elemen gigi terkait, atau konteks klinis secara objektif.',
         };
     }
@@ -129,7 +129,7 @@ function uploadCopyFor(permissions: DocumentPermissions) {
         issuerPlaceholder: 'Contoh: RSUD / Klinik Sebelumnya / Laboratorium Klinik',
         visitEmptyOption: 'Bukan kunjungan di aplikasi (RME / riwayat eksternal)',
         visitHelper: 'Kosongkan apabila berkas merupakan RME lama atau riwayat medis dari fasyankes lain.',
-        notesLabel: 'Catatan klinis (opsional)',
+        notesLabel: 'Catatan klinis',
         notesPlaceholder: 'Catat ringkasan temuan atau keterangan konteks klinis secara ringkas dan objektif.',
     };
 }
@@ -230,7 +230,7 @@ export function DocumentUploadModal({ open, onOpenChange, permissions, defaultCa
                                 value={form.data.issuer_facility}
                             />
                         </Field>
-                        <Field error={form.errors.kunjungan_id} htmlFor={`${idPrefix}-visit`} label="Kaitan kunjungan (opsional)">
+                        <Field error={form.errors.kunjungan_id} htmlFor={`${idPrefix}-visit`} label="Kaitan kunjungan">
                             <Select
                                 id={`${idPrefix}-visit`}
                                 onChange={(event) => form.setData('kunjungan_id', event.target.value)}

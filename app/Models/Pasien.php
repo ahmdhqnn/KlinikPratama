@@ -18,7 +18,7 @@ class Pasien extends Model
         'no_rm', 'nama', 'nik', 'ihs_number', 'nip', 'kepesertaan_id', 'merged_into_pasien_id', 'merged_at', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin',
         'golongan_darah', 'alamat', 'rt', 'rw', 'kelurahan', 'kecamatan',
         'kode_provinsi', 'kode_kabupaten', 'kode_kecamatan', 'kode_kelurahan', 'kode_pos',
-        'telepon', 'pekerjaan', 'pendidikan', 'unit_kerja', 'agama', 'kewarganegaraan', 'no_paspor', 'alasan_tanpa_nik',
+        'telepon', 'email', 'pekerjaan', 'pendidikan', 'unit_kerja', 'agama', 'kewarganegaraan', 'no_paspor', 'alasan_tanpa_nik',
         'status_perkawinan', 'nama_wali', 'nama_ibu', 'telepon_wali', 'riwayat_alergi',
     ];
 

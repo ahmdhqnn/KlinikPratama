@@ -201,6 +201,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
             );
 
         $this->actingAs($nurseUser)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), [
+            'screening_revision' => $visit->fresh()->screening?->revisionToken() ?? 'new',
             'tindakan' => 'kirim',
             'keluhan' => 'Demam dan batuk sejak dua hari lalu',
             'lama_keluhan' => '2 hari',
@@ -344,6 +345,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
 
         // Even if workflow defaults to 'dokter' and payload omits systems, historical systems stay intact
         $this->actingAs($nurseUser)->post(route('pelayanan.screening.store', $visit), [
+            'screening_revision' => $screening->fresh()->revisionToken(),
             'tindakan' => 'draf',
             'keluhan' => 'Sesak napas sejak pagi',
             'general_assessment' => [

@@ -3,13 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\ClinicalAuditRecorder;
+use App\ClinicalSessionSettings;
 use App\ClinicalWorkflowSettings;
+use App\ClinicQuota;
 use App\Models\KlinikSetting;
+use App\Models\Poliklinik;
+use App\SatusehatReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SettingController extends Controller
 {
@@ -17,7 +23,7 @@ class SettingController extends Controller
     {
         $setting = KlinikSetting::first() ?? new KlinikSetting;
         $requestedTab = $request->query('tab');
-        $initialTab = in_array($requestedTab, ['profil', 'alur-klinis'], true) ? $requestedTab : 'profil';
+        $initialTab = in_array($requestedTab, ['profil', 'alur-klinis', 'parameter-sistem', 'cadangan-data', 'satusehat'], true) ? $requestedTab : 'profil';
 
         return Inertia::render('setting/index', [
             'initialTab' => $initialTab,
@@ -42,6 +48,22 @@ class SettingController extends Controller
                 'logoUrl' => $setting->logo ? Storage::disk('public')->url($setting->logo) : null,
             ],
             'clinicalWorkflow' => ClinicalWorkflowSettings::resolve($setting->clinical_workflow),
+            'sessionIdle' => [
+                'configuredMinutes' => $setting->session_idle_minutes,
+                'effectiveMinutes' => ClinicalSessionSettings::minutes(),
+                'defaultMinutes' => ClinicalSessionSettings::defaultMinutes(),
+            ],
+            'backupStatus' => $this->backupStatus(),
+            'satusehatReadiness' => fn () => app(SatusehatReadiness::class)->recent(),
+            'clinicQuotas' => Poliklinik::registrable()->orderBy('nama')->get()->map(fn (Poliklinik $clinic): array => [
+                'id' => $clinic->id,
+                'name' => $clinic->nama,
+                'dailyQuota' => $clinic->daily_quota,
+                'mode' => in_array($clinic->quota_mode, ['warning', 'lock'], true) ? $clinic->quota_mode : 'warning',
+                'urgentOverrideEnabled' => (bool) $clinic->urgent_override_enabled,
+                'urgentReasonRequired' => (bool) $clinic->urgent_reason_required,
+                'activeToday' => app(ClinicQuota::class)->activeCount($clinic->id, today()->toDateString()),
+            ])->all(),
         ]);
     }
 
@@ -131,10 +153,6 @@ class SettingController extends Controller
         ]);
 
         $setting = KlinikSetting::first();
-        if ($setting && $setting->logo) {
-            Storage::disk('public')->delete($setting->logo);
-        }
-
         $path = $request->file('logo')->store('clinic', 'public');
 
         if ($setting) {
@@ -143,6 +161,79 @@ class SettingController extends Controller
             KlinikSetting::create(['nama_klinik' => 'Klinik Pratama Kementerian Pariwisata', 'logo' => $path]);
         }
 
-        return back()->with('success', 'Logo klinik berhasil diperbarui.');
+        return back()->with('success', 'Logo klinik berhasil diperbarui. Logo lama tetap disimpan untuk arsip surat.');
+    }
+
+    public function updateSessionIdle(Request $request, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        $validated = $request->validate(['idle_minutes' => ['nullable', 'integer', 'between:5,120']]);
+        $setting = KlinikSetting::firstOrCreate([], ['nama_klinik' => 'Klinik Pratama Kementerian Pariwisata']);
+        $previous = $setting->session_idle_minutes;
+        $setting->update(['session_idle_minutes' => $validated['idle_minutes'] ?? null]);
+        $auditRecorder->record($request, 'clinic_setting.session_idle_updated', null, null, [
+            'previous_minutes' => $previous,
+            'configured_minutes' => $setting->session_idle_minutes,
+            'effective_minutes' => ClinicalSessionSettings::minutes(),
+        ]);
+
+        return back()->with('success', 'Durasi sesi berhasil disimpan. Nilai baru berlaku pada evaluasi aktivitas berikutnya.');
+    }
+
+    public function updateClinicQuota(Request $request, Poliklinik $poliklinik, ClinicalAuditRecorder $auditRecorder): RedirectResponse
+    {
+        abort_unless($poliklinik->is_active && in_array($poliklinik->jenis, ['umum', 'gigi'], true), 404);
+        $data = $request->validate([
+            'daily_quota' => ['nullable', 'integer', 'between:1,10000'],
+            'quota_mode' => ['required', Rule::in(['warning', 'lock'])],
+            'urgent_override_enabled' => ['required', 'boolean'],
+            'urgent_reason_required' => ['required', 'boolean'],
+        ]);
+        $previous = $poliklinik->only(array_keys($data));
+        $poliklinik->update($data);
+        $auditRecorder->record($request, 'clinic_setting.quota_updated', metadata: [
+            'clinic_id' => $poliklinik->id, 'previous' => $previous, 'current' => $poliklinik->only(array_keys($data)),
+        ]);
+
+        return back()->with('success', "Aturan kuota {$poliklinik->nama} berhasil disimpan. Kunjungan yang sudah terdaftar tetap berlaku.");
+    }
+
+    public function downloadBackup(Request $request, ClinicalAuditRecorder $auditRecorder): StreamedResponse
+    {
+        $status = $this->backupStatus();
+        $name = $status['archive'] ?? null;
+        abort_unless(is_string($name) && preg_match('/^clinical-[A-Za-z0-9-]+\.zip$/D', $name)
+            && Storage::disk(config('clinical_backup.disk'))->exists($name), 404);
+
+        $auditRecorder->record($request, 'clinic_backup.downloaded', metadata: ['archive' => $name]);
+
+        return Storage::disk(config('clinical_backup.disk'))->download($name, $name, [
+            'Content-Type' => 'application/zip',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function backupStatus(): array
+    {
+        try {
+            $disk = Storage::disk(config('clinical_backup.disk'));
+            $last = $disk->exists('last-success.json') ? json_decode($disk->get('last-success.json'), true, flags: JSON_THROW_ON_ERROR) : null;
+            $restore = $disk->exists('last-restore-test.json') ? json_decode($disk->get('last-restore-test.json'), true, flags: JSON_THROW_ON_ERROR) : null;
+            $archive = is_array($last) && is_string($last['archive'] ?? null) && preg_match('/^clinical-[A-Za-z0-9-]+\.zip$/D', $last['archive']) && $disk->exists($last['archive'])
+                ? $last['archive'] : null;
+
+            return [
+                'scheduled' => (bool) config('clinical_backup.enabled'),
+                'archive' => $archive,
+                'lastAt' => is_array($last) ? ($last['at'] ?? null) : null,
+                'localOnly' => is_array($last) ? ($last['local_only'] ?? true) : true,
+                'archiveVerified' => is_array($last) ? ($last['archive_verified'] ?? false) : false,
+                'restoreAt' => is_array($restore) ? ($restore['at'] ?? null) : null,
+                'restoreArchive' => is_array($restore) ? ($restore['archive'] ?? null) : null,
+                'downloadUrl' => $archive ? route('setting.backup.download') : null,
+            ];
+        } catch (\Throwable) {
+            return ['scheduled' => (bool) config('clinical_backup.enabled'), 'archive' => null, 'lastAt' => null, 'localOnly' => true, 'archiveVerified' => false, 'restoreAt' => null, 'restoreArchive' => null, 'downloadUrl' => null];
+        }
     }
 }

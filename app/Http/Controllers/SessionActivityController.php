@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\ClinicalSessionSettings;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +23,8 @@ class SessionActivityController extends Controller
 
         return response()->json([
             'userId' => $request->user()->id,
-            'expiresAt' => ((int) $request->session()->get('clinical_last_activity') + config('clinical_security.idle_minutes') * 60) * 1000,
+            'expiresAt' => ((int) $request->session()->get('clinical_last_activity') + ClinicalSessionSettings::minutes() * 60) * 1000,
+            'idleMinutes' => ClinicalSessionSettings::minutes(),
             'serverNow' => now()->getTimestampMs(),
         ])->header('Cache-Control', 'private, no-store');
     }

@@ -4,6 +4,8 @@ import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
 import { VisitAttachments, type ClinicalAttachment } from '@/components/kunjungan/visit-attachments';
 import { DoctorPatientHeader } from '@/components/pemeriksaan/doctor-patient-header';
 import { NurseAssessmentSummary } from '@/components/pemeriksaan/nurse-assessment-summary';
+import { VisitNursePanel, type NurseAssignment } from '@/components/kunjungan/visit-nurse-panel';
+import type { NurseCandidate } from '@/components/kunjungan/visit-nurse-fields';
 import { NurseImportantNotes } from '@/components/pemeriksaan/nurse-important-notes';
 import { DentalCalculusCoverageDialog } from '@/components/pemeriksaan/dental-calculus-coverage-dialog';
 import { DentalSoftTissueFindingDialog, DentalSoftTissueFindingList, type DentalSoftTissueFindingRecord } from '@/components/pemeriksaan/dental-soft-tissue-findings';
@@ -103,6 +105,7 @@ export interface DentalWorkspaceProps {
         canClaim: boolean;
         screeningSubmitted: boolean;
         screeningRevision?: string | null;
+        nurseAssignments: NurseAssignment[]; nurseAssignmentRevision: string; nurseCandidates: NurseCandidate[];
         dentalEscalationRequired?: boolean;
         doctorId: number | null;
         clinicId: number;
@@ -280,7 +283,7 @@ export function DentalExamWorkspace({
     }, [requestedStep]);
     const [procedureTeeth, setProcedureTeeth] = useRemember<string[]>([], `dental-procedure-teeth:${visit.id}`);
     const [toothSelectionMode, setToothSelectionMode] = useState(false);
-    const [dentalDentition, setDentalDentition] = useState<DentalDentition>('all');
+    const [dentalDentition, setDentalDentition] = useState<DentalDentition>('permanent');
     const [recordedFindingsTab, setRecordedFindingsTab] = useState<'odontogram' | 'soft-tissue'>('odontogram');
     const [softTissueDialogOpen, setSoftTissueDialogOpen] = useState(false);
     const [editingSoftTissueFinding, setEditingSoftTissueFinding] = useState<DentalSoftTissueFindingRecord | null>(null);
@@ -354,6 +357,7 @@ export function DentalExamWorkspace({
         review_performed_procedures: false,
         review_final_plan: false,
         screening_revision: visit.screeningRevision ?? '',
+        nurse_assignment_revision: visit.nurseAssignmentRevision,
         dental_follow_up: visit.examination?.dentalFollowUp ?? (visit.examination?.followUpDate ? 'kontrol' : 'selesai'),
         dental_follow_up_notes: visit.examination?.dentalFollowUpNotes ?? '',
         dental_escalation_decision: '',
@@ -767,6 +771,7 @@ export function DentalExamWorkspace({
                 />}
                 {!hasStarted && incomingReferral}
                 {canStart && <Alert persistent dismissible={false}><AlertTitle>Menunggu pemeriksaan</AlertTitle><AlertDescription>Pengkajian awal sudah selesai. Klik Mulai pemeriksaan saat Anda mulai memeriksa pasien.</AlertDescription></Alert>}
+                {!hasStarted && <VisitNursePanel key={visit.nurseAssignmentRevision} visitId={visit.id} clinicType={visit.clinicType} assignments={visit.nurseAssignments} candidates={visit.nurseCandidates} revision={visit.nurseAssignmentRevision} canEdit={visit.status === 'pemeriksaan' && !visit.canClaim} />}
                 {!hasStarted && nurseReference()}
                 {isFinalized && (
                     <Alert dismissible={false}>
@@ -1522,7 +1527,7 @@ export function DentalExamWorkspace({
                             </div>
                         </section>
 
-                        <section id="section-confirmation" hidden={step !== 3} className="space-y-5 rounded-xl border border-neutral-200 bg-surface p-5 sm:p-6">
+                        <section id="section-confirmation" hidden={step !== 3} className="space-y-5 rounded-2xl bg-surface p-5 sm:p-6">
                             <div className="space-y-1">
                                 <h2 className="text-lg font-semibold">Konfirmasi &amp; Simpan</h2>
                                 <p className="text-sm text-neutral-500">Tinjau kelengkapan pemeriksaan sebelum mengesahkan catatan klinis.</p>
@@ -1533,7 +1538,7 @@ export function DentalExamWorkspace({
                                 </h3>
                                 <div className="grid gap-4 border-t border-neutral-200 pt-4">
                                     <div className="space-y-2">
-                                        <span id="dental-followup-label" className="text-sm font-medium text-neutral-900">
+                                        <span id="dental-followup-label" className="block text-sm font-medium text-neutral-900">
                                             Pilihan tindak lanjut
                                         </span>
                                         <div role="group" aria-labelledby="dental-followup-label" className="flex flex-wrap gap-2">
@@ -1749,6 +1754,8 @@ export function DentalExamWorkspace({
                                             .join('\n'),
                                     ],
                                     ['Dokter pemeriksa', examinerName || auth?.user?.name],
+                                    ['Perawat 1', visit.nurseAssignments?.find((item) => item.slot === 1)?.name ?? 'Belum ditugaskan'],
+                                    ['Perawat 2', visit.nurseAssignments?.find((item) => item.slot === 2)?.name ?? 'Tidak ada'],
                                 ].map(([label, value]) => (
                                     <div key={label} className="min-w-0 border-t border-neutral-200 pt-3">
                                         <dt className="font-semibold">{label}</dt>

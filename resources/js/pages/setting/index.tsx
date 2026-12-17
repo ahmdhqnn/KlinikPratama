@@ -3,11 +3,14 @@ import {
     Activity,
     Building2,
     ClipboardCheck,
+    Database,
+    Download,
     ImagePlus,
     Lock,
     RotateCcw,
     Save,
     ShieldCheck,
+    Radio,
     SlidersHorizontal,
     Stethoscope,
 } from 'lucide-react';
@@ -16,6 +19,7 @@ import { Attachment } from '@/components/ui/attachment';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { FormActionFooter } from '@/components/ui/form-action-footer';
 import { Input } from '@/components/ui/input';
@@ -33,7 +37,7 @@ import {
 } from '@/lib/clinical-workflow';
 
 interface Props {
-    initialTab?: 'profil' | 'alur-klinis';
+    initialTab?: 'profil' | 'alur-klinis' | 'parameter-sistem' | 'cadangan-data' | 'satusehat';
     setting: {
         namaKlinik: string;
         kodeFasyankes?: string;
@@ -55,6 +59,10 @@ interface Props {
         logoUrl: string | null;
     };
     clinicalWorkflow?: Partial<ClinicalWorkflowConfig>;
+    sessionIdle: { configuredMinutes: number | null; effectiveMinutes: number; defaultMinutes: number };
+    backupStatus: { scheduled: boolean; archive: string | null; lastAt: string | null; localOnly: boolean; archiveVerified: boolean; restoreAt: string | null; restoreArchive: string | null; downloadUrl: string | null };
+    clinicQuotas: Array<{ id: number; name: string; dailyQuota: number | null; mode: 'warning' | 'lock'; urgentOverrideEnabled: boolean; urgentReasonRequired: boolean; activeToday: number }>;
+    satusehatReadiness?: Array<{ number: string; date: string | null; encounter: string; condition: string; observation: string }>;
 }
 
 const roleOptions: Array<[RoleAssignment, string]> = [
@@ -79,8 +87,8 @@ const anthropometryOptions: Array<[AnthropometryMode, string]> = [
     ['lengkap', 'Hanya tampil di mode Lengkap'],
 ];
 
-export default function ClinicSettings({ initialTab = 'profil', setting, clinicalWorkflow }: Props) {
-    const [activeTab, setActiveTab] = useState<'profil' | 'alur-klinis'>(initialTab);
+export default function ClinicSettings({ initialTab = 'profil', setting, clinicalWorkflow, sessionIdle, backupStatus, clinicQuotas, satusehatReadiness = [] }: Props) {
+    const [activeTab, setActiveTab] = useState<'profil' | 'alur-klinis' | 'parameter-sistem' | 'cadangan-data' | 'satusehat'>(initialTab);
     const [logoInputKey, setLogoInputKey] = useState(0);
 
     const resolvedWorkflow = resolveClinicalWorkflow(clinicalWorkflow, defaultClinicalWorkflow);
@@ -109,10 +117,12 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
         clinical_workflow: { ...resolvedWorkflow },
     });
 
+    const sessionForm = useForm({ idle_minutes: sessionIdle.configuredMinutes?.toString() ?? '' });
+
     const logo = useForm<{ logo: File | null }>({ logo: null });
 
     function handleTabChange(nextTab: string) {
-        const validTab: 'profil' | 'alur-klinis' = nextTab === 'alur-klinis' ? 'alur-klinis' : 'profil';
+        const validTab: 'profil' | 'alur-klinis' | 'parameter-sistem' | 'cadangan-data' | 'satusehat' = nextTab === 'alur-klinis' || nextTab === 'parameter-sistem' || nextTab === 'cadangan-data' || nextTab === 'satusehat' ? nextTab : 'profil';
         setActiveTab(validTab);
         if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);
@@ -138,6 +148,14 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
         workflowForm.put('/setting/alur-klinis', {
             preserveScroll: true,
             onSuccess: () => workflowForm.setDefaults(workflowForm.data),
+        });
+    }
+
+    function saveSession(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        sessionForm.put('/setting/sesi', {
+            preserveScroll: true,
+            onSuccess: () => sessionForm.setDefaults(sessionForm.data),
         });
     }
 
@@ -178,12 +196,12 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
             <div className="space-y-6">
                 <PageHeaderWithActions
                     eyebrow="Konfigurasi aplikasi"
-                    subtitle="Kelola profil fasyankes, identitas persuratan resmi, serta pembagian bagian pengkajian awal dan pemeriksaan klinis antar peran."
+                    subtitle="Kelola profil fasyankes, identitas persuratan resmi, alur klinis, dan parameter sistem."
                     title="Pengaturan klinik"
                 />
 
                 <Tabs className="space-y-6" onValueChange={handleTabChange} value={activeTab}>
-                    <TabsList aria-label="Kategori pengaturan klinik" className="w-full justify-start border-b border-neutral-200 bg-transparent px-0">
+                    <TabsList aria-label="Kategori pengaturan klinik" className="w-full justify-start overflow-x-auto border-b border-neutral-200 bg-transparent px-0">
                         <TabsTrigger className="gap-2 px-4 py-3" value="profil">
                             <Building2 aria-hidden="true" className="size-4" />
                             Profil klinik
@@ -192,7 +210,39 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                             <SlidersHorizontal aria-hidden="true" className="size-4" />
                             Pengkajian & pemeriksaan
                         </TabsTrigger>
+                        <TabsTrigger className="gap-2 px-4 py-3" value="parameter-sistem">
+                            <Activity aria-hidden="true" className="size-4" />
+                            Parameter sistem
+                        </TabsTrigger>
+                        <TabsTrigger className="gap-2 px-4 py-3" value="cadangan-data">
+                            <Database aria-hidden="true" className="size-4" />
+                            Cadangan data
+                        </TabsTrigger>
+                        <TabsTrigger className="gap-2 px-4 py-3" value="satusehat">
+                            <Radio aria-hidden="true" className="size-4" />
+                            Kesiapan SATUSEHAT
+                        </TabsTrigger>
                     </TabsList>
+
+                    <TabsContent className="space-y-6" value="satusehat">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Kesiapan data lokal SATUSEHAT</CardTitle>
+                                <CardDescription className="mt-1">Memeriksa 20 kunjungan terbaru untuk persetujuan, finalisasi, dan referensi dasar. Pengiriman Encounter, Condition, dan Observation belum diaktifkan; status ini bukan bukti data diterima Kemenkes.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                                {satusehatReadiness.length === 0 && <p className="text-sm text-neutral-600">Belum ada kunjungan untuk ditinjau.</p>}
+                                {satusehatReadiness.map((item) => <div key={item.number} className="rounded-xl border border-neutral-200 p-4 text-sm">
+                                    <p className="font-medium">{item.number} · {item.date ?? 'Tanggal belum tersedia'}</p>
+                                    <dl className="mt-3 grid gap-2 md:grid-cols-3">
+                                        <div><dt className="font-medium">Encounter</dt><dd className="mt-1 text-neutral-600">{item.encounter}</dd></div>
+                                        <div><dt className="font-medium">Condition</dt><dd className="mt-1 text-neutral-600">{item.condition}</dd></div>
+                                        <div><dt className="font-medium">Observation</dt><dd className="mt-1 text-neutral-600">{item.observation}</dd></div>
+                                    </dl>
+                                </div>)}
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
 
                     <TabsContent className="space-y-6" value="profil">
                         <Card>
@@ -308,6 +358,95 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                 </form>
                             </CardContent>
                         </Card>
+                    </TabsContent>
+
+                    <TabsContent className="space-y-6" value="cadangan-data">
+                        <Card>
+                            <CardHeader className="border-b border-neutral-100">
+                                <div className="flex items-start gap-3">
+                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><Database className="size-5" /></span>
+                                    <div>
+                                        <CardTitle>Status cadangan data</CardTitle>
+                                        <CardDescription className="mt-1">Cadangan terenkripsi mencakup database, berkas klinis privat, dan logo klinik yang masih tersimpan. Uji restore PostgreSQL dilakukan pada database terpisah.</CardDescription>
+                                    </div>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="space-y-5 p-5 sm:p-6">
+                                <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                                    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+                                        <dt className="font-semibold text-neutral-900">Jadwal backup</dt>
+                                        <dd className="mt-1 text-neutral-600">{backupStatus.scheduled ? 'Aktif pada konfigurasi aplikasi' : 'Belum diaktifkan pada konfigurasi aplikasi'}</dd>
+                                    </div>
+                                    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+                                        <dt className="font-semibold text-neutral-900">Arsip terakhir</dt>
+                                        <dd className="mt-1 text-neutral-600">{formatTimestamp(backupStatus.lastAt)} · {backupStatus.localOnly ? 'Checkpoint lokal' : 'Lokasi off-site terkonfirmasi'}</dd>
+                                    </div>
+                                    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+                                        <dt className="font-semibold text-neutral-900">Pemeriksaan arsip</dt>
+                                        <dd className="mt-1 text-neutral-600">{backupStatus.archiveVerified ? 'Checksum dan format arsip lulus' : 'Belum ada bukti pemeriksaan arsip'}</dd>
+                                    </div>
+                                    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+                                        <dt className="font-semibold text-neutral-900">Uji restore terpisah</dt>
+                                        <dd className="mt-1 text-neutral-600">{backupStatus.restoreAt ? `${formatTimestamp(backupStatus.restoreAt)} · ${backupStatus.restoreArchive === backupStatus.archive ? 'Arsip terakhir' : 'Arsip sebelumnya'}` : 'Belum ada bukti uji restore PostgreSQL'}</dd>
+                                    </div>
+                                </dl>
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4">
+                                    <p className="max-w-xl text-xs leading-5 text-neutral-600">Unduhan hanya berisi arsip terenkripsi. Kunci pemulihan disimpan dan diserahkan secara terpisah.</p>
+                                    {backupStatus.downloadUrl && <Button asChild variant="secondary"><a href={backupStatus.downloadUrl}><Download className="size-4" />Unduh arsip terakhir</a></Button>}
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
+                    <TabsContent className="space-y-6" value="parameter-sistem">
+                        <form className="space-y-6" onSubmit={saveSession}>
+                            <Card>
+                                <CardHeader className="border-b border-neutral-100">
+                                    <div className="flex items-start gap-3">
+                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><ShieldCheck className="size-5" /></span>
+                                        <div>
+                                            <CardTitle>Keamanan sesi</CardTitle>
+                                            <CardDescription className="mt-1">Durasi tanpa aktivitas berlaku pada evaluasi sesi aktif dan permintaan berikutnya. Server menentukan kapan sesi berakhir.</CardDescription>
+                                        </div>
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="p-5 sm:p-6">
+                                    <WorkflowSettingRow
+                                        title="Batas waktu tanpa aktivitas"
+                                        description={`Nilai efektif saat ini ${sessionIdle.effectiveMinutes} menit. Kosongkan untuk memakai default konfigurasi ${sessionIdle.defaultMinutes} menit. Aktivitas otomatis tidak memperpanjang sesi.`}
+                                        htmlFor="session-idle-minutes"
+                                        error={sessionForm.errors.idle_minutes}
+                                    >
+                                        <Input
+                                            id="session-idle-minutes"
+                                            type="number"
+                                            min={5}
+                                            max={120}
+                                            step={1}
+                                            inputMode="numeric"
+                                            placeholder={`Default ${sessionIdle.defaultMinutes} menit`}
+                                            value={sessionForm.data.idle_minutes}
+                                            onChange={(event) => sessionForm.setData('idle_minutes', event.target.value)}
+                                        />
+                                        <p className="text-xs text-neutral-600">Rentang yang diizinkan: 5–120 menit.</p>
+                                    </WorkflowSettingRow>
+                                </CardContent>
+                            </Card>
+                            <FormActionFooter>
+                                {sessionForm.isDirty && <span className="mr-auto text-xs font-medium text-amber-700" role="status">Perubahan pengaturan belum disimpan.</span>}
+                                <Button disabled={sessionForm.processing} type="submit">
+                                    <Save className="size-4" />
+                                    {sessionForm.processing ? 'Menyimpan…' : 'Simpan batas sesi'}
+                                </Button>
+                            </FormActionFooter>
+                        </form>
+                        <div className="space-y-4">
+                            <div>
+                                <h2 className="text-base font-semibold text-neutral-900">Kapasitas harian poli</h2>
+                                <p className="mt-1 text-sm leading-6 text-neutral-600">Tanpa angka batas, pendaftaran tetap tidak dibatasi. Kunjungan selesai tetap memakai kapasitas hari itu; reservasi kontrol baru dihitung setelah dikonfirmasi.</p>
+                            </div>
+                            {clinicQuotas.map((clinic) => <QuotaCard key={clinic.id} clinic={clinic} />)}
+                        </div>
                     </TabsContent>
 
                     <TabsContent className="space-y-6" value="alur-klinis">
@@ -745,6 +884,57 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
             </div>
         </>
     );
+}
+
+function formatTimestamp(value: string | null): string {
+    if (!value) return 'Belum tersedia';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Waktu tidak valid' : date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function QuotaCard({ clinic }: { clinic: Props['clinicQuotas'][number] }) {
+    const form = useForm({
+        daily_quota: clinic.dailyQuota?.toString() ?? '',
+        quota_mode: clinic.mode,
+        urgent_override_enabled: clinic.urgentOverrideEnabled,
+        urgent_reason_required: clinic.urgentReasonRequired,
+    });
+    const errors = form.errors as Record<string, string | undefined>;
+
+    return <Card>
+        <CardHeader className="border-b border-neutral-100">
+            <CardTitle>{clinic.name}</CardTitle>
+            <CardDescription className="mt-1">{clinic.activeToday} kunjungan aktif atau selesai tercatat hari ini. Perubahan batas tidak membatalkan kunjungan yang sudah terdaftar.</CardDescription>
+        </CardHeader>
+        <CardContent className="p-5 sm:p-6">
+            <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); form.put(`/setting/kuota/${clinic.id}`, { preserveScroll: true, onSuccess: () => form.setDefaults(form.data) }); }}>
+                <WorkflowSettingRow title="Batas kunjungan harian" description="Kosongkan untuk tanpa batas. Kapasitas dihitung per poli dan tanggal kunjungan." htmlFor={`quota-${clinic.id}`} error={errors.daily_quota}>
+                    <Input id={`quota-${clinic.id}`} type="number" min={1} max={10000} step={1} inputMode="numeric" placeholder="Tidak dibatasi" value={form.data.daily_quota} onChange={(event) => form.setData('daily_quota', event.target.value)} />
+                </WorkflowSettingRow>
+                <WorkflowSettingRow title="Saat kuota penuh" description="Mode peringatan tetap mengizinkan pendaftaran. Mode penguncian menolak kunjungan baru kecuali pengecualian urgent diizinkan." htmlFor={`quota-mode-${clinic.id}`} error={errors.quota_mode}>
+                    <Select id={`quota-mode-${clinic.id}`} value={form.data.quota_mode} onChange={(event) => form.setData('quota_mode', event.target.value as 'warning' | 'lock')}>
+                        <option value="warning">Peringatan</option>
+                        <option value="lock">Penguncian</option>
+                    </Select>
+                </WorkflowSettingRow>
+                <div className="space-y-3 border-t border-neutral-200 pt-4">
+                    <label className="flex items-start gap-3 text-sm text-neutral-800">
+                        <Checkbox checked={form.data.urgent_override_enabled} onCheckedChange={(checked) => form.setData('urgent_override_enabled', checked === true)} />
+                        <span><span className="font-semibold">Izinkan urgent melewati kuota penuh</span><span className="mt-1 block text-xs leading-5 text-neutral-600">Hanya petugas berwenang. Penanda ini tidak menggantikan triase saat screening.</span></span>
+                    </label>
+                    <label className="flex items-start gap-3 text-sm text-neutral-800">
+                        <Checkbox checked={form.data.urgent_reason_required} onCheckedChange={(checked) => form.setData('urgent_reason_required', checked === true)} />
+                        <span><span className="font-semibold">Wajibkan alasan urgent</span><span className="mt-1 block text-xs leading-5 text-neutral-600">Alasan dan pelaku disimpan pada kunjungan serta jejak audit.</span></span>
+                    </label>
+                    {(errors.urgent_override_enabled || errors.urgent_reason_required) && <p className="text-xs font-medium text-red-600" role="alert">{errors.urgent_override_enabled || errors.urgent_reason_required}</p>}
+                </div>
+                <FormActionFooter>
+                    {form.isDirty && <span className="mr-auto text-xs font-medium text-amber-700" role="status">Perubahan pengaturan belum disimpan.</span>}
+                    <Button disabled={form.processing} type="submit"><Save className="size-4" />{form.processing ? 'Menyimpan…' : `Simpan kuota ${clinic.name}`}</Button>
+                </FormActionFooter>
+            </form>
+        </CardContent>
+    </Card>;
 }
 
 function WorkflowSettingRow({

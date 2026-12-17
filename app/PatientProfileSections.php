@@ -226,12 +226,14 @@ final class PatientProfileSections
             'time' => $visit->arrived_at?->format('H:i'),
             'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
             'room' => $visit->ruangPoli?->nama,
-            'complaint' => $canSeeClinical ? ($visit->screening?->keluhan ?: $visit->pemeriksaan?->anamnesis) : null,
+            'complaint' => $canSeeClinical ? ($visit->isDirectMedicine() && ! $visit->pemeriksaan
+                ? $visit->direct_medicine_note : ($visit->screening?->keluhan ?: $visit->pemeriksaan?->anamnesis)) : null,
             'visitType' => $visit->kontrol_asal_id
                 ? 'Kontrol'
                 : ($visit->rujukan_internal_id ? 'Rujukan internal' : ($visit->jenis_pasien === 'baru' ? 'Baru' : 'Lama')),
             'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
             'status' => $visit->status,
+            'directMedicine' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
             'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             'isReservation' => $visit->status === 'menunggu' && ($visit->isPendingReservation() || $visit->tanggal?->isFuture()),
             'recordSummary' => match ($section) {

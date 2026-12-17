@@ -141,7 +141,7 @@ export default function DirectDispensing({
                                 />
                             </Field>
 
-                            <Field error={form.errors.dokter_id} htmlFor="direct-doctor" label="Dokter tujuan (opsional)">
+                            <Field error={form.errors.dokter_id} htmlFor="direct-doctor" label="Dokter tujuan">
                                 <Select
                                     id="direct-doctor"
                                     onChange={(event) => form.setData('dokter_id', event.target.value)}

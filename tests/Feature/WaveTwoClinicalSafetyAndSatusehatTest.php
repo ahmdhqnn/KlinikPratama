@@ -20,11 +20,13 @@ use App\PharmacyClinicalReviewService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\PostsScreeningWithRevision;
 use Tests\TestCase;
 
 class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
 {
     use RefreshDatabase;
+    use PostsScreeningWithRevision;
 
     public function test_physiological_bounds_numeric_triage_bmi_and_dental_hypertension_alert(): void
     {
@@ -230,8 +232,9 @@ class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
             'review_final_plan' => true,
             'review_nursing_assessment' => true,
             'screening_revision' => $visit->fresh()->screening->revisionToken(),
+            'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($visit),
             'signature_password' => 'password',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->actingAs($pharmacyUser)->get(route('pelayanan.farmasi.show', $visit))
             ->assertInertia(fn (Assert $page) => $page

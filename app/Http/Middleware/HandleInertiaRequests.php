@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\ClinicalSessionSettings;
 use App\ClinicalWorkflowSettings;
 use App\ClinicScopeResolver;
 use App\DoctorAccessService;
@@ -57,8 +58,8 @@ class HandleInertiaRequests extends Middleware
             'sessionSecurity' => $user ? [
                 'userId' => $user->id,
                 'serverNow' => now()->getTimestampMs(),
-                'expiresAt' => ((int) $request->session()->get('clinical_last_activity', now()->timestamp) + config('clinical_security.idle_minutes') * 60) * 1000,
-                'idleMinutes' => config('clinical_security.idle_minutes'),
+                'expiresAt' => ((int) $request->session()->get('clinical_last_activity', now()->timestamp) + ClinicalSessionSettings::minutes() * 60) * 1000,
+                'idleMinutes' => ClinicalSessionSettings::minutes(),
                 'mustChangePassword' => (bool) $user->must_change_password,
             ] : null,
             'adminQueues' => fn (): ?array => $this->adminQueues($request),
@@ -114,7 +115,8 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...$counts,
-            'examinations' => $dueVisits->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
+            'examinations' => $dueVisits->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
+                ->whereDoesntHave('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->count(),
             'handovers' => $this->pendingHandovers($clinicId),
         ];
     }
@@ -225,17 +227,30 @@ class HandleInertiaRequests extends Middleware
 
         $pending = FarmasiMandiri::query()->forClinic((int) $doctor->poliklinik_id)->waitingVerification()
             ->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $doctor->id));
+        $directVisits = Kunjungan::query()->where('poliklinik_id', $doctor->poliklinik_id)
+            ->where('dokter_id', $doctor->id)->whereDate('tanggal', '<=', today()->toDateString())
+            ->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
+            ->whereHas('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']));
 
         return [
             'examinations' => app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
-                ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')->count(),
-            'directMedicinePending' => (clone $pending)->count(),
-            'notifications' => (clone $pending)->with('obat:id,nama')->latest('created_at')->limit(5)->get()
+                ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
+                ->whereDoesntHave('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->count(),
+            'directMedicinePending' => (clone $pending)->count() + (clone $directVisits)->count(),
+            'notifications' => array_slice([
+                ...(clone $directVisits)->with('pasien:id,nama')->orderBy('tanggal')->limit(5)->get()
+                    ->map(fn (Kunjungan $visit): array => [
+                        'key' => 'direct-visit:'.$visit->id, 'kind' => 'verification', 'title' => 'Asesmen obat langsung',
+                        'description' => $visit->pasien?->nama ?? $visit->no_kunjungan, 'actionLabel' => 'Mulai asesmen',
+                        'url' => route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]),
+                    ])->all(),
+                ...(clone $pending)->with('obat:id,nama')->latest('created_at')->limit(5)->get()
                 ->map(fn (FarmasiMandiri $item): array => [
                     'key' => 'verify:'.$item->id, 'kind' => 'verification', 'title' => 'Permintaan obat langsung',
                     'description' => $item->obat?->nama ?? 'Obat menunggu verifikasi', 'actionLabel' => 'Verifikasi',
                     'url' => route('dokter.obat-langsung.index', ['highlight' => $item->id]),
                 ])->all(),
+            ], 0, 5),
         ];
     }
 

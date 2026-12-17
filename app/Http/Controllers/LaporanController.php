@@ -71,6 +71,7 @@ class LaporanController extends Controller
                 'doctor' => $visit->dokter?->nama,
                 'unit' => $visit->unit_kerja ?? 'Belum dicatat',
                 'status' => $visit->status,
+                'directMedicine' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
                 'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
             ]),
         ]);

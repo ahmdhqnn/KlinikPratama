@@ -41,9 +41,12 @@ class DokterDashboardController extends Controller
 
         $kunjunganHariIni = (clone $base)->whereDate('tanggal', $today)->count();
         $menungguPemeriksaan = (clone $base)->whereDate('tanggal', $today)
-            ->where('status', 'pemeriksaan')->count();
-        $selesaiHariIni = (clone $base)->whereDate('tanggal', $today)
-            ->whereIn('status', Kunjungan::POST_EXAMINATION_STATUSES)->count();
+            ->where('status', 'pemeriksaan')
+            ->where(fn (Builder $query) => $query->whereDoesntHave('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->orWhereHas('pemeriksaan'))->count();
+        $selesaiHariIni = (clone $base)->whereDate('tanggal', $today)->where('status', 'selesai')->count();
+        $pendingDirectVisits = (clone $base)->whereDate('tanggal', '<=', $today)->where('status', 'pemeriksaan')
+            ->whereHas('layananPoli', fn (Builder $query) => $query->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+            ->whereDoesntHave('pemeriksaan')->count();
         $jadwalHariIni = $this->schedule->doctorSchedule($dokterId, $today);
         $totalKunjungan = $this->doctorVisits()->count();
 
@@ -57,6 +60,7 @@ class DokterDashboardController extends Controller
             ->withQueryString();
 
         return Inertia::render('dokter/dashboard', [
+            'pendingDirectVisits' => $pendingDirectVisits,
             'pendingDirectMedicines' => FarmasiMandiri::query()->forClinic(app(ClinicScopeResolver::class)->requireClinicId(auth()->user()))
                 ->waitingVerification()->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $dokterId))->count(),
             'followUp' => [...app(VisitOverviewService::class)->summarize(Kunjungan::query()->where('dokter_id', $dokterId)), 'href' => route('dokter.janji-kunjungan')],
@@ -75,22 +79,26 @@ class DokterDashboardController extends Controller
                     'medicalRecordNumber' => $visit->pasien->no_rm,
                     'clinic' => $visit->poliklinik->nama, 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'status' => $visit->status,
+                    'directMedicineVisit' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
                     'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                     'pendingReservation' => $visit->isPendingReservation(),
                     'isReservation' => $visit->tanggal->isFuture() && $visit->status === 'menunggu',
                     'triage' => $visit->screening?->kesimpulan_triase,
                     'priority' => $visit->screening?->prioritas_layanan,
-                    'actionUrl' => route('pelayanan.pemeriksaan.show', $visit),
+                    'actionUrl' => $visit->isDirectMedicine() && ! $visit->pemeriksaan
+                        ? ($visit->status === 'pemeriksaan' ? route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]) : route('dokter.obat-langsung.index'))
+                        : route('pelayanan.pemeriksaan.show', $visit),
                     'recordUrl' => $visit->pasien->doctor_can_access_record ? route('pelayanan.pasien.rekam-medis', $visit->pasien) : null,
-                    'directMedicineUrl' => route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]),
+                    'directMedicineUrl' => $visit->isDirectMedicine() ? null : route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]),
                     'actionLabel' => match (true) {
+                        $visit->isDirectMedicine() && ! $visit->pemeriksaan => $visit->status === 'pemeriksaan' ? 'Asesmen obat langsung' : 'Tinjau obat langsung',
                         ! $visit->canOpenExamination() => 'Pemeriksaan dokter',
                         $visit->status !== 'pemeriksaan' => 'Tinjau pemeriksaan',
                         $visit->pemeriksaan?->started_at !== null => 'Lanjutkan pemeriksaan',
                         default => 'Mulai pemeriksaan',
                     },
-                    'actionType' => 'examination',
-                    'actionDisabled' => ! $visit->canOpenExamination(),
+                    'actionType' => $visit->isDirectMedicine() && ! $visit->pemeriksaan ? 'pharmacy' : 'examination',
+                    'actionDisabled' => $visit->isDirectMedicine() && ! $visit->pemeriksaan ? false : ! $visit->canOpenExamination(),
                     'actionDisabledReason' => match (true) {
                         $visit->status === 'batal' => 'Kunjungan telah dibatalkan.',
                         $visit->isPendingReservation() => 'Reservasi masih menunggu konfirmasi pendaftaran.',
@@ -177,6 +185,7 @@ class DokterDashboardController extends Controller
                     'clinic' => $visit->poliklinik?->nama ?? 'Poliklinik tidak tersedia', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'status' => $visit->status,
                     'doctor' => $isAdmin ? $visit->pemeriksaan?->dokter?->nama : null,
+                    'directMedicineVisit' => $visit->isDirectMedicine() && ! $visit->pemeriksaan,
                     'diagnoses' => ($visit->pemeriksaan?->signed_at && $visit->pemeriksaan->clinicalNoteVersions->isNotEmpty()
                         ? collect($visit->pemeriksaan->clinicalNoteVersions->sortByDesc('version')->first()->payload['diagnoses'] ?? [])
                             ->map(fn (array $d): string => trim((! empty($d['code']) ? $d['code'].' - ' : '').($d['name'] ?? '')))
@@ -188,10 +197,15 @@ class DokterDashboardController extends Controller
                     'isReservation' => $visit->tanggal->isFuture() && $visit->status === 'menunggu',
                     'triage' => $visit->screening?->kesimpulan_triase,
                     'priority' => $visit->screening?->prioritas_layanan,
-                    'examinationUrl' => $visit->pasien && $visit->poliklinik ? route('pelayanan.pemeriksaan.show', $visit) : null,
-                    'canExamine' => $visit->canOpenExamination(),
+                    'examinationUrl' => $visit->pasien && $visit->poliklinik
+                        ? ($visit->isDirectMedicine() && ! $visit->pemeriksaan && ! $isAdmin
+                            ? ($visit->status === 'pemeriksaan' ? route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]) : route('dokter.obat-langsung.index'))
+                            : route('pelayanan.pemeriksaan.show', $visit)) : null,
+                    'canExamine' => $visit->isDirectMedicine() && ! $visit->pemeriksaan && ! $isAdmin
+                        ? true : $visit->canOpenExamination(),
                     'recordUrl' => $visit->pasien ? route('pelayanan.pasien.rekam-medis', $visit->pasien_id) : null,
-                    'directMedicineUrl' => ! $isAdmin && $visit->pasien ? route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]) : null,
+                    'directMedicineUrl' => ! $isAdmin && $visit->pasien && ! $visit->isDirectMedicine()
+                        ? route('dokter.obat-langsung.create', ['pasien_id' => $visit->pasien_id]) : null,
                     'letterUrl' => $isAdmin || ! $visit->pasien || ! $visit->poliklinik ? null : $this->letterUrl($visit, $notes),
                 ])->values(),
                 'currentPage' => $kunjungan->currentPage(),

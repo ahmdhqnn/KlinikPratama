@@ -6,6 +6,8 @@ use App\DirectMedicineWorkflowService;
 use App\Models\DepoObat;
 use App\Models\FarmasiMandiri;
 use App\Models\Kepesertaan;
+use App\Models\Kunjungan;
+use App\Models\LayananPoli;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -22,6 +24,84 @@ use Tests\TestCase;
 class FarmasiDirectMedicineFlowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_registered_direct_visit_uses_doctor_medicine_queue_then_pharmacist_handover(): void
+    {
+        [$pharmacist, $doctor, $doctorNakes, $patient, $medicine] = $this->context();
+        $visit = $this->directVisit($doctorNakes, $patient);
+
+        $this->actingAs($doctor)->get(route('dokter.obat-langsung.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('directVisits.total', 1));
+        $this->get(route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('visit.id', $visit->id)
+                ->where('initialPatient.id', $patient->id));
+        $this->get(route('pelayanan.pasien.show', $patient))
+            ->assertInertia(fn (Assert $page) => $page->where('directMedicineUrl', route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id])));
+        $recommendation = [
+            'request_key' => (string) Str::uuid(),
+            'kunjungan_id' => $visit->id, 'pasien_id' => $patient->id,
+            'obat_id' => $medicine->id, 'jumlah' => 2, 'aturan_pakai' => 'Satu tablet sehari',
+            'doctor_notes' => 'Obat diberikan sesuai indikasi setelah penilaian klinis.',
+            'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
+        ];
+        $this->post(route('dokter.obat-langsung.store'), $recommendation)->assertSessionHasNoErrors();
+        $this->post(route('dokter.obat-langsung.store'), $recommendation)->assertSessionHasNoErrors();
+
+        $record = FarmasiMandiri::sole();
+        $this->assertSame($visit->id, $record->kunjungan_id);
+        $this->assertSame('farmasi', $visit->fresh()->status);
+        $this->assertSame('recommended', $visit->fresh()->direct_medicine_decision);
+        $this->assertNull($visit->fresh()->pemeriksaan);
+        $this->get(route('pelayanan.pasien.show', $patient))
+            ->assertInertia(fn (Assert $page) => $page->where('directMedicineUrl', route('dokter.obat-langsung.index')));
+        $this->get(route('pelayanan.pasien.rekam-medis', $patient))
+            ->assertInertia(fn (Assert $page) => $page->where('visits.0.directMedicine.medicine', 'Obat Uji'));
+
+        $this->actingAs($pharmacist)->get(route('pelayanan.farmasi.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('todayVisits.total', 0));
+        $this->get(route('pelayanan.farmasi.show', $visit))->assertNotFound();
+        $this->post(route('farmasi.pemberian-obat.handover', $record), $this->handoverData())
+            ->assertSessionHasNoErrors();
+        $this->assertSame('selesai', $visit->fresh()->status);
+        $this->assertNotNull($visit->fresh()->finished_at);
+        $this->assertSame(6, (int) $medicine->fresh()->stok);
+        $this->assertDatabaseHas('clinical_audit_events', [
+            'action' => 'pharmacy.direct_dispensed', 'kunjungan_id' => $visit->id,
+        ]);
+    }
+
+    public function test_registered_direct_visit_rejects_wrong_patient_and_can_be_reassessed_after_cancellation(): void
+    {
+        [$pharmacist, $doctor, $doctorNakes, $patient, $medicine] = $this->context();
+        $visit = $this->directVisit($doctorNakes, $patient);
+        $otherPatient = Pasien::create(['no_rm' => 'FLOW-OTHER', 'nama' => 'Pasien Lain']);
+        $payload = [
+            'kunjungan_id' => $visit->id, 'pasien_id' => $patient->id,
+            'obat_id' => $medicine->id, 'jumlah' => 1, 'aturan_pakai' => 'Satu tablet sehari',
+            'doctor_notes' => 'Sesuai indikasi setelah asesmen dokter.',
+            'doctor_clinical_checked' => true, 'doctor_counseling_given' => true,
+        ];
+
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.store'), $this->requestData($patient, $medicine))
+            ->assertSessionHasErrors('pasien_id');
+        $this->actingAs($doctor)->post(route('dokter.obat-langsung.store'), collect($payload)->except('kunjungan_id')->all())
+            ->assertSessionHasErrors('pasien_id');
+        $this->actingAs($doctor)->post(route('dokter.obat-langsung.store'), [
+            ...$payload, 'pasien_id' => $otherPatient->id,
+        ])->assertForbidden();
+        $this->post(route('dokter.obat-langsung.store'), [...$payload, 'doctor_notes' => ''])
+            ->assertSessionHasErrors('doctor_notes');
+        $this->post(route('dokter.obat-langsung.store'), $payload)->assertSessionHasNoErrors();
+        $record = FarmasiMandiri::sole();
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.cancel', $record), [
+            'rejection_reason' => 'Rekomendasi perlu diperbarui dokter.',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('pemeriksaan', $visit->fresh()->status);
+        $this->assertNull($visit->fresh()->direct_medicine_decision);
+        $this->actingAs($doctor)->post(route('dokter.obat-langsung.store'), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('farmasi_mandiris', 2);
+        $this->assertSame('farmasi', $visit->fresh()->status);
+    }
 
     public function test_request_waits_without_stock_movement_and_cannot_print_or_handover(): void
     {
@@ -60,6 +140,20 @@ class FarmasiDirectMedicineFlowTest extends TestCase
         $this->get(route('farmasi.laporan.pemberian-langsung'))->assertInertia(fn (Assert $page) => $page
             ->where('stats.total', 1)->where('rows.data.0.doctor', $doctor->name));
         $this->get(route('farmasi.laporan.pemberian-langsung.export'))->assertDownload();
+    }
+
+    public function test_handover_accepts_empty_additional_notes_but_still_requires_all_reviews(): void
+    {
+        [$pharmacist, $doctor, $doctorNakes, $patient, $medicine] = $this->context();
+        $record = $this->requestAndApprove($pharmacist, $doctor, $doctorNakes, $patient, $medicine);
+        $this->actingAs($pharmacist)->post(route('farmasi.pemberian-obat.handover', $record), [
+            ...$this->handoverData(), 'clinical_review' => false, 'counseling_notes' => '',
+        ])->assertSessionHasErrors('clinical_review');
+        $this->assertSame(8, (int) $medicine->fresh()->stok);
+        $this->post(route('farmasi.pemberian-obat.handover', $record), [
+            ...$this->handoverData(), 'counseling_notes' => '',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(6, (int) $medicine->fresh()->stok);
     }
 
     public function test_cancellation_and_changed_medicine_classification_prevent_handover(): void
@@ -203,6 +297,18 @@ class FarmasiDirectMedicineFlowTest extends TestCase
         ObatBatch::factory()->create(['obat_id' => $medicine->id, 'depo_id' => $depo->id, 'stok' => 8, 'expired_at' => today()->addMonth()]);
 
         return [$pharmacist, $doctor, $doctorNakes, $patient, $medicine];
+    }
+
+    private function directVisit(Nakes $doctor, Pasien $patient): Kunjungan
+    {
+        LayananPoli::seedDefaults($doctor->poliklinik);
+
+        return Kunjungan::create([
+            'no_kunjungan' => 'KNJ-DIRECT-'.str_pad((string) $patient->id, 4, '0', STR_PAD_LEFT),
+            'pasien_id' => $patient->id, 'poliklinik_id' => $doctor->poliklinik_id,
+            'layanan_poli_id' => $doctor->poliklinik->layananPoli()->where('kode', 'PU-OBAT')->value('id'),
+            'dokter_id' => $doctor->id, 'tanggal' => today(), 'status' => 'pemeriksaan', 'jenis_pasien' => 'lama',
+        ]);
     }
 
     private function requestData(Pasien $patient, Obat $medicine): array

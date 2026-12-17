@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 interface Props {
     schedules: { id: number; doctorId: number; doctor: string; clinic: string; start: string; end: string }[];
-    visits: PaginationData & { data: { id: number; number: string; date: string; patient: string; medicalRecordNumber: string; clinic: string; serviceName?: string; doctor: string; status: string; examinationStarted: boolean; detailUrl: string; pendingReservation?: boolean; ticketUrl: string | null }[] };
+    visits: PaginationData & { data: { id: number; number: string; date: string; patient: string; medicalRecordNumber: string; clinic: string; serviceName?: string; doctor: string; status: string; directMedicine?: boolean; examinationStarted: boolean; detailUrl: string; pendingReservation?: boolean; ticketUrl: string | null }[] };
 
     today: string;
     followUp: FollowUpData;
@@ -44,7 +44,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                     <StatCard description="Jumlah kunjungan yang terdaftar di poli Anda." href="/pendaftaran/kunjungan-per-poli" icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.totalVisits} />
                     <StatCard description="Jumlah kunjungan terdaftar pada tanggal hari ini." href={`/pendaftaran/kunjungan-per-poli?tanggal=${today}`} icon={<CalendarCheck2 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Kunjungan hari ini" value={stats.visitsToday} />
                     <StatCard description="Kunjungan hari ini yang menunggu pengkajian awal perawat." href={`/pendaftaran/kunjungan-per-poli?status=menunggu&tanggal=${today}`} icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Menunggu pengkajian awal" value={stats.waitingScreening} />
-                    <StatCard description="Kunjungan hari ini dalam pengkajian awal, pemeriksaan dokter, atau tindakan." href={`/pendaftaran/kunjungan-per-poli?tanggal=${today}`} icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Sedang dilayani" value={stats.inProgress} />
+                    <StatCard description="Kunjungan hari ini dalam pengkajian awal, asesmen dokter, atau tindakan." href={`/pendaftaran/kunjungan-per-poli?tanggal=${today}`} icon={<ClipboardList className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Sedang dilayani" value={stats.inProgress} />
                 </section>
                 <FollowUp data={followUp} />
                 <Card>
@@ -86,7 +86,7 @@ export default function RegistrationDashboard({ stats, followUp, today, schedule
                                 <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                 <TableCell><p className="font-medium">{visit.patient}</p><p className="text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                 <TableCell>{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? 'Belum diisi'}</p></TableCell><TableCell>{visit.doctor}</TableCell>
-                                <TableCell><StatusBadge status={visit.status} pendingReservation={visit.pendingReservation} examinationStarted={visit.examinationStarted} /></TableCell>
+                                <TableCell><StatusBadge status={visit.status} directMedicine={visit.directMedicine} pendingReservation={visit.pendingReservation} examinationStarted={visit.examinationStarted} /></TableCell>
                                 <TableCell><div className="flex justify-center gap-2"><ActionButton asChild action="detail" label={`Detail ${visit.number}`}><Link href={visit.detailUrl} /></ActionButton><ActionButton asChild action="print" label={`Cetak tiket ${visit.number}`} disabled={!visit.ticketUrl} disabledReason={visit.pendingReservation ? "Konfirmasikan reservasi sebelum mencetak tiket." : "Tiket tidak tersedia untuk kunjungan ini."}><Link href={visit.ticketUrl ?? ''} /></ActionButton></div></TableCell>
                             </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty size="compact" title="Belum ada kunjungan hari ini" /></TableCell></TableRow>}</TableBody>
                         </Table>

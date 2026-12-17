@@ -185,7 +185,7 @@ test('dental audit: procedure targets expose diagram selection without shared su
     assert.match(html, /Gigi <!-- -->51/);
     assert.doesNotMatch(html, /<input|O \/ I|Terpilih:|Permukaan/);
     const page = await renderPage('pelayanan/pemeriksaan/show', examinationProps('gigi'));
-    assert.doesNotMatch(page, /\(opsional\)|dental-treatment-heading|Catat tindakan berdasarkan pemeriksaan dan odontogram/);
+    assert.doesNotMatch(page, /dental-treatment-heading|Catat tindakan berdasarkan pemeriksaan dan odontogram/);
 });
 
 test('password fields expose one accessible visibility control, including login', async () => {
@@ -217,8 +217,93 @@ test('service context uses stable codes and falls back to the common examination
     assert.equal(visitServiceContext('PU-SURAT').expects, 'letter');
     assert.equal(visitServiceContext('PU-SURAT').tab, 'rencana');
     assert.equal(visitServiceContext('PU-KONTROL').tab, 'rencana');
+    assert.equal(visitServiceContext('PU-OBAT').expects, 'direct_medicine');
+    assert.equal(visitServiceContext('PG-OBAT').tab, 'rencana');
     assert.equal(visitServiceContext('CUSTOM').tab, 'anamnesis');
     assert.equal(visitServiceContext().expects, null);
+});
+
+test('urgent registration guidance is reserved for the screening path', async () => {
+    const { UrgentRegistrationFields } = await server.ssrLoadModule('/resources/js/components/kunjungan/urgent-registration-fields.tsx');
+    const props = { value: '0', reason: '', errors: {}, onChange() {} };
+    const ordinary = renderToString(createElement(UrgentRegistrationFields, props));
+    assert.match(ordinary, /Prioritas klinis tetap dinilai saat .*screening/);
+});
+
+test('registration omits urgent category and nurse assignment for direct medicine', async () => {
+    const { VisitFields } = await server.ssrLoadModule('/resources/js/components/pendaftaran/visit-fields.tsx');
+    const { VisitFields: AdministrativeVisitFields } = await server.ssrLoadModule('/resources/js/components/kunjungan/visit-fields.tsx');
+    const props = {
+        clinics: [{ id: 1, name: 'Poli Umum', type: 'umum' }],
+        clinicServices: [{ id: 2, clinicId: 1, name: 'Layanan Obat Langsung', code: 'PU-OBAT' }, { id: 3, clinicId: 1, name: 'Pemeriksaan Umum', code: 'PU-UMUM' }],
+        today: '2026-12-17', doctorsUrl: '/dokter', errors: {}, onChange() {},
+        values: { tanggal: '2026-12-17', estimated_arrival_time: '', poliklinik_id: '1', layanan_poli_id: '2', dokter_id: '', perawat_1_id: '', perawat_2_id: '', catatan: '', urgent_registration: '0', urgent_reason: '' },
+    };
+    const direct = renderToString(createElement(VisitFields, props));
+    assert.doesNotMatch(direct, /Kategori operasional pendaftaran|Perawat 1|Perawat 2/);
+    const ordinary = renderToString(createElement(VisitFields, { ...props, values: { ...props.values, layanan_poli_id: '3' } }));
+    assert.match(ordinary, /Kategori operasional pendaftaran|Perawat 1/);
+    const administrative = renderToString(createElement(AdministrativeVisitFields, { ...props, data: { ...props.values, pasien_id: '1', jenis_pasien: 'lama' }, canMarkUrgent: true, onChange() {} }));
+    assert.doesNotMatch(administrative, /Kategori operasional pendaftaran|Perawat 1|Perawat 2/);
+});
+
+test('signed direct medicine visit offers the doctor the existing recommendation flow', async () => {
+    const props = examinationProps('umum');
+    props.visit.serviceCode = 'PU-OBAT';
+    props.visit.serviceName = 'Layanan Obat Langsung';
+    props.visit.examination.signedAt = '17/12/2026 10:00';
+    const signed = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(signed, /Rencana obat langsung/);
+    assert.match(signed, /href="\/dokter\/obat-langsung\/baru\?pasien_id=1"/);
+    props.visit.examination.signedAt = null;
+    const draft = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.doesNotMatch(draft, /Buat rekomendasi obat langsung/);
+});
+
+test('doctor view shows nurse assignment only before ordinary and dental examination', async () => {
+    const ordinary = examinationProps('umum');
+    const savedExamination = ordinary.visit.examination;
+    ordinary.visit.examination = null;
+    const before = await renderPage('pelayanan/pemeriksaan/show', ordinary);
+    assert.match(before, /Perawat pendamping kunjungan/);
+    assert.match(before, />Tutup</);
+    ordinary.visit.examination = savedExamination;
+    const started = await renderPage('pelayanan/pemeriksaan/show', ordinary);
+    assert.doesNotMatch(started, /Perawat pendamping kunjungan/);
+
+    const dental = examinationProps('gigi');
+    const savedDentalExamination = dental.visit.examination;
+    dental.visit.examination = null;
+    const dentalBefore = await renderPage('pelayanan/pemeriksaan/show', dental);
+    assert.match(dentalBefore, /Perawat pendamping kunjungan/);
+    dental.visit.examination = savedDentalExamination;
+    const dentalStarted = await renderPage('pelayanan/pemeriksaan/show', dental);
+    assert.doesNotMatch(dentalStarted, /Perawat pendamping kunjungan/);
+});
+
+test('dental confirmation is borderless with spaced follow-up label', async () => {
+    const props = examinationProps('gigi');
+    props.initialTab = 'konfirmasi';
+    const html = await renderPage('pelayanan/pemeriksaan/show', props);
+    assert.match(html, /id="section-confirmation"[^>]*rounded-2xl bg-surface/);
+    assert.doesNotMatch(html, /id="section-confirmation"[^>]*border border-neutral-200/);
+    assert.match(html, /id="dental-followup-label" class="block text-sm font-medium/);
+});
+
+test('registered direct medicine has a dedicated doctor queue and assessment form', async () => {
+    const page = { currentPage: 1, lastPage: 1, from: 1, to: 1, total: 1, previousUrl: null, nextUrl: null,
+        data: [{ id: 7, number: 'KNJ-7', date: '17/12/2026', patient: 'Pasien Uji', medicalRecordNumber: 'RM-7', service: 'Layanan Obat Langsung', url: '/dokter/obat-langsung/baru?kunjungan_id=7' }] };
+    const index = await renderPage('dokter/obat-langsung/index', { stats: { waiting: 0, ready: 0, dispensedToday: 0, myRecommendations: 0 }, pendingRequests: { ...page, total: 0, data: [] }, records: { ...page, total: 0, data: [] }, directVisits: page });
+    assert.match(index, /Kunjungan menunggu asesmen obat langsung/);
+    assert.match(index, /href="\/dokter\/obat-langsung\/baru\?kunjungan_id=7"/);
+    const form = await renderPage('dokter/obat-langsung/form', { visit: { id: 7, number: 'KNJ-7', date: '17/12/2026', service: 'Layanan Obat Langsung', allergies: 'Penisilin' }, selectedPatientId: 1,
+        initialPatient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-7', allergies: 'Penisilin' }, medicines: [] });
+    assert.match(form, /Asesmen obat langsung|Tutup tanpa obat|Catatan klinis dokter/);
+    assert.doesNotMatch(form, /Pilih pasien yang menerima rekomendasi/);
+    const noDepo = await renderPage('dokter/obat-langsung/form', { visit: { id: 7, number: 'KNJ-7', date: '17/12/2026', service: 'Layanan Obat Langsung', allergies: null }, selectedPatientId: 1,
+        initialPatient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-7' }, medicines: [], depoReady: false });
+    assert.match(noDepo, /Depo obat belum ditetapkan|Tutup tanpa obat/);
+    assert.doesNotMatch(noDepo, /Obat dari depo poli/);
 });
 
 test('general local complaint belongs to anamnesis while historical physical details remain readable', async () => {
@@ -710,14 +795,16 @@ test('doctor ROS exposes all general systems with separate status and descriptio
     assert.match(html, /Genitourinaria/);
 });
 
-test('general nursing form locks before start and presents each clinical input once', async () => {
+test('general nursing form stays hidden before start and presents each clinical input once', async () => {
     const props = {
         visit: { id: 1, number: 'K-START', status: 'menunggu', clinic: 'Poli Umum', clinicType: 'umum', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-START', gender: 'P', age: 35, bloodType: null, allergyHistory: null }, screening: {}, triage: null, priority: null, printUrl: null, startedAt: null },
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     };
     const locked = await renderPage('pelayanan/screening/show', props);
     assert.match(locked, /Klik Mulai pengkajian untuk membuka formulir pengkajian awal pasien/);
-    assert.match(locked, /<fieldset disabled="" class="min-w-0 space-y-4">/);
+    assert.doesNotMatch(locked, /<form class="space-y-6"|id="keluhan"|id="section-handover"/);
+    assert.match(locked, /aria-label="Profil pasien"/);
+    assert.match(locked, /aria-label="Perawat pendamping kunjungan"[^>]*open=""/);
     assert.doesNotMatch(locked, /type="datetime-local"/);
     assert.doesNotMatch(locked, /Informasi kunjungan dan kondisi kedatangan/);
     assert.doesNotMatch(locked, /id="general-(?:visit_purpose|onset|severity|chronic|summary|doctor_notes)"/);
@@ -744,8 +831,9 @@ test('general nursing form locks before start and presents each clinical input o
     }
     const ids = [...active.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
     assert.equal(new Set(ids).size, ids.length, 'all rendered element IDs must be unique');
-    assert.equal((active.match(/id="section-ringkas"/g) ?? []).length, 1);
-    assert.doesNotMatch(active, /id="section-(?:complaint|history|triage|vitals|additional)"/);
+    assert.equal((active.match(/id="general-nurse-complaint"/g) ?? []).length, 1);
+    assert.match(active, /id="general-nurse-vitals"/);
+    assert.doesNotMatch(active, /aria-label="Profil pasien"|aria-label="Perawat pendamping kunjungan"/);
     assert.doesNotMatch(active, /id="general-companion"/);
     const accompanied = await renderPage('pelayanan/screening/show', { ...props, visit: { ...props.visit, screening: { sumber_informasi: 'keluarga', keluhan_tambahan: 'Mual', catatan_triase: 'Pantau keluhan' }, startedAt: '06/11/2026 09:00' } });
     assert.match(accompanied, /id="general-companion"/);
@@ -885,7 +973,7 @@ test('membership directory reserves delete for super administrator', async () =>
 for (const clinicType of ['umum', 'gigi']) {
     test(`${clinicType} screening separates measurements, preserves unknown answers, and offers draft and handoff actions`, async () => {
         const html = await renderPage('pelayanan/screening/show', {
-            visit: { id: 1, number: 'K-001', status: 'menunggu', clinic: `Poli ${clinicType}`, clinicType, doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-001', gender: 'P', age: 35, bloodType: null, allergyHistory: 'Penisilin' }, screening: { riwayat_alergi: 'Penisilin', status_riwayat_penyakit: 'ada', riwayat_penyakit: 'Hipertensi' }, triage: null, priority: null, printUrl: null, startedAt: null },
+            visit: { id: 1, number: 'K-001', status: 'screening', clinic: `Poli ${clinicType}`, clinicType, doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-001', gender: 'P', age: 35, bloodType: null, allergyHistory: 'Penisilin' }, screening: { riwayat_alergi: 'Penisilin', status_riwayat_penyakit: 'ada', riwayat_penyakit: 'Hipertensi' }, triage: null, priority: null, printUrl: null, startedAt: '06/11/2026 09:00' },
             staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
         });
         if (clinicType === 'gigi') {
@@ -903,8 +991,8 @@ for (const clinicType of ['umum', 'gigi']) {
             assert.equal(new Set(ids).size, ids.length);
             return;
         }
-        assert.match(html, /id="section-ringkas"/);
-        const assessment = html.slice(html.indexOf('id="section-ringkas"'));
+        assert.match(html, /id="general-nurse-complaint"/);
+        const assessment = html.slice(html.indexOf('id="general-nurse-complaint"'));
         assert.ok(assessment.indexOf('Keluhan dan informasi pasien') < assessment.indexOf('Riwayat kesehatan umum'));
         assert.ok(assessment.indexOf('Riwayat kesehatan umum') < assessment.indexOf('Tanda vital'));
         assert.ok(assessment.indexOf('Tanda vital') < assessment.indexOf('Berat, tinggi, dan lingkar perut'));
@@ -924,9 +1012,9 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /id="status_kehamilan-hamil"/);
         assert.match(html, /id="status_menyusui-ya"/);
         assert.match(html, /min-w-0 col-span-full/, 'allergy details should span the full width in the compact tab');
-        assert.match(html, /<section[^>]*aria-labelledby="compact-vitals-title"[\s\S]*?<h4[^>]*>Tanda vital<\/h4><p[^>]*>Catat hasil pengukuran pada kunjungan ini.<\/p>[\s\S]*?Sebagian atau seluruh tanda vital belum dapat diukur[\s\S]*?<\/section>/);
+        assert.match(html, /id="general-nurse-vitals"[\s\S]*?Tanda vital[\s\S]*?Sebagian atau seluruh tanda vital belum dapat diukur/);
         if (clinicType === 'umum') {
-            assert.match(html, /<h4[^>]*>Nutrisi dan kebutuhan pasien<\/h4><p[^>]*>Konfirmasi kebutuhan jangka panjang yang tersimpan, lalu nilai kembali kondisi gizi dan kebutuhan kunjungan ini.<\/p>/);
+            assert.match(html, /id="general-nurse-nutrition"/);
             assert.match(html, /id="general-systems_notes"/);
             assert.ok(html.indexOf('id="skrining_gizi-normal"') < html.indexOf('id="general-mobility-mandiri"'));
             assert.ok(html.indexOf('id="general-general_condition-baik"') < html.indexOf('id="general-airway-bebas"'));
@@ -938,7 +1026,7 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /<button[^>]*disabled=""[^>]*>[\s\S]*?Cetak/);
         assert.match(html, /aria-selected="true"[^>]*data-value="ringkas"/);
         assert.match(html, /role="tab"[^>]*>Lengkap</);
-        assert.match(html, /id="section-ringkas"/);
+        assert.match(html, /id="general-nurse-complaint"/);
         if (clinicType === 'gigi') assert.doesNotMatch(html, /id="section-complaint"|id="section-history"/);
         assert.doesNotMatch(html, />Buka semua<|>Tutup semua</);
         assert.doesNotMatch(html, /Prioritas menurut penilaian petugas/);
@@ -976,10 +1064,10 @@ for (const clinicType of ['umum', 'gigi']) {
         assert.match(html, /id="td_diastole"/);
         assert.match(html, /id="respirasi"/);
         assert.match(html, /id="sumber_informasi"/);
-        assert.match(html, />Mulai pengkajian<\/button>/);
+        assert.doesNotMatch(html, />Mulai pengkajian<\/button>/);
         assert.doesNotMatch(html, /Panggil pasien|Pasien hadir/);
         if (clinicType === 'gigi') assert.doesNotMatch(html, /id="section-additional"/);
-        assert.match(html, /aria-label="Profil pasien"/);
+        assert.doesNotMatch(html, /aria-label="Profil pasien"/);
         assert.match(html, /Penisilin/);
         assert.doesNotMatch(html, /value="120"|value="80"|value="36.5"/);
         if (clinicType === 'gigi') {
@@ -1019,7 +1107,7 @@ test('compact screening retains saved answers and requires clarification of unkn
 
     assert.doesNotMatch(html, /id="riwayat_penyakit"|id="penyakit_nama"|id="penyakit_keterangan"/);
     assert.match(html, /Pasien &lt;Uji&gt;/);
-    assert.match(html, /0 tahun/);
+    assert.match(html, /P · 0 th/);
     assert.match(html, /id="keluhan_tambahan"[^>]*>Nyeri saat mengunyah</);
     assert.match(html, /id="spo2"[^>]*value="98"/);
     assert.match(html, /id="dental-nurse-history"/);
@@ -1041,7 +1129,7 @@ test('known negative allergy history selects no allergy and leaves its details h
         visit: {
             id: 1, number: 'K-002', status: 'screening', clinic: 'Poli Umum', clinicType: 'umum', doctor: 'Dokter Uji',
             patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-002', gender: 'P', age: 30, bloodType: null, allergyHistory: 'Tidak ada riwayat alergi menurut pasien' },
-            screening: {}, triage: null, priority: null, printUrl: null, startedAt: null,
+            screening: {}, triage: null, priority: null, printUrl: null, startedAt: '06/11/2026 09:00',
         },
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
@@ -1077,7 +1165,7 @@ test('screening queue reflects a started doctor examination', async () => {
 });
 
 test('clinic visit tables show the appropriate nurse action and consistent controls', async () => {
-    const visit = { id: 1, number: 'K-001', date: '22/10/2026', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', clinic: 'Poli Umum', doctor: 'Dokter Uji', status: 'screening', actionUrl: '/pelayanan/screening/1', actionLabel: 'Lanjutkan pengkajian', ticketUrl: null, editUrl: null, cancelUrl: null };
+    const visit = { id: 1, number: 'K-001', date: '22/10/2026', estimatedArrivalTime: '09:00', patient: 'Pasien Uji', medicalRecordNumber: 'RM-001', clinic: 'Poli Umum', doctor: 'Dokter Uji', status: 'screening', actionUrl: '/pelayanan/screening/1', actionLabel: 'Lanjutkan pengkajian', ticketUrl: null, editUrl: null, cancelUrl: null };
     const html = await renderPage('pendaftaran/kunjungan-per-poli', {
         filters: { poliklinikId: 1, tanggal: '', status: '' }, clinics: [{ id: 1, name: 'Poli Umum' }],
         stats: { total: 1, waiting: 0, screening: 1, examination: 0 },
@@ -1090,7 +1178,17 @@ test('clinic visit tables show the appropriate nurse action and consistent contr
     assert.doesNotMatch(html, />Lanjutkan pengkajian<\/a>/);
     assert.equal((html.match(/href="\/pelayanan\/screening\/1"/g) ?? []).length, 2);
     assert.equal((html.match(/<th[^>]*>No\. kunjungan<\/th><th[^>]*>Tanggal<\/th>/g) ?? []).length, 2);
+    assert.doesNotMatch(html, /Perkiraan kedatangan/);
     assert.doesNotMatch(html, />Edit<\/a>|>Batalkan<\/button>|>Cetak<\/a>/);
+    const reservationHtml = await renderPage('pendaftaran/kunjungan-per-poli', {
+        filters: { poliklinikId: 1, tanggal: '', status: '' }, clinics: [{ id: 1, name: 'Poli Umum' }],
+        stats: { total: 1, waiting: 0, screening: 1, examination: 0 },
+        access: { manageVisits: false, monitorClinicalFlow: true, selectClinic: false },
+        visits: pageOf([visit]), recentVisits: pageOf([visit]),
+        reservations: pageOf([{ ...visit, id: 2, date: '23/10/2026', status: 'menunggu', isReservation: true }]),
+    });
+    assert.equal((reservationHtml.match(/Perkiraan kedatangan/g) ?? []).length, 1);
+    assert.match(reservationHtml, /09:00/);
 });
 
 test('nursing procedures show today and all visits with pending and completed actions', async () => {
@@ -1416,7 +1514,7 @@ test('pharmacy direct request captures medicine and safe-use instructions for do
     });
     assert.match(html, /Permintaan obat langsung/);
     assert.match(html, /Kembali ke obat langsung/);
-    assert.match(html, /Dokter tujuan \(opsional\)/);
+    assert.match(html, /Dokter tujuan/);
     assert.match(html, /Catatan atau keluhan untuk dokter/);
     assert.match(html, /Kirim permintaan verifikasi/);
     assert.doesNotMatch(html, /Catatan konseling dan pemahaman penerima|Catat dan serahkan obat/);
@@ -1477,6 +1575,8 @@ test('pharmacy operational pages show today before the full history', async () =
     assert.match(handoverForm, /Siapkan &amp; serahkan obat langsung/);
     assert.match(handoverForm, /Kembali ke obat langsung/);
     assert.match(handoverForm, /Konfirmasi penyerahan &amp; potong stok/);
+    assert.equal((handoverForm.match(/type="checkbox"/g) ?? []).length, 1);
+    assert.match(handoverForm, /Catatan tambahan/);
 
     const aggregateReport = await renderPage('laporan/obat-langsung-agregat', {
         filters: { from: '2026-10-01', to: '2026-10-31', clinic: '' },
@@ -1834,7 +1934,7 @@ test('visit queue keeps all four stages in a balanced responsive grid', async ()
     const html = await renderPage('pelayanan/kunjungan/antrian', { visits: pageOf([]), todayVisits: pageOf([]), today: '29 Oktober 2026', queueUrl: '/pelayanan/antrian', clinics: [], filters: { search: '', date: '', status: '', clinicId: '' }, serviceQueues: Object.fromEntries(['assessment', 'examination', 'procedures', 'pharmacy'].map((stage, index) => [stage, pageOf([{ ...visits.data[index], actions: [{ action: 'detail', label: 'Detail', href: '/pelayanan/kunjungan/' + (index + 1), disabled: false }], date: '29/10/2026', medicalRecordNumber: 'RM-1' }])])) });
     assert.match(html, /aria-label="Antrean aktif hari ini menurut tahap pelayanan"[^>]*md:grid-cols-2 2xl:grid-cols-4/);
     assert.equal((html.match(/max-h-96 min-h-56 flex-1/g) ?? []).length, 4);
-    for (const label of ['Antrean pengkajian awal perawat', 'Pemeriksaan dokter', 'Tindakan perawat', 'Penyerahan obat']) {
+    for (const label of ['Antrean pengkajian awal perawat', 'Asesmen dokter', 'Tindakan perawat', 'Penyerahan obat']) {
         assert.match(html, new RegExp(label));
     }
     for (let id = 1; id <= 4; id++) {
@@ -1927,7 +2027,8 @@ test('assessment attachments expose upload controls without nesting forms and es
             attachments: [{ id: 'file-1', name: '<script>Dokumen</script>.pdf', note: 'Hasil lab dari pasien', size: 1024, mime: 'application/pdf', downloadUrl: '/pelayanan/kunjungan/1/lampiran/file-1', deleteUrl: '/pelayanan/kunjungan/1/lampiran/file-1' }],
         }, staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
-    assert.equal((html.match(/<form\b/g) ?? []).length, 1);
+    const formStarts = [...html.matchAll(/<form\b/g)].map((match) => match.index);
+    assert.equal(formStarts.length, 1, 'Form pengkajian aktif berdiri sendiri tanpa penugasan perawat di dalamnya.');
     assert.match(html, /id="patient-attachment"/);
     assert.match(html, /accept=".pdf,.jpg,.jpeg,.png,.webp"/);
     assert.match(html, /id="attachment-note"/);
@@ -2308,6 +2409,7 @@ function examinationProps(clinicType = 'gigi', overrides = {}) {
         today: '2026-10-24', correspondenceTemplates: [],
         visit: {
             id: 1, number: 'K-001', status: 'pemeriksaan', canClaim: false, screeningSubmitted: true, doctorId: 1, clinicId: 1, clinicType, clinic: 'Poli ' + clinicType,
+            nurseAssignments: [], nurseAssignmentRevision: 'revision-uji', nurseCandidates: [],
             patient: { id: 1, name: 'Pasien Uji', medicalRecordNumber: 'RM-001', gender: 'P', age: 35, bloodType: null, allergies: 'Tidak ada alergi' },
             examinationFormDefaults: { anamnesis: 'Nyeri sejak kemarin', currentHistory: null, pastHistory: null, familyHistory: null, allergyHistory: 'Tidak ada alergi' },
             screening: null,
@@ -2354,7 +2456,7 @@ test('general doctor offers start only after the written decision is ready', asy
 
 test('dental nurse observation exposes explicit unknown answers and an immediate warning for airway symptoms', async () => {
     const html = await renderPage('pelayanan/screening/show', {
-        visit: { id: 1, number: 'K-DENTAL', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-DENTAL', gender: 'P', age: 35, bloodType: null, allergyHistory: null }, screening: { extraoral_swelling: 'present', dental_red_flags: ['breathing'] }, triage: null, priority: null, printUrl: null, startedAt: null },
+        visit: { id: 1, number: 'K-DENTAL', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-DENTAL', gender: 'P', age: 35, bloodType: null, allergyHistory: null }, screening: { extraoral_swelling: 'present', dental_red_flags: ['breathing'] }, triage: null, priority: null, printUrl: null, startedAt: '06/11/2026 09:00' },
         staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
     assert.match(html, /Observasi wajah dan mukosa mulut/);
@@ -4168,6 +4270,9 @@ test('examination state allows addenda only for valid signed records and blocks 
     assert.equal(draft.canStart, false);
     assert.equal(draft.canEdit, true);
     assert.equal(draft.notice, null);
+    const direct = examinationState({ status: 'pemeriksaan', canClaim: false, screeningSubmitted: false, serviceCode: 'PU-OBAT', examination: null });
+    assert.equal(direct.canStart, true);
+    assert.match(direct.notice.description, /tanpa pengkajian perawat/);
     const unsigned = examinationState({ status: 'selesai', canClaim: false, examination: { status: 'selesai' } });
     assert.equal(unsigned.canCorrect, false);
     const signedDraft = examinationState({ status: 'pemeriksaan', canClaim: false, examination: { status: 'draft', signedAt: '26/10/2026', integrityValid: true } });
@@ -4468,12 +4573,12 @@ for (const kind of ['surat', 'resep_luar', 'rujukan_internal']) {
         const signature = 'data:image/png;base64,aXNzdWVy';
         const html = await renderPage('persuratan/cetak', { document: {
             kind, clinic: { name: 'Klinik Uji', logoUrl: null }, patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-007' },
-            doctor: { name: 'dr. Penerbit', sip: 'SIP-007', signatureDataUrl: signature },
+            doctor: { name: 'dr. Penerbit', nip: '198001012010011001', sip: 'SIP-007', signatureDataUrl: signature },
             visitNumber: 'K-007', clinicName: 'Poli Umum', number: 'SURAT-007', date: '26 Oktober 2026',
             backUrl: '/persuratan', backLabel: 'Kembali ke persuratan', content: 'Isi surat uji', items: [],
             fromClinic: 'Poli Umum', toClinic: 'Poli Gigi',
         } });
-        assert.match(html, /Cetak dokumen/);
+        assert.match(html, kind === 'resep_luar' ? /Cetak resep/ : /Cetak dokumen/);
         assert.doesNotMatch(html, /Aktifkan tema/);
         const signatureImage = html.match(/<img[^>]*alt="Tanda tangan[^>]*>/)?.[0];
         assert.ok(signatureImage);
@@ -4481,6 +4586,7 @@ for (const kind of ['surat', 'resep_luar', 'rujukan_internal']) {
         assert.match(signatureImage, /object-contain/);
         assert.doesNotMatch(signatureImage, /invert|brightness/);
         assert.match(html, /dr\. Penerbit/);
+        assert.match(html, /NIP:.*198001012010011001/);
         assert.match(html, /break-inside-avoid/);
     });
 }
@@ -4930,12 +5036,12 @@ test('extended odontogram conditions remain visually recorded and historical tre
 
 test('restored dental nursing form keeps other details and oxygen saturation inside patient assessment', async () => {
     const html = await renderPage('pelayanan/screening/show', {
-        visit: { id: 1, number: 'K-SAFETY', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-1', gender: null, age: null, bloodType: null, allergyHistory: null }, screening: { status_riwayat_penyakit: 'ada', dental_red_flags: ['other'], risiko_medis_gigi: ['lainnya'], pemicu_nyeri_gigi: ['lainnya'], riwayat_infeksi_gigi: ['infeksi_lain'], dental_medication_categories: ['other'] }, medicationCategories: { other: 'Obat lain' }, triage: null, priority: null, printUrl: null, startedAt: null }, staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
+        visit: { id: 1, number: 'K-SAFETY', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Uji', patient: { name: 'Pasien Uji', medicalRecordNumber: 'RM-1', gender: null, age: null, bloodType: null, allergyHistory: null }, screening: { status_riwayat_penyakit: 'ada', dental_red_flags: ['other'], risiko_medis_gigi: ['lainnya'], pemicu_nyeri_gigi: ['lainnya'], riwayat_infeksi_gigi: ['infeksi_lain'], dental_medication_categories: ['other'] }, medicationCategories: { other: 'Obat lain' }, triage: null, priority: null, printUrl: null, startedAt: '06/11/2026 09:00' }, staff: [], canSelectStaff: false, currentStaff: 'Perawat Uji',
     });
     for (const id of ['risiko_medis_gigi_lainnya', 'pemicu_nyeri_gigi_lainnya', 'dental_medication_categories_other', 'spo2']) {
         assert.equal((html.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, 1, id);
     }
-    assert.ok(html.indexOf('id="screening-assessment"') < html.indexOf('aria-label="Observasi wajah dan mukosa mulut"'));
+    assert.ok(html.indexOf('id="dental-nurse-complaint"') < html.indexOf('aria-label="Observasi wajah dan mukosa mulut"'));
     assert.doesNotMatch(html, /id="dental_red_flags_other"|id="riwayat_infeksi_gigi_lainnya"/);
     assert.match(html, /status_alergi-belum_dikonfirmasi/);
     assert.doesNotMatch(html, /status_riwayat_penyakit-belum_dikonfirmasi/);
@@ -4964,7 +5070,7 @@ test('medical record odontogram shows examination chart beside findings without 
 
 
 test('oral observation starts unassessed and disease and medication details are conditional', async () => {
-    const props = { visit: { id: 1, number: 'ORAL-1', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter', patient: { name: 'Pasien', medicalRecordNumber: 'RM-1', age: 30 }, screening: { status_riwayat_penyakit: 'tidak_ada', status_riwayat_obat: 'tidak_ada' }, medicationCategories: { antidiabetic: 'Obat diabetes' }, triage: null, printUrl: null, startedAt: null }, staff: [], canSelectStaff: false, currentStaff: 'Perawat' };
+    const props = { visit: { id: 1, number: 'ORAL-1', status: 'screening', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter', patient: { name: 'Pasien', medicalRecordNumber: 'RM-1', age: 30 }, screening: { status_riwayat_penyakit: 'tidak_ada', status_riwayat_obat: 'tidak_ada' }, medicationCategories: { antidiabetic: 'Obat diabetes' }, triage: null, printUrl: null, startedAt: '06/11/2026 09:00' }, staff: [], canSelectStaff: false, currentStaff: 'Perawat' };
     const html = await renderPage('pelayanan/screening/show', props);
     for (const key of ['lidah', 'pipi', 'bibir', 'palatum', 'gusi']) {
         assert.match(html, new RegExp('id="mukosa-' + key + '-normal"'));
@@ -4975,7 +5081,7 @@ test('oral observation starts unassessed and disease and medication details are 
     assert.match(html, /aria-checked="false"[^>]*id="risiko_medis_gigi-diabetes"/);
     assert.doesNotMatch(html, /id="dental_medication_categories-antidiabetic"|Pengkajian sistem tubuh/);
     assert.match(html, /Catatan tambahan/);
-    assert.doesNotMatch(html, /\(bila diperlukan\)|\(opsional\)/);
+    assert.doesNotMatch(html, /\(bila diperlukan\)/);
     assert.match(html, /<textarea[^>]*id="durasi_keluhan_gigi"/);
     assert.ok(html.indexOf('id="lama_keluhan"') < html.indexOf('id="sumber_informasi"'));
     assert.ok(html.indexOf('id="lokasi_nyeri_gigi"') < html.indexOf('id="skala_nyeri"'));
@@ -5672,6 +5778,9 @@ test('patient profile renders icon-only table actions and role-aware document de
 test('clinic settings renders tabbed profile and clinical workflow configuration', async () => {
     const html = await renderPage('setting/index', {
         initialTab: 'alur-klinis',
+        sessionIdle: { configuredMinutes: null, effectiveMinutes: 15, defaultMinutes: 15 },
+        backupStatus: { scheduled: false, archive: null, lastAt: null, localOnly: true, archiveVerified: false, restoreAt: null, restoreArchive: null, downloadUrl: null },
+        clinicQuotas: [{ id: 1, name: 'Poli Umum', dailyQuota: null, mode: 'warning', urgentOverrideEnabled: false, urgentReasonRequired: true, activeToday: 0 }],
         setting: {
             namaKlinik: 'Klinik Pratama Kemenpar',
             alamat: 'Jl. Medan Merdeka Barat',
@@ -5699,6 +5808,8 @@ test('clinic settings renders tabbed profile and clinical workflow configuration
     assert.match(html, /Pengaturan klinik/);
     assert.match(html, /Profil klinik/);
     assert.match(html, /Pengkajian &amp; pemeriksaan/);
+    assert.match(html, /Parameter sistem/);
+    assert.match(html, /Cadangan data/);
     assert.match(html, /Poli Umum — Distribusi bagian pengkajian &amp; pemeriksaan/);
     assert.match(html, /Poli Gigi &amp; Mulut — Distribusi bagian pengkajian &amp; pemeriksaan/);
     assert.match(html, /Batasan keselamatan &amp; kepatuhan regulasi/);
@@ -5707,6 +5818,21 @@ test('clinic settings renders tabbed profile and clinical workflow configuration
     assert.match(html, /Default: Perawat/);
     assert.match(html, /Default: Ringkas &amp; Lengkap/);
     assert.doesNotMatch(html, /Perawat saja|terapis\/perawat gigi/);
+});
+
+test('SATUSEHAT settings describe local readiness without a sent status', async () => {
+    const html = await renderPage('setting/index', {
+        initialTab: 'satusehat',
+        sessionIdle: { configuredMinutes: null, effectiveMinutes: 15, defaultMinutes: 15 },
+        backupStatus: { scheduled: false, archive: null, lastAt: null, localOnly: true, archiveVerified: false, restoreAt: null, restoreArchive: null, downloadUrl: null },
+        clinicQuotas: [],
+        setting: { namaKlinik: 'Klinik Uji', alamat: '', telepon: '', email: '', kepalaKlinik: '', nipKepala: '', tagline: '', website: '', pelaksanaTtv: 'perawat', logoUrl: null },
+        satusehatReadiness: [{ number: 'KNJ-UJI', date: '17/12/2026', encounter: 'Tertahan: persetujuan belum terverifikasi', condition: 'Perlu verifikasi kode diagnosis ICD-10 WHO', observation: 'Perlu screening' }],
+    });
+    assert.match(html, /Kesiapan data lokal SATUSEHAT/);
+    assert.match(html, /KNJ-UJI/);
+    assert.match(html, /Pengiriman Encounter, Condition, dan Observation belum diaktifkan/);
+    assert.doesNotMatch(html, /terkirim ke Kemenkes/);
 });
 
 test('clinical workflow settings streamline nurse screening and remove redundant doctor complaint forms while preserving read-only nurse reference', async () => {
@@ -5760,7 +5886,7 @@ test('clinical workflow settings streamline nurse screening and remove redundant
     assert.match(nurseHtml, /dicatat langsung pada tahap pemeriksaan dokter/);
     assert.match(nurseHtml, /Pengkajian awal dikirim ke dokter/);
     assert.match(nurseHtml, /Simpan serah terima/);
-    assert.match(nurseHtml, />Tutup<\/span>/);
+    assert.match(nurseHtml, /id="general-nurse-complaint"/);
 
     // When nutrition is enabled on nurse side, it appears right below Anthropometry and before Triage,
     // while Catatan pengkajian appears below Kondisi awal dan triase.
@@ -5920,7 +6046,8 @@ test('nurse assessment note builds short narrative from complaint, duration, sym
     assert.match(summary, /gejala penyerta Mual, Lemas/);
     assert.match(summary, /sumber informasi pasien sendiri/);
     assert.match(summary, /TD 120\/80 mmHg/);
-    assert.match(summary, /IMT 22\.49 kg\/m² \(Normal\)/);
+    assert.match(summary, /IMT 22\.49 kg\/m²/);
+    assert.doesNotMatch(summary, /IMT 22\.49 kg\/m² \(Normal\)/);
 });
 
 test('conditional pagination hides when single page and renders when records exceed max per page', async () => {
@@ -6074,7 +6201,7 @@ test('pharmacist dispensing combines counseling and additional notes into one la
             allocations: [],
         },
     });
-    assert.match(html, /Catatan konseling &amp; catatan tambahan/);
+    assert.match(html, /Catatan tambahan/);
     assert.match(html, /<textarea[^>]*id="pharmacy-counseling-notes"[^>]*>Catatan konseling dan tambahan tersimpan utuh setelah telaah\.<\/textarea>/);
     assert.doesNotMatch(html, /id="catatan-farmasi"/);
     assert.match(html, /id="pharmacy-recipient"[^>]*value="Pendamping Tersimpan"/);
@@ -6406,7 +6533,9 @@ test('dental estimated arrival is optional and general registration has no manua
         values: { tanggal: '2026-12-14', poliklinik_id: '1', layanan_poli_id: '', dokter_id: '', catatan: '', estimated_arrival_time: '' },
         errors: {}, onChange: () => {},
     };
-    const dental = renderToString(createElement(VisitFields, props));
+    const sameDay = renderToString(createElement(VisitFields, props));
+    assert.doesNotMatch(sameDay, /estimated-arrival-time|Perkiraan jam kedatangan/);
+    const dental = renderToString(createElement(VisitFields, { ...props, values: { ...props.values, tanggal: '2026-12-15' } }));
     const input = dental.match(/<input[^>]*id="estimated-arrival-time"[^>]*>/)?.[0];
     assert.ok(input);
     assert.match(dental, /Perkiraan jam kedatangan/);

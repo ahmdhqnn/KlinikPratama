@@ -8,19 +8,23 @@ use Illuminate\Support\Facades\Log;
 
 class BackupClinicalRecords extends Command
 {
-    protected $signature = 'clinic:backup {--local-only : Checkpoint lokal, bukan bukti off-site} {--verify= : Verifikasi arsip di lokasi tujuan tanpa menimpa database layanan}';
+    protected $signature = 'clinic:backup {--local-only : Checkpoint lokal, bukan bukti off-site} {--verify= : Verifikasi arsip di lokasi tujuan tanpa menimpa database layanan} {--restore-test-db= : Pulihkan arsip PostgreSQL ke database kosong bernama clinic_restore_*}';
 
-    protected $description = 'Backup terenkripsi database SQLite dan lampiran private, serta verifikasi pemulihan terisolasi';
+    protected $description = 'Cadangkan database dan berkas klinis ke arsip terenkripsi; uji restore PostgreSQL hanya ke database terpisah';
 
     public function handle(ClinicalBackup $backup): int
     {
         try {
+            $restoreDatabase = $this->option('restore-test-db');
             if ($name = $this->option('verify')) {
-                $backup->verify($name);
-                $this->info('Verifikasi arsip dan database terisolasi lulus.');
+                $backup->verify($name, $restoreDatabase ?: null);
+                $this->info($restoreDatabase ? 'Uji restore ke database terpisah lulus.' : 'Verifikasi integritas arsip lulus; uji restore PostgreSQL dijalankan terpisah.');
             } else {
+                if ($restoreDatabase) {
+                    throw new \RuntimeException('Pilih arsip dengan --verify sebelum uji restore.');
+                }
                 $name = $backup->create((bool) $this->option('local-only'));
-                $this->info('Backup terenkripsi dan verifikasi lulus: '.$name);
+                $this->info('Backup terenkripsi dan verifikasi integritas arsip lulus: '.$name);
             }
 
             return self::SUCCESS;

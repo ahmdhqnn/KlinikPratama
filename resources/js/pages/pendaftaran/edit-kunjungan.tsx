@@ -3,6 +3,7 @@ import { ArrowLeft, Save } from 'lucide-react';
 import { handleBackNavigation } from '@/lib/navigation';
 import type { FormEvent } from 'react';
 import { VisitFields, type VisitFormValues } from '@/components/pendaftaran/visit-fields';
+import type { NurseCandidate } from '@/components/kunjungan/visit-nurse-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -13,16 +14,21 @@ interface Visit {
     clinicId: string;
     serviceId: string;
     doctorId: string;
+    perawat_1_id: string;
+    perawat_2_id: string;
+    nurseAssignmentRevision: string;
     doctor?: { id: number; name: string } | null;
     date: string;
     estimatedArrivalTime?: string | null;
     notes: string | null;
     pendingReservation?: boolean;
+    urgentRegistration?: boolean;
+    urgentReason?: string | null;
 }
-interface Props { visit: Visit; clinics: Clinic[]; clinicServices: { id: number; clinicId: number; name: string }[]; today: string; doctorsUrl: string; updateUrl: string; backUrl: string; clinicLocked?: boolean; scopedClinicId?: number | null }
+interface Props { visit: Visit; clinics: Clinic[]; clinicServices: { id: number; clinicId: number; name: string }[]; nurseCandidates: NurseCandidate[]; today: string; doctorsUrl: string; quotaUrl?: string; updateUrl: string; backUrl: string; clinicLocked?: boolean; scopedClinicId?: number | null }
 
-export default function EditRegistrationVisit({ visit, clinics, clinicServices, today, doctorsUrl, updateUrl, backUrl, clinicLocked = false }: Props) {
-    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, layanan_poli_id: visit.serviceId, dokter_id: visit.doctorId, catatan: visit.notes ?? '', tanggal: visit.date, estimated_arrival_time: visit.estimatedArrivalTime ?? '' });
+export default function EditRegistrationVisit({ visit, clinics, clinicServices, nurseCandidates, today, doctorsUrl, quotaUrl, updateUrl, backUrl, clinicLocked = false }: Props) {
+    const form = useForm<VisitFormValues>({ poliklinik_id: visit.clinicId, layanan_poli_id: visit.serviceId, dokter_id: visit.doctorId, perawat_1_id: visit.perawat_1_id, perawat_2_id: visit.perawat_2_id, nurse_assignment_revision: visit.nurseAssignmentRevision, catatan: visit.notes ?? '', tanggal: visit.date, estimated_arrival_time: visit.estimatedArrivalTime ?? '', urgent_registration: visit.urgentRegistration ? '1' : '0', urgent_reason: visit.urgentReason ?? '' });
 
     const plannedDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(visit.date + 'T00:00:00Z'));
 
@@ -62,7 +68,7 @@ export default function EditRegistrationVisit({ visit, clinics, clinicServices, 
                         : 'Pilih tanggal dan dokter yang tersedia untuk poli tujuan.'}</CardDescription></CardHeader>
                     <CardContent>
                         <form className="space-y-5" onSubmit={submit}>
-                            <VisitFields clinicLocked={clinicLocked} plannedDoctor={visit.pendingReservation ? visit.doctor : null} clinics={clinics} clinicServices={clinicServices} doctorsUrl={doctorsUrl} errors={form.errors} today={today} values={form.data} onChange={(fields) => form.setData((data) => ({ ...data, ...fields }))} />
+                            <VisitFields nurseCandidates={nurseCandidates} clinicLocked={clinicLocked} plannedDoctor={visit.pendingReservation ? visit.doctor : null} clinics={clinics} clinicServices={clinicServices} doctorsUrl={doctorsUrl} quotaUrl={quotaUrl} existingSlot={{ clinicId: visit.clinicId, date: visit.date, pending: Boolean(visit.pendingReservation) }} errors={form.errors} today={today} values={form.data} onChange={(fields) => form.setData((data) => ({ ...data, ...fields }))} />
                             <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end">
                                 <Button asChild variant="secondary"><Link href={backUrl} onClick={(event) => handleBackNavigation(event, backUrl)}>Batalkan</Link></Button>
                                 <Button disabled={form.processing} type="submit"><Save className="size-4" />{form.processing ? 'Menyimpan…' : visit.pendingReservation ? 'Konfirmasi reservasi' : 'Simpan perubahan'}</Button>

@@ -365,7 +365,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                         <Field error={form.errors.nama} htmlFor="room-name" label="Nama ruang" required>
                             <Input id="room-name" maxLength={100} onChange={(event) => form.setData('nama', event.target.value)} placeholder="Contoh: Ruang Periksa 1" required value={form.data.nama} />
                         </Field>
-                        <Field error={form.errors.satusehat_location_id} htmlFor="room-satusehat-id" label="Location ID SATUSEHAT (opsional)">
+                        <Field error={form.errors.satusehat_location_id} htmlFor="room-satusehat-id" label="Location ID SATUSEHAT">
                             <Input id="room-satusehat-id" maxLength={64} onChange={(event) => form.setData('satusehat_location_id', event.target.value)} placeholder="UUID Location dari SATUSEHAT" value={form.data.satusehat_location_id} />
                         </Field>
                         {editingId !== null && (
@@ -395,7 +395,7 @@ export default function ClinicRooms({ clinic, consentModes = defaultConsentModes
                             <Field error={treatmentForm.errors.kode} htmlFor="treatment-code" label="Kode tindakan" required>
                                 <Input id="treatment-code" maxLength={32} required onChange={(event) => treatmentForm.setData('kode', event.target.value)} placeholder="Contoh: TDK-KP-05" value={treatmentForm.data.kode} />
                             </Field>
-                            <Field error={treatmentForm.errors.kode_icd9} htmlFor="treatment-icd9" label="Kode ICD-9-CM (opsional)">
+                            <Field error={treatmentForm.errors.kode_icd9} htmlFor="treatment-icd9" label="Kode ICD-9-CM">
                                 <Input id="treatment-icd9" maxLength={32} onChange={(event) => treatmentForm.setData('kode_icd9', event.target.value)} placeholder="Contoh: 93.57" value={treatmentForm.data.kode_icd9} />
                             </Field>
                         </div>

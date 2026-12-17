@@ -12,6 +12,7 @@ use App\ClinicalNoteRecorder;
 use App\ClinicalSafetyService;
 use App\ClinicalSigningVerification;
 use App\ClinicalWorkflowSettings;
+use App\ClinicDocumentProfile;
 use App\ClinicScopeResolver;
 use App\CorrespondenceService;
 use App\DentalAssessment;
@@ -69,6 +70,8 @@ class PemeriksaanController extends Controller
         $visitQuery = $this->doctorAccess->visibleVisits($request->user(), $claimDate)
             ->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))
             ->whereIn('status', ['pemeriksaan', ...Kunjungan::POST_EXAMINATION_STATUSES])
+            ->where(fn ($query) => $query->whereDoesntHave('layananPoli', fn ($service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+                ->orWhereHas('pemeriksaan'))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
             ->when($canSelectClinic ? ($filters['poliklinik_id'] ?? null) : null, fn ($query, int|string $clinicId) => $query->where('poliklinik_id', $clinicId));
         $kunjungan = (clone $visitQuery)
@@ -93,7 +96,8 @@ class PemeriksaanController extends Controller
             ->whereIn('pasien_id', $patientIds)
             ->distinct()->pluck('pasien_id')->map(fn ($id): int => (int) $id)->all();
 
-        $todayVisits = $this->doctorAccess->visibleVisits($request->user(), today()->toDateString())->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->whereDate('tanggal', today());
+        $todayVisits = $this->doctorAccess->visibleVisits($request->user(), today()->toDateString())->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->whereDate('tanggal', today())
+            ->where(fn ($query) => $query->whereDoesntHave('layananPoli', fn ($service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->orWhereHas('pemeriksaan'));
         $mapVisit = fn (Kunjungan $visit): array => [
             'id' => $visit->id,
             'number' => $visit->no_kunjungan,
@@ -155,9 +159,15 @@ class PemeriksaanController extends Controller
         ]);
     }
 
-    public function show(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, ClinicalNoteRecorder $noteRecorder, ProcedureConsentService $procedureConsent): Response
+    public function show(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $auditRecorder, ClinicalNoteRecorder $noteRecorder, ProcedureConsentService $procedureConsent): Response|RedirectResponse
     {
         $this->authorizeVisit($kunjungan);
+        if ($kunjungan->isDirectMedicine() && ! $kunjungan->pemeriksaan()->exists()) {
+            abort_unless($request->user()->role === 'dokter', 404);
+
+            return redirect()->route($kunjungan->status === 'pemeriksaan' ? 'dokter.obat-langsung.create' : 'dokter.obat-langsung.index',
+                $kunjungan->status === 'pemeriksaan' ? ['kunjungan_id' => $kunjungan->id] : []);
+        }
         $auditRecorder->record($request, 'clinical_examination.view', $kunjungan->pasien_id, $kunjungan->id);
         $kunjungan->load([
             'pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'screening.submittedBy',
@@ -316,6 +326,9 @@ class PemeriksaanController extends Controller
                 'examinationStarted' => $kunjungan->pemeriksaan?->started_at !== null,
                 'screeningSubmitted' => $kunjungan->screening?->submitted_at !== null,
                 'screeningRevision' => $kunjungan->screening?->revisionToken(),
+                'nurseAssignments' => app(\App\VisitNurseAssignments::class)->summary($kunjungan),
+                'nurseAssignmentRevision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan),
+                'nurseCandidates' => app(\App\VisitNurseAssignments::class)->candidates($kunjungan->poliklinik_id),
                 'dentalEscalationRequired' => $kunjungan->screening?->dental_vitals_unmeasurable || $kunjungan->screening?->prioritas_layanan === 'darurat',
                 'doctorId' => $kunjungan->dokter_id,
                 'canClaim' => auth()->user()->role === 'dokter' && $kunjungan->dokter_id === null,
@@ -536,7 +549,7 @@ class PemeriksaanController extends Controller
                         'instructions' => $item->aturan_pakai,
                         'external' => $item->is_resep_luar,
                     ])->values() ?? collect(),
-                    'printUrl' => $kunjungan->poliklinik?->jenis === 'gigi' && $kunjungan->resep?->resepObat->isNotEmpty() ? route('persuratan.resep.cetak', $kunjungan).'?asal=pemeriksaan&cakupan=semua' : ($kunjungan->resep?->resepObat->contains('is_resep_luar', true) ? route('persuratan.resep.cetak', $kunjungan).'?asal=pemeriksaan' : null),
+                    'printUrl' => $kunjungan->poliklinik?->jenis === 'gigi' && $kunjungan->resep?->resepObat->isNotEmpty() ? route('pelayanan.pemeriksaan.resep.cetak', $kunjungan).'?cakupan=semua' : ($kunjungan->resep?->resepObat->contains('is_resep_luar', true) ? route('pelayanan.pemeriksaan.resep.cetak', $kunjungan) : null),
                 ],
                 'letters' => $kunjungan->suratMedis->map(fn ($letter) => [
                     'id' => $letter->id,
@@ -664,6 +677,8 @@ class PemeriksaanController extends Controller
             $visit = Kunjungan::query()->whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             app(VisitSchedulingService::class)->ensureServiceDate($visit);
             $this->authorizeVisit($visit);
+            abort_if($visit->isDirectMedicine() && ! $visit->pemeriksaan()->exists(), 422,
+                'Asesmen layanan obat langsung dilakukan melalui menu Obat langsung.');
             $doctorId = $request->user()->isAdmin() ? $visit->dokter_id : $this->currentDoctorId();
 
             if ($visit->dokter_id === null) {
@@ -1680,7 +1695,7 @@ class PemeriksaanController extends Controller
                         throw ValidationException::withMessages(['dental_scope' => 'Simpan RPS, diagnosis utama ICD-10, dan kode ICD-9-CM untuk tindakan dokter yang dilakukan sebelum menandatangani pemeriksaan terbatas.']);
                     }
                 }
-                $request->validate(['review_dental_assessment' => ['required', 'accepted']], ['review_dental_assessment.required' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.', 'review_dental_assessment.accepted' => 'Konfirmasi pemeriksaan oral penuh dan tinjauan pengkajian perawat.']);
+                $request->validate(['review_dental_assessment' => ['required', 'accepted']], ['review_dental_assessment.required' => 'Konfirmasi asesmen dokter gigi sebelum menandatangani.', 'review_dental_assessment.accepted' => 'Konfirmasi asesmen dokter gigi sebelum menandatangani.']);
                 if ($request->has('screening_revision')) {
                     $request->validate([
                         'screening_revision' => ['required', 'string', Rule::in([$lockedVisit->screening?->revisionToken()])],
@@ -1705,7 +1720,7 @@ class PemeriksaanController extends Controller
                 }
             }
 
-            if ($lockedVisit->poliklinik?->jenis === 'umum') {
+            if ($lockedVisit->poliklinik?->jenis === 'umum' && ! $lockedVisit->isDirectMedicine()) {
                 $request->validate([
                     'review_nursing_assessment' => ['required', 'accepted'],
                     'screening_revision' => ['required', 'string', Rule::in([$lockedVisit->screening?->revisionToken()])],
@@ -1746,6 +1761,11 @@ class PemeriksaanController extends Controller
             }
 
             $lockedVisit->unsetRelation('tindakanKunjungan');
+            if ($lockedVisit->perawatAssignments()->exists() || $request->has('nurse_assignment_revision')) {
+                $request->validate([
+                    'nurse_assignment_revision' => ['required', 'string', Rule::in([app(\App\VisitNurseAssignments::class)->revision($lockedVisit)])],
+                ], ['nurse_assignment_revision.in' => 'Penugasan perawat berubah. Muat ulang sebelum menandatangani.']);
+            }
             $payload = $noteRecorder->snapshot($lockedVisit, $examination);
             $payload['nursing_review'] = [
                 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()->toIso8601String(),
@@ -1778,6 +1798,10 @@ class PemeriksaanController extends Controller
                 'signed_at' => now(),
                 'signature_path_snapshot' => $request->user()->signature_path,
             ]);
+            $prescription = $lockedVisit->resep;
+            if ($prescription && $prescription->clinic_snapshot === null) {
+                $prescription->update(['clinic_snapshot' => app(ClinicDocumentProfile::class)->data()]);
+            }
             $this->allergies->remember($lockedVisit, $examination->riwayat_alergi);
 
             // Refresh internal referral snapshots with finalized clinical diagnosis and therapy

@@ -10,11 +10,13 @@ use App\Models\Screening;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\PostsScreeningWithRevision;
 use Tests\TestCase;
 
 class SpecialtyScreeningTest extends TestCase
 {
     use RefreshDatabase;
+    use PostsScreeningWithRevision;
 
     public function test_dental_screening_saves_specialty_assessment_and_displays_it_to_nurse(): void
     {

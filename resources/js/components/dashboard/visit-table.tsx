@@ -14,6 +14,7 @@ export interface DashboardVisit {
     clinic: string;
     serviceName?: string;
     status: string;
+    directMedicineVisit?: boolean;
     examinationStarted?: boolean;
     treatmentStarted?: boolean;
     pendingReservation?: boolean;
@@ -61,7 +62,7 @@ export function VisitTable({ visits, nursing = false }: { visits: DashboardVisit
                             </TableCell>
                             <TableCell className="text-center">
                                 <div className="flex flex-col items-center gap-1.5">
-                                    <StatusBadge examinationStarted={visit.examinationStarted} treatmentStarted={visit.treatmentStarted} context={visit.actionType === 'pharmacy' ? 'pharmacy' : (nursing || ['screening', 'procedure'].includes(visit.actionType)) ? 'nurse' : 'visit'} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} />
+                                    <StatusBadge examinationStarted={visit.examinationStarted} treatmentStarted={visit.treatmentStarted} directMedicine={visit.directMedicineVisit} context={visit.actionType === 'pharmacy' && !visit.directMedicineVisit ? 'pharmacy' : (nursing || ['screening', 'procedure'].includes(visit.actionType)) ? 'nurse' : 'visit'} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} />
                                 </div>
                             </TableCell>
                             <TableCell className="w-px px-4 text-center">

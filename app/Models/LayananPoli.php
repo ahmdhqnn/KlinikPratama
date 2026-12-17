@@ -37,6 +37,7 @@ class LayananPoli extends Model
                 'PU-TIND' => 'Tindakan Medis Ringan',
                 'PU-KONTROL' => 'Kontrol & Tindak Lanjut',
                 'PU-SURAT' => 'Pemeriksaan & Surat Keterangan Medis',
+                'PU-OBAT' => 'Layanan Obat Langsung',
             ],
             'gigi' => [
                 'PG-PERIKSA' => 'Pemeriksaan & Konsultasi Gigi',
@@ -44,6 +45,7 @@ class LayananPoli extends Model
                 'PG-TAMBAL' => 'Penambalan Gigi',
                 'PG-CABUT' => 'Pencabutan Gigi',
                 'PG-KONTROL' => 'Kontrol Gigi',
+                'PG-OBAT' => 'Layanan Obat Langsung',
             ],
             default => [],
         };

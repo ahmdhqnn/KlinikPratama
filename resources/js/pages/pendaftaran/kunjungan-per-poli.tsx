@@ -31,6 +31,7 @@ interface Visit {
     clinic: string;
     serviceName?: string;
     status: string;
+    directMedicine?: boolean;
     examinationStarted?: boolean;
     pendingReservation?: boolean;
     isReservation?: boolean;
@@ -118,7 +119,7 @@ export default function ClinicVisits({
                 <section aria-label="Ringkasan antrean poliklinik" className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard description="Seluruh kunjungan tercatat" icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Total kunjungan" value={stats.total} />
                     <StatCard description="Belum dikaji sampai hari ini" icon={<Clock3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Menunggu pengkajian" value={stats.waiting} />
-                    <StatCard description="Menunggu atau diperiksa dokter" icon={<Stethoscope className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Pemeriksaan dokter" value={stats.examination} />
+                    <StatCard description="Menunggu atau sedang dinilai dokter" icon={<Stethoscope className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Asesmen dokter" value={stats.examination} />
                     <StatCard description="Pelayanan selesai hari ini" icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Selesai hari ini" value={stats.completedToday} />
                 </section>
                 <Card className="overflow-hidden">
@@ -136,10 +137,10 @@ export default function ClinicVisits({
                                     {recentVisits.data.length > 0 ? recentVisits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
-                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
+                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} directMedicine={visit.directMedicine} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                             <TableCell><VisitActions manageVisits={access.manageVisits} visit={visit} /></TableCell>
                                         </TableRow>
                                     )) : <TableRow className="hover:bg-transparent"><TableCell colSpan={6}><Empty description="Belum ada kunjungan terbaru untuk poliklinik ini." size="compact" title="Belum ada data kunjungan." /></TableCell></TableRow>}
@@ -189,7 +190,7 @@ export default function ClinicVisits({
                                                 <TableCell className="whitespace-nowrap">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                                 <TableCell><p className="font-medium">{visit.patient}</p><p className="text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                                 <TableCell><p>{visit.clinic}</p><p className="text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p><p className="text-xs text-neutral-500">{visit.doctor}</p></TableCell>
-                                                <TableCell><StatusBadge status={visit.status} reservation pendingReservation={visit.pendingReservation} /></TableCell>
+                                                <TableCell><StatusBadge status={visit.status} directMedicine={visit.directMedicine} reservation pendingReservation={visit.pendingReservation} /></TableCell>
                                                 <TableCell><VisitActions visit={visit} manageVisits={access.manageVisits} /></TableCell>
                                             </TableRow>)}
                                             {!reservations.data.length && <TableRow className="hover:bg-transparent"><TableCell colSpan={5}><Empty size="compact" title="Tidak ada reservasi yang sesuai dalam tujuh hari ke depan." /></TableCell></TableRow>}
@@ -243,10 +244,10 @@ export default function ClinicVisits({
                                     {visits.data.length > 0 ? visits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{(visit.isReservation || visit.pendingReservation) && visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
-                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
+                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} directMedicine={visit.directMedicine} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                             <TableCell><VisitActions manageVisits={access.manageVisits} visit={visit} /></TableCell>
                                         </TableRow>
                                     )) : <TableRow className="hover:bg-transparent"><TableCell colSpan={6}><Empty description={clinics.length ? 'Coba sesuaikan filter tanggal untuk melihat kunjungan.' : 'Aktifkan poliklinik agar daftar kunjungan dapat ditampilkan.'} size="compact" title={clinics.length ? 'Tidak ada kunjungan pada filter ini.' : 'Belum ada poliklinik aktif.'} /></TableCell></TableRow>}

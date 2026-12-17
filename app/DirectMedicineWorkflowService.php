@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Models\FarmasiMandiri;
+use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\Pasien;
@@ -35,6 +36,9 @@ class DirectMedicineWorkflowService
         ])->validate();
         $clinicId = $this->clinics->requireClinicId($pharmacist);
         $depoId = $this->requiredDepoId($pharmacist);
+        if ($this->hasActiveDirectVisit((int) $data['pasien_id'], $clinicId)) {
+            throw ValidationException::withMessages(['pasien_id' => 'Pasien memiliki kunjungan obat langsung aktif. Tunggu rekomendasi dari dokter pada kunjungan tersebut.']);
+        }
         $note = isset($data['catatan']) ? trim($data['catatan']) : '';
         $fingerprint = hash('sha256', json_encode([
             'pasien_id' => (int) $data['pasien_id'],
@@ -79,15 +83,23 @@ class DirectMedicineWorkflowService
         $clinicId = $this->assertDoctor($doctorUser, $doctorNakesId);
         $data = Validator::make($data, [
             'request_key' => ['nullable', 'uuid'],
+            'kunjungan_id' => ['nullable', 'integer', 'exists:kunjungan,id'],
             'pasien_id' => ['required', 'integer', 'exists:pasien,id'], 'obat_id' => ['required', 'integer', 'exists:obat,id'],
             'jumlah' => ['required', 'integer', 'min:1'], 'aturan_pakai' => ['required', 'string', 'max:255'],
             'doctor_clinical_checked' => ['required', 'accepted'], 'doctor_counseling_given' => ['required', 'accepted'],
             'doctor_notes' => ['nullable', 'string', 'max:2000'],
         ])->validate();
+        if (! empty($data['kunjungan_id']) && blank($data['doctor_notes'] ?? null)) {
+            throw ValidationException::withMessages(['doctor_notes' => 'Catat indikasi dan rencana singkat untuk kunjungan obat langsung.']);
+        }
+        if (empty($data['kunjungan_id']) && $this->hasActiveDirectVisit((int) $data['pasien_id'], $clinicId)) {
+            throw ValidationException::withMessages(['pasien_id' => 'Pasien memiliki kunjungan obat langsung aktif. Buka asesmen dari antrean Obat langsung.']);
+        }
         $depoId = $this->requiredDepoId($doctorUser);
         $requestKey = $data['request_key'] ?? (string) Str::uuid();
         $notes = isset($data['doctor_notes']) ? trim($data['doctor_notes']) : '';
         $fingerprint = hash('sha256', json_encode([
+            'kunjungan_id' => $data['kunjungan_id'] ?? null,
             'pasien_id' => (int) $data['pasien_id'],
             'obat_id' => (int) $data['obat_id'],
             'jumlah' => (int) $data['jumlah'],
@@ -96,6 +108,26 @@ class DirectMedicineWorkflowService
         ], JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($request, $doctorUser, $doctorNakesId, $data, $clinicId, $depoId, $requestKey, $fingerprint): FarmasiMandiri {
+            $existing = FarmasiMandiri::query()->where('request_key', $requestKey)->first();
+            if ($existing) {
+                abort_unless($existing->requested_by === $doctorUser->id
+                    && (int) $existing->poliklinik_id === $clinicId
+                    && (int) $existing->depo_id === $depoId
+                    && hash_equals($existing->request_fingerprint ?? '', $fingerprint), 409,
+                    'Identitas transaksi sudah digunakan untuk data lain.');
+                abort_if($existing->status === FarmasiMandiri::STATUS_CANCELLED, 409,
+                    'Rekomendasi lama sudah dibatalkan. Muat ulang formulir untuk membuat rekomendasi baru.');
+
+                return $existing;
+            }
+            $visit = null;
+            if (! empty($data['kunjungan_id'])) {
+                $visit = Kunjungan::query()->with('layananPoli:id,kode')->lockForUpdate()->findOrFail($data['kunjungan_id']);
+                $this->assertDirectVisit($visit, $doctorNakesId, $clinicId, (int) $data['pasien_id']);
+                if ($visit->directMedicineRecords()->where('status', '!=', FarmasiMandiri::STATUS_CANCELLED)->exists()) {
+                    throw ValidationException::withMessages(['kunjungan_id' => 'Kunjungan ini sudah memiliki rekomendasi obat langsung yang aktif.']);
+                }
+            }
             $record = FarmasiMandiri::query()->createOrFirst(['request_key' => $requestKey], [
                 ...$data,
                 'request_fingerprint' => $fingerprint,
@@ -117,11 +149,59 @@ class DirectMedicineWorkflowService
                 return $record;
             }
             $this->assertMedicineStock($data['obat_id'], $data['jumlah'], $doctorUser, $depoId);
+            if ($visit) {
+                $visit->update([
+                    'status' => 'farmasi',
+                    'direct_medicine_decision' => 'recommended',
+                    'direct_medicine_note' => trim($data['doctor_notes']),
+                    'direct_medicine_decided_at' => now(),
+                    'direct_medicine_decided_by' => $doctorUser->id,
+                ]);
+            }
             $this->audit->record($request, 'doctor.direct_medicine_recommended', $record->pasien_id,
-                metadata: ['record_id' => $record->id, 'clinic_id' => $clinicId, 'medicine_id' => $record->obat_id]);
+                $visit?->id, ['record_id' => $record->id, 'clinic_id' => $clinicId, 'medicine_id' => $record->obat_id]);
 
             return $record;
         });
+    }
+
+    public function closeWithoutMedicine(Request $request, Kunjungan $visit, User $doctorUser, int $doctorNakesId, string $reason): void
+    {
+        $clinicId = $this->assertDoctor($doctorUser, $doctorNakesId);
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10) {
+            throw ValidationException::withMessages(['reason' => 'Catat alasan klinis minimal 10 karakter.']);
+        }
+
+        DB::transaction(function () use ($request, $visit, $doctorUser, $doctorNakesId, $clinicId, $reason): void {
+            $locked = Kunjungan::query()->with('layananPoli:id,kode')->lockForUpdate()->findOrFail($visit->id);
+            $this->assertDirectVisit($locked, $doctorNakesId, $clinicId, (int) $locked->pasien_id);
+            abort_if($locked->directMedicineRecords()->where('status', '!=', FarmasiMandiri::STATUS_CANCELLED)->exists(), 409,
+                'Kunjungan sudah memiliki rekomendasi aktif.');
+            $locked->update([
+                'status' => 'selesai', 'finished_at' => now(),
+                'direct_medicine_decision' => 'no_medicine', 'direct_medicine_note' => $reason,
+                'direct_medicine_decided_at' => now(), 'direct_medicine_decided_by' => $doctorUser->id,
+            ]);
+            $this->audit->record($request, 'doctor.direct_medicine_no_medicine', $locked->pasien_id, $locked->id,
+                ['clinic_id' => $clinicId, 'reason' => $reason]);
+        });
+    }
+
+    private function assertDirectVisit(Kunjungan $visit, int $doctorNakesId, int $clinicId, int $patientId): void
+    {
+        abort_unless($visit->isDirectMedicine() && (int) $visit->poliklinik_id === $clinicId
+            && (int) $visit->pasien_id === $patientId && (int) $visit->dokter_id === $doctorNakesId, 403);
+        abort_unless($visit->status === 'pemeriksaan' && ! $visit->tanggal?->isFuture()
+            && ! $visit->pemeriksaan()->exists(), 409, 'Kunjungan obat langsung tidak lagi menunggu keputusan dokter.');
+    }
+
+    private function hasActiveDirectVisit(int $patientId, int $clinicId): bool
+    {
+        return Kunjungan::query()->where('pasien_id', $patientId)->where('poliklinik_id', $clinicId)
+            ->whereIn('status', ['pemeriksaan', 'farmasi'])->whereDoesntHave('pemeriksaan')
+            ->whereHas('layananPoli', fn ($service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+            ->exists();
     }
 
     public function verifyByDoctor(Request $request, FarmasiMandiri $record, User $doctorUser, int $doctorNakesId, array $data): FarmasiMandiri
@@ -181,7 +261,7 @@ class DirectMedicineWorkflowService
             'administrative_review' => ['required', 'accepted'], 'pharmaceutical_review' => ['required', 'accepted'],
             'clinical_review' => ['required', 'accepted'], 'recipient_verified' => ['required', 'accepted'],
             'counseling_completed' => ['required', 'accepted'],
-            'counseling_notes' => ['required', 'string', 'min:10', 'max:2000'],
+            'counseling_notes' => ['nullable', 'string', 'max:2000'],
             'recipient_name' => ['nullable', 'string', 'max:255'],
             'recipient_relationship' => ['nullable', 'string', 'max:255'],
         ])->validate();
@@ -218,8 +298,13 @@ class DirectMedicineWorkflowService
                 $patient, 'FarmasiMandiri', $locked->id, $locked->depo_id);
             $locked->update(['status' => FarmasiMandiri::STATUS_DISPENSED,
                 'petugas_id' => $pharmacist->id, 'diserahkan_pada' => now()]);
-            $this->audit->record($request, 'pharmacy.direct_dispensed', $patient->id,
-                metadata: ['record_id' => $locked->id, 'clinic_id' => $clinicId, 'medicine_id' => $medicine->id]);
+            if ($locked->kunjungan_id) {
+                $visit = Kunjungan::query()->lockForUpdate()->findOrFail($locked->kunjungan_id);
+                abort_unless($visit->status === 'farmasi' && $visit->direct_medicine_decision === 'recommended', 409);
+                $visit->update(['status' => 'selesai', 'finished_at' => now()]);
+            }
+            $this->audit->record($request, 'pharmacy.direct_dispensed', $patient->id, $locked->kunjungan_id,
+                ['record_id' => $locked->id, 'clinic_id' => $clinicId, 'medicine_id' => $medicine->id]);
 
             return $locked;
         });
@@ -249,8 +334,17 @@ class DirectMedicineWorkflowService
             }
             $locked->update(['status' => FarmasiMandiri::STATUS_CANCELLED, 'rejection_reason' => $reason,
                 'cancelled_by' => $actor->id, 'cancelled_at' => now()]);
-            $this->audit->record($request, 'direct_medicine.cancelled', $locked->pasien_id,
-                metadata: ['record_id' => $locked->id, 'clinic_id' => $clinicId]);
+            if ($locked->kunjungan_id) {
+                $visit = Kunjungan::query()->lockForUpdate()->findOrFail($locked->kunjungan_id);
+                abort_unless($visit->status === 'farmasi', 409);
+                $visit->update([
+                    'status' => 'pemeriksaan', 'direct_medicine_decision' => null,
+                    'direct_medicine_note' => null, 'direct_medicine_decided_at' => null,
+                    'direct_medicine_decided_by' => null,
+                ]);
+            }
+            $this->audit->record($request, 'direct_medicine.cancelled', $locked->pasien_id, $locked->kunjungan_id,
+                ['record_id' => $locked->id, 'clinic_id' => $clinicId]);
 
             return $locked;
         });

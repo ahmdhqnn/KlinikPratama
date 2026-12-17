@@ -167,8 +167,11 @@ class MedicalLetterData
                 'allergy' => $effective !== null ? ($effective['payload']['riwayat_alergi'] ?? null) : ($exam?->riwayat_alergi ?? $screening?->riwayat_alergi ?? $patient->riwayat_alergi),
             ],
             'doctor' => [
-                'name' => $doctor?->nama ?? 'Dokter klinik', 'sip' => $doctor?->no_sip,
-                'str' => $doctor?->no_str, 'signatureDataUrl' => app(CorrespondenceService::class)->signatureDataUrl($doctor?->user),
+                'name' => $effective['payload']['doctor']['name'] ?? $doctor?->nama ?? 'Dokter klinik',
+                'nip' => $effective !== null ? ($effective['payload']['doctor']['nip'] ?? null) : $doctor?->nip,
+                'sip' => $effective['payload']['doctor']['sip'] ?? $doctor?->no_sip,
+                'str' => $effective['payload']['doctor']['str'] ?? $doctor?->no_str,
+                'signatureDataUrl' => app(CorrespondenceService::class)->signatureDataUrl($doctor?->user),
             ],
             'clinical' => [
                 'anamnesis' => $exam?->anamnesis,

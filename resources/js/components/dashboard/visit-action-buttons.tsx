@@ -1,7 +1,7 @@
 import { ActionButton } from '@/components/ui/action-button';
 import { Link } from '@inertiajs/react';
 
-type VisitActionType = 'detail' | 'examination' | 'rme';
+type VisitActionType = 'detail' | 'examination' | 'pharmacy' | 'rme';
 
 interface PrimaryAction {
     href: string;

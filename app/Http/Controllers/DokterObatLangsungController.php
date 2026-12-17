@@ -11,6 +11,7 @@ use App\DirectMedicineWorkflowService;
 use App\DoctorAccessService;
 use App\Exports\DoctorDirectMedicineExport;
 use App\Models\FarmasiMandiri;
+use App\Models\Kunjungan;
 use App\Models\Obat;
 use App\Models\Pasien;
 use App\Models\PharmacyDirectReview;
@@ -18,6 +19,7 @@ use App\PatientAllergyHistory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -37,6 +39,12 @@ class DokterObatLangsungController extends Controller
         ]);
         $audit->record($request, 'doctor.direct_list_view', metadata: ['clinic_id' => $clinicId]);
         $base = FarmasiMandiri::query()->forClinic($clinicId);
+        $directVisits = Kunjungan::query()->with(['pasien', 'layananPoli:id,kode,nama'])
+            ->where('poliklinik_id', $clinicId)->where('dokter_id', $doctorId)
+            ->where('status', 'pemeriksaan')->whereDate('tanggal', '<=', today())
+            ->whereHas('layananPoli', fn (Builder $query) => $query->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+            ->whereDoesntHave('pemeriksaan')
+            ->orderBy('tanggal')->orderBy('created_at')->paginate(10, ['*'], 'visit_page')->withQueryString();
         $pending = (clone $base)->waitingVerification()->where(fn (Builder $query) => $query->whereNull('dokter_id')->orWhere('dokter_id', $doctorId));
         $records = (clone $base)
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
@@ -46,9 +54,10 @@ class DokterObatLangsungController extends Controller
                 ->where('nomor', 'like', "%{$search}%")
                 ->orWhereHas('pasien', fn (Builder $patients) => $patients->where('nama', 'like', "%{$search}%")->orWhere('no_rm', 'like', "%{$search}%"))
                 ->orWhereHas('obat', fn (Builder $medicines) => $medicines->where('nama', 'like', "%{$search}%"))));
-        $stock = Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinics->clinic($request->user())?->jenis)
-            ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($clinics->depoId($request->user()))], 'stok')
-            ->pluck('usable_stock', 'id');
+        $depoId = $clinics->depoId($request->user());
+        $stock = $depoId ? Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinics->clinic($request->user())?->jenis)
+            ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
+            ->pluck('usable_stock', 'id') : collect();
         $allergies = [];
         $mapRecord = function (FarmasiMandiri $record) use ($stock, $request, $doctorId, &$allergies): array {
             return $this->record($record, $stock, $request->user()->id, $doctorId, $allergies);
@@ -61,6 +70,20 @@ class DokterObatLangsungController extends Controller
         ];
 
         return Inertia::render('dokter/obat-langsung/index', [
+            'directVisits' => [
+                'data' => $directVisits->getCollection()->map(fn (Kunjungan $visit): array => [
+                    'id' => $visit->id, 'number' => $visit->no_kunjungan,
+                    'date' => $visit->tanggal?->format('d/m/Y'),
+                    'patient' => $visit->pasien?->nama ?? 'Pasien tidak tersedia',
+                    'medicalRecordNumber' => $visit->pasien?->no_rm ?? '—',
+                    'service' => $visit->layananPoli?->nama ?? 'Layanan Obat Langsung',
+                    'url' => route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]),
+                ])->values(),
+                'currentPage' => $directVisits->currentPage(), 'lastPage' => $directVisits->lastPage(),
+                'from' => $directVisits->firstItem(), 'to' => $directVisits->lastItem(),
+                'previousUrl' => $directVisits->previousPageUrl(), 'nextUrl' => $directVisits->nextPageUrl(),
+                'total' => $directVisits->total(),
+            ],
             'stats' => [
                 'waiting' => (clone $pending)->count(), 'ready' => (clone $base)->readyToDispense()->count(),
                 'dispensedToday' => (clone $base)->dispensed()->whereDate('diserahkan_pada', today())->count(),
@@ -78,20 +101,56 @@ class DokterObatLangsungController extends Controller
         ]);
     }
 
-    public function create(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, DirectMedicinePatientPresenter $presenter): Response
+    public function create(Request $request, ClinicScopeResolver $clinics, DoctorAccessService $doctors, DirectMedicinePatientPresenter $presenter): Response|RedirectResponse
     {
         $doctors->doctorId($request->user());
         $clinic = $clinics->clinic($request->user());
         $depoId = $clinics->depoId($request->user());
-        abort_unless($clinic && $depoId, 403);
-        $filters = $request->validate(['pasien_id' => ['nullable', 'integer', 'exists:pasien,id']]);
-        $selected = isset($filters['pasien_id']) ? Pasien::with('kepesertaan')->find($filters['pasien_id']) : null;
-        $medicines = Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinic->jenis)
+        abort_unless($clinic, 403);
+        $filters = $request->validate([
+            'pasien_id' => ['nullable', 'integer', 'exists:pasien,id'],
+            'kunjungan_id' => ['nullable', 'integer', 'exists:kunjungan,id'],
+        ]);
+        if (! isset($filters['kunjungan_id']) && isset($filters['pasien_id'])) {
+            $activeVisit = Kunjungan::query()->where('pasien_id', $filters['pasien_id'])
+                ->where('poliklinik_id', $clinic->id)->where('status', 'pemeriksaan')
+                ->whereDoesntHave('pemeriksaan')
+                ->whereHas('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+                ->first();
+            if ($activeVisit) {
+                abort_unless((int) $activeVisit->dokter_id === $doctors->doctorId($request->user()), 403);
+
+                return redirect()->route('dokter.obat-langsung.create', ['kunjungan_id' => $activeVisit->id]);
+            }
+        }
+        $visit = isset($filters['kunjungan_id']) ? Kunjungan::query()->with(['pasien.kepesertaan', 'layananPoli:id,kode,nama'])->findOrFail($filters['kunjungan_id']) : null;
+        if ($visit) {
+            abort_unless($visit->isDirectMedicine() && (int) $visit->poliklinik_id === (int) $clinic->id
+                && (int) $visit->dokter_id === $doctors->doctorId($request->user()), 403);
+            abort_unless($visit->status === 'pemeriksaan' && ! $visit->tanggal?->isFuture()
+                && ! $visit->pemeriksaan()->exists(), 409, 'Kunjungan tidak lagi menunggu asesmen obat langsung.');
+            abort_if(isset($filters['pasien_id']) && (int) $filters['pasien_id'] !== (int) $visit->pasien_id, 403);
+        }
+        $selected = $visit?->pasien ?? (isset($filters['pasien_id']) ? Pasien::with('kepesertaan')->find($filters['pasien_id']) : null);
+        $medicines = $depoId ? Obat::query()->where('is_active', true)->where('jenis', 'obat')->forClinicType($clinic->jenis)
             ->withSum(['batches as usable_stock' => fn (Builder $query) => $query->usable()->forDepo($depoId)], 'stok')
-            ->orderBy('nama')->get();
+            ->orderBy('nama')->get() : collect();
 
         return Inertia::render('dokter/obat-langsung/form', [
+            'breadcrumbs' => $visit ? [
+                ['label' => 'Dokter', 'href' => route('dokter.dashboard')],
+                ['label' => 'Obat langsung', 'href' => route('dokter.obat-langsung.index')],
+                ['label' => 'Asesmen obat langsung'],
+            ] : null,
+            'visit' => $visit ? [
+                'id' => $visit->id, 'number' => $visit->no_kunjungan,
+                'date' => $visit->tanggal?->format('d/m/Y'),
+                'service' => $visit->layananPoli?->nama,
+                'allergies' => app(PatientAllergyHistory::class)->forPatient($visit->pasien)['riwayat_alergi'],
+            ] : null,
             'selectedPatientId' => $selected?->id,
+            'requestKey' => (string) Str::uuid(),
+            'depoReady' => $depoId !== null,
             'initialPatient' => $selected ? $presenter->present($selected) : null,
             'searchUrls' => [
                 'patients' => route('dokter.obat-langsung.patients.search'),
@@ -106,6 +165,14 @@ class DokterObatLangsungController extends Controller
         $workflow->recommendByDoctor($request, $request->user(), $doctors->doctorId($request->user()), $request->all());
 
         return redirect()->route('dokter.obat-langsung.index')->with('success', 'Rekomendasi obat menunggu penyerahan apoteker.');
+    }
+
+    public function closeWithoutMedicine(Request $request, Kunjungan $kunjungan, DirectMedicineWorkflowService $workflow, DoctorAccessService $doctors): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:2000']]);
+        $workflow->closeWithoutMedicine($request, $kunjungan, $request->user(), $doctors->doctorId($request->user()), $data['reason']);
+
+        return redirect()->route('dokter.obat-langsung.index')->with('success', 'Kunjungan ditutup tanpa rekomendasi obat. Alasan klinis tercatat.');
     }
 
     public function verify(Request $request, FarmasiMandiri $farmasiMandiri, DirectMedicineWorkflowService $workflow, DoctorAccessService $doctors): RedirectResponse

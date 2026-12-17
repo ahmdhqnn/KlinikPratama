@@ -19,6 +19,7 @@ export interface PatientFormData {
     kelurahan: string;
     kecamatan: string;
     telepon: string;
+    email: string;
     alamat: string;
 }
 
@@ -56,6 +57,7 @@ export function PatientFields({ data, errors, onChange, showPhone = true }: Prop
                 <div><h3 className="text-sm font-semibold text-neutral-950">Kontak dan alamat</h3><p className="mt-1 text-sm text-neutral-500">Gunakan nomor telepon yang dapat dihubungi.</p></div>
                 <div className="grid gap-4 md:grid-cols-2">
                     <Field error={errors.telepon} htmlFor="telepon" label="Nomor telepon"><Input placeholder={identityPlaceholders.telepon} id="telepon" value={data.telepon} onChange={(event) => onChange('telepon', event.target.value)} autoComplete="tel" type="tel" /></Field>
+                    <Field className="md:col-span-2" error={errors.email} htmlFor="patient-email" label="Email pasien"><Input placeholder={identityPlaceholders.email} id="patient-email" maxLength={254} value={data.email} onChange={(event) => onChange('email', event.target.value)} autoComplete="email" type="email" /></Field>
                 </div>
             </section>}
         </div>

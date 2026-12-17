@@ -65,7 +65,7 @@ class ManualPatientRegistrationTest extends TestCase
         $prescriptionItem = $visit->fresh()->resep->resepObat->sole();
         $this->assertSame('Obat uji', $prescriptionItem->nama_obat);
         $this->assertSame('tablet', $prescriptionItem->satuan);
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($visit), 'signature_password' => 'password'])->assertSessionHasNoErrors();
         $this->assertSame('farmasi', $visit->fresh()->status);
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn (Assert $page) => $page
             ->where('patient.birthPlace', 'Bandung')->where('patient.address', 'Jl. Merdeka')
@@ -120,6 +120,79 @@ class ManualPatientRegistrationTest extends TestCase
         $this->assertSame($visit->general_consent_id, Kunjungan::latest('id')->firstOrFail()->general_consent_id);
     }
 
+    public function test_direct_medicine_service_skips_nursing_and_reaches_doctor_queue(): void
+    {
+        [$staff, $clinic] = $this->registrationContext();
+        $dental = Poliklinik::create(['kode' => 'PG-OBAT-TEST', 'nama' => 'Poli Gigi Uji', 'jenis' => 'gigi', 'is_active' => true]);
+        LayananPoli::seedDefaults($dental);
+        $this->assertSame('Layanan Obat Langsung', $dental->layananPoli()->where('kode', 'PG-OBAT')->value('nama'));
+
+        $service = $clinic->layananPoli()->where('kode', 'PU-OBAT')->sole();
+        $this->actingAs($staff)->get(route('pendaftaran.pendaftaran-baru'))
+            ->assertInertia(fn (Assert $page) => $page->where('clinicServices.4.name', 'Layanan Obat Langsung'));
+        $this->post(route('pendaftaran.store-pasien-baru'), [
+            ...$this->consentConfirmation(), ...$this->identity(),
+            'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $service->id, 'urgent_registration' => '1',
+            'urgent_reason' => 'Perlu penilaian segera',
+        ])->assertSessionHasErrors('urgent_registration');
+        $this->post(route('pendaftaran.store-pasien-baru'), [
+            ...$this->consentConfirmation(), ...$this->identity(),
+            'registration_type' => 'manual', 'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $service->id,
+        ])->assertSessionHasNoErrors();
+
+        $visit = Kunjungan::sole();
+        $this->assertSame($service->id, $visit->layanan_poli_id);
+        $this->assertSame('pemeriksaan', $visit->status);
+        $this->assertFalse($visit->perawatAssignments()->exists());
+        $nurse = User::factory()->create(['role' => 'perawat', 'is_active' => true]);
+        Nakes::create(['kode' => 'NURSE-OBAT', 'nama' => 'Perawat Obat', 'jabatan' => 'perawat', 'kategori' => 'medis', 'user_id' => $nurse->id, 'poliklinik_id' => $clinic->id, 'is_active' => true]);
+        $this->actingAs($nurse)->get(route('pelayanan.screening.show', $visit))->assertUnprocessable();
+        $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page->where('visits.total', 0));
+        $visit->update(['status' => 'menunggu']);
+        $this->get(route('pelayanan.screening.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('visits.total', 0)->where('nurseQueues.assessment', 0));
+        $this->post(route('pelayanan.screening.start', $visit))->assertUnprocessable();
+        KlinikSetting::create(['nama_klinik' => 'Klinik Uji', 'pelaksana_ttv' => 'pendaftaran']);
+        $this->actingAs($staff)->get(route('pendaftaran.kunjungan.show', $visit))
+            ->assertInertia(fn (Assert $page) => $page->where('links.initialVitals', null));
+        $this->post(route('pendaftaran.kunjungan.ttv-awal', $visit), ['nadi' => 80])
+            ->assertUnprocessable();
+        $this->assertNull($visit->fresh()->screening);
+        $visit->update(['status' => 'pemeriksaan']);
+
+        $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
+        $doctorProfile = Nakes::where('kode', 'DR-TEST')->firstOrFail();
+        $doctorProfile->update(['user_id' => $doctor->id, 'poliklinik_id' => $clinic->id]);
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('visits.total', 0)->where('todayVisits.total', 0));
+        $this->get(route('dokter.obat-langsung.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('directVisits.total', 1)
+                ->where('directVisits.data.0.number', $visit->no_kunjungan));
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))
+            ->assertRedirect(route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]));
+        $this->post(route('pelayanan.pemeriksaan.start', $visit))->assertUnprocessable();
+        $this->assertNull($visit->fresh()->pemeriksaan);
+
+        $this->get(route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('visit.number', $visit->no_kunjungan)
+                ->where('requestKey', fn ($key) => is_string($key) && \Illuminate\Support\Str::isUuid($key))
+                ->where('depoReady', false)
+                ->where('selectedPatientId', $visit->pasien_id));
+        $this->post(route('dokter.obat-langsung.no-medicine', $visit), [
+            'reason' => 'Setelah penilaian dokter, obat tidak diperlukan; pasien diberi arahan tindak lanjut.',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('selesai', $visit->fresh()->status);
+        $this->assertSame('no_medicine', $visit->fresh()->direct_medicine_decision);
+        $this->assertNull($visit->fresh()->screening);
+        $this->assertNull($visit->fresh()->pemeriksaan);
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))
+            ->assertInertia(fn (Assert $page) => $page->where('visits.0.directMedicine.decision', 'no_medicine'));
+        $this->assertDatabaseHas('clinical_audit_events', [
+            'action' => 'doctor.direct_medicine_no_medicine', 'kunjungan_id' => $visit->id,
+        ]);
+    }
+
     public function test_new_registration_without_confirmation_creates_neither_patient_nor_visit(): void
     {
         [$user, $clinic] = $this->registrationContext();
@@ -130,6 +203,70 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->assertDatabaseCount('pasien', 0);
         $this->assertDatabaseCount('kunjungan', 0);
+    }
+
+    public function test_full_poli_quota_blocks_regular_registration_but_audits_allowed_urgent_override(): void
+    {
+        [$staff, $clinic] = $this->registrationContext();
+        $patient = Pasien::create(['no_rm' => 'RM-QUOTA-EXISTING', 'nama' => 'Pasien sebelumnya']);
+        Kunjungan::create(['no_kunjungan' => 'KNJ-QUOTA-EXISTING', 'pasien_id' => $patient->id,
+            'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'selesai']);
+        $clinic->update(['daily_quota' => 1, 'quota_mode' => 'lock', 'urgent_override_enabled' => false]);
+        $payload = [...$this->consentConfirmation(), ...$this->identity(), 'registration_type' => 'manual',
+            'poliklinik_id' => $clinic->id, 'layanan_poli_id' => $clinic->layananPoli()->value('id')];
+
+        $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), $payload)->assertSessionHasErrors('poliklinik_id');
+        $this->assertDatabaseCount('pasien', 1);
+        $clinic->update(['urgent_override_enabled' => true]);
+        $this->post(route('pendaftaran.store-pasien-baru'), [...$payload,
+            'urgent_registration' => '1', 'urgent_reason' => 'Perlu penilaian segera oleh petugas'])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('pasien', 2);
+        $this->assertDatabaseHas('kunjungan', ['urgent_registration' => true, 'urgent_marked_by' => $staff->id]);
+        $this->assertDatabaseHas('clinical_audit_events', ['action' => 'clinic_quota.urgent_override', 'actor_id' => $staff->id]);
+    }
+
+    public function test_registration_saves_optional_patient_email_and_exposes_it_for_correction(): void
+    {
+        [$staff, $clinic] = $this->registrationContext();
+        $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
+            ...$this->consentConfirmation(), ...$this->identity(),
+            'registration_type' => 'manual', 'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $clinic->layananPoli()->value('id'),
+            'email' => 'pasien@example.test',
+        ])->assertSessionHasNoErrors();
+
+        $patient = Pasien::sole();
+        $this->assertSame('pasien@example.test', $patient->email);
+        $this->get(route('pendaftaran.database-pasien'))->assertInertia(fn (Assert $page) => $page
+            ->where('patients.data.0.email', 'pasien@example.test'));
+        $this->get(route('pelayanan.pasien.edit', $patient))->assertInertia(fn (Assert $page) => $page
+            ->where('patient.email', 'pasien@example.test'));
+        $this->assertSame('pasien@example.test', (new PasienExport)->map($patient)[array_search('Email', (new PasienExport)->headings(), true)]);
+
+        $this->put(route('pelayanan.pasien.update', $patient), [
+            ...$this->identity(), 'registration_type' => 'manual', 'email' => 'alamat tidak valid',
+        ])->assertSessionHasErrors('email');
+        $this->assertSame('pasien@example.test', $patient->fresh()->email);
+
+        $this->put(route('pelayanan.pasien.update', $patient), [
+            ...$this->identity(), 'registration_type' => 'manual', 'email' => 'baru@example.test',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('baru@example.test', $patient->fresh()->email);
+    }
+
+    public function test_directory_registration_keeps_email_on_patient_record(): void
+    {
+        [$staff, $clinic] = $this->registrationContext();
+        $member = Kepesertaan::factory()->create();
+
+        $this->actingAs($staff)->post(route('pendaftaran.store-pasien-baru'), [
+            ...$this->consentConfirmation(), 'registration_type' => 'directory',
+            'kepesertaan_id' => $member->id, 'poliklinik_id' => $clinic->id,
+            'layanan_poli_id' => $clinic->layananPoli()->value('id'),
+            'email' => 'anggota@example.test',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('anggota@example.test', Pasien::sole()->email);
     }
 
     public function test_new_dental_patient_can_register_for_today_when_a_dentist_is_scheduled(): void

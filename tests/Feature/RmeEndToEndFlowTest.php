@@ -125,6 +125,7 @@ class RmeEndToEndFlowTest extends TestCase
 
         // 4. Screening Tanda Vital
         $resScreening = $this->actingAs($nurse)->beginNursingAssessment($kunjungan)->post("/pelayanan/kunjungan/{$kunjungan->id}/screening", [
+            'screening_revision' => $kunjungan->fresh()->screening?->revisionToken() ?? 'new',
             'td_sistole' => 120,
             'td_diastole' => 80,
             'nadi' => 78,
@@ -172,7 +173,7 @@ class RmeEndToEndFlowTest extends TestCase
 
         // Pemeriksaan dokter -> tindakan perawat -> farmasi
         $this->classifySyntheticProceduresAsNotRequiringConsent($kunjungan, $doctorUser);
-        $this->actingAs($doctorUser)->post("/pelayanan/pemeriksaan/{$kunjungan->id}/selesai", ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $kunjungan->fresh()->screening?->revisionToken(), 'signature_password' => 'password']);
+        $this->actingAs($doctorUser)->post("/pelayanan/pemeriksaan/{$kunjungan->id}/selesai", ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $kunjungan->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan), 'signature_password' => 'password'])->assertSessionHasNoErrors();
         $kunjungan->refresh();
         $this->assertSame('tindakan', $kunjungan->status);
         $this->assertEquals(5, $supply->fresh()->stok);

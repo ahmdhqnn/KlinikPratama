@@ -316,6 +316,7 @@ class DoctorExaminationFlowTest extends TestCase
             ->assertSessionHas('success', 'Pemeriksaan selesai. Pasien diteruskan ke farmasi untuk resep klinik.');
         $this->assertDatabaseHas('pemeriksaan', ['kunjungan_id' => $visit->id, 'diagnosis_banding' => null]);
         $this->assertDatabaseHas('kunjungan', ['id' => $visit->id, 'status' => 'farmasi']);
+        $this->assertSame('Klinik Pratama Kementerian Pariwisata', $visit->fresh()->resep->clinic_snapshot['name']);
 
         $this->post(route('pelayanan.pemeriksaan.resep.store', $visit), [
             'obat_id' => $obat->id,

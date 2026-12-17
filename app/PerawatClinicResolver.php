@@ -18,12 +18,15 @@ class PerawatClinicResolver
 
     public function assignedNakes(User $user): ?Nakes
     {
-        return $user->nakes()
+        $nakes = $user->nakes()
             ->with('poliklinik')
             ->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])
             ->where('is_active', true)
             ->whereHas('poliklinik', fn ($query) => $query->where('is_active', true)->whereIn('jenis', ['umum', 'gigi']))
             ->first();
+
+        return $nakes && in_array($nakes->jabatan, app(VisitNurseAssignments::class)->positionsForClinicType($nakes->poliklinik?->jenis), true)
+            ? $nakes : null;
     }
 
     public function clinicId(User $user): int

@@ -285,6 +285,10 @@ class PersuratanController extends Controller
         abort_unless($items->isNotEmpty(), 404, 'Resep luar belum tersedia untuk dicetak.');
 
         $document = $this->baseDocument($kunjungan, 'resep_luar', $kunjungan->resep->dokter_id ? $kunjungan->resep->dokter : $kunjungan->dokter);
+        if ($kunjungan->resep->clinic_snapshot !== null) {
+            $document['clinic'] = $kunjungan->resep->clinic_snapshot;
+        }
+        $document['clinicSnapshotStored'] = $kunjungan->resep->clinic_snapshot !== null;
         $exam = $kunjungan->pemeriksaan;
         $document['doctor']['signatureDataUrl'] = $exam?->signed_at && $exam->signature_path_snapshot
             ? app(CorrespondenceService::class)->signatureDataUrl($exam->signedBy, $exam->signature_path_snapshot) : null;
@@ -407,7 +411,7 @@ class PersuratanController extends Controller
 
             return ['backUrl' => route('pelayanan.pasien.show', [$visit->pasien_id, 'bagian' => $section]), 'backLabel' => 'Kembali ke profil pasien'];
         }
-        if ($request->query('asal') === 'pemeriksaan') {
+        if ($request->routeIs('pelayanan.pemeriksaan.resep.cetak') || $request->query('asal') === 'pemeriksaan') {
             return [
                 'backUrl' => route('pelayanan.pemeriksaan.show', $visit).'?tab='.$tab,
                 'backLabel' => $label,

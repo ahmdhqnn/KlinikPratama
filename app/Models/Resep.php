@@ -10,9 +10,9 @@ class Resep extends Model
 {
     protected $table = 'resep';
 
-    protected $fillable = ['no_resep', 'kunjungan_id', 'dokter_id', 'status', 'is_resep_luar'];
+    protected $fillable = ['no_resep', 'kunjungan_id', 'dokter_id', 'status', 'is_resep_luar', 'clinic_snapshot'];
 
-    protected $casts = ['is_resep_luar' => 'boolean'];
+    protected $casts = ['is_resep_luar' => 'boolean', 'clinic_snapshot' => 'array'];
 
     public function kunjungan(): BelongsTo
     {

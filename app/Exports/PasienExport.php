@@ -21,7 +21,7 @@ class PasienExport extends SafeSpreadsheetValueBinder implements FromQuery, With
     {
         return [
             'No. RM', 'NIK', 'Nama', 'Tanggal Lahir', 'Jenis Kelamin',
-            'Golongan Darah', 'Alamat', 'Telepon', 'Agama',
+            'Golongan Darah', 'Alamat', 'Telepon', 'Email', 'Agama',
             'Kategori Peserta', 'Jenis Peserta Lainnya', 'NIP', 'Unit Kerja',
         ];
     }
@@ -37,6 +37,7 @@ class PasienExport extends SafeSpreadsheetValueBinder implements FromQuery, With
             $pasien->golongan_darah,
             $pasien->alamat,
             $pasien->telepon,
+            $pasien->email,
             $pasien->agama,
             $pasien->kepesertaan?->categoryKey(),
             $pasien->kepesertaan?->otherTypeKey(),

@@ -158,6 +158,7 @@ class PasienController extends Controller
         $data = $request->validate([
             'kepesertaan_id' => ['required', 'integer', 'exists:kepesertaan,id'],
             'telepon' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email:rfc', 'max:254'],
             'riwayat_alergi' => ['exclude'],
         ]);
 
@@ -380,7 +381,8 @@ class PasienController extends Controller
                     'dokter:id,nama',
                     'pemeriksaan.diagnosa',
                     'pemeriksaan.clinicalNoteVersions',
-                    'screening:id,kunjungan_id,keluhan',
+                    'screening:id,kunjungan_id,keluhan,submitted_petugas_id,petugas_id',
+                    'perawatAssignments.nakes',
                 ])
                 ->latest('tanggal')->latest('id')
                 ->paginate(4, ['*'], 'note_page')
@@ -405,6 +407,7 @@ class PasienController extends Controller
                         'date' => $visit->tanggal?->locale('id')->isoFormat('D MMM Y'),
                         'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                         'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
+                        'nurses' => collect(app(\App\VisitNurseAssignments::class)->summary($visit))->pluck('name')->filter()->values()->all(),
                         'title' => $title,
                         'signed' => $visit->pemeriksaan?->signed_at !== null,
                         'detailUrl' => route('pelayanan.pasien.rekam-medis', [$pasien, 'kunjungan_id' => $visit->id]),
@@ -445,6 +448,13 @@ class PasienController extends Controller
             ];
         }
 
+        $activeDirectVisit = $role === 'dokter'
+            ? $this->authorizedVisits($request, $pasien, $perawatClinicResolver, allowDirectOnly: true)
+                ->whereIn('status', ['pemeriksaan', 'farmasi'])->whereDoesntHave('pemeriksaan')
+                ->whereHas('layananPoli', fn ($service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+                ->latest('tanggal')->first()
+            : null;
+
         return Inertia::render('pelayanan/pasien/show', [
             'breadcrumbs' => [
                 ['label' => 'Daftar pasien', 'href' => $backUrl],
@@ -454,7 +464,12 @@ class PasienController extends Controller
             'editUrl' => $canManage ? route('pelayanan.pasien.edit', $pasien) : null,
             'openVisitUrl' => $canManage ? route('pendaftaran.pendaftaran-baru', ['tab' => 'registered', 'pasien_id' => $pasien->id]) : null,
             'recordUrl' => $canViewRme ? route('pelayanan.pasien.rekam-medis', $pasien) : null,
-            'directMedicineUrl' => $role === 'dokter' ? route('dokter.obat-langsung.create', ['pasien_id' => $pasien->id]) : null,
+            'directMedicineUrl' => $role === 'dokter'
+                ? ($activeDirectVisit?->status === 'pemeriksaan'
+                    ? route('dokter.obat-langsung.create', ['kunjungan_id' => $activeDirectVisit->id])
+                    : ($activeDirectVisit ? route('dokter.obat-langsung.index')
+                        : route('dokter.obat-langsung.create', ['pasien_id' => $pasien->id])))
+                : null,
             'section' => $data['section'],
             'menu' => $data['menu'],
             'pagination' => $data['pagination'],
@@ -503,6 +518,7 @@ class PasienController extends Controller
                     'unit' => $pasien->kepesertaan?->unit_kerja ?? $pasien->unit_kerja,
                     'memberNip' => $pasien->nip ?? $pasien->kepesertaan?->nip,
                     'phone' => $pasien->telepon,
+                    'email' => $pasien->email,
                     'guardianName' => $pasien->nama_wali,
                     'guardianPhone' => $pasien->telepon_wali,
                     'address' => $pasien->kepesertaan?->alamat ?? $pasien->alamat,
@@ -657,6 +673,7 @@ class PasienController extends Controller
                 'unit' => $pasien->kepesertaan?->unit_kerja ?? $pasien->unit_kerja,
                 'memberNip' => $pasien->nip ?? $pasien->kepesertaan?->nip,
                 'phone' => $pasien->telepon,
+                'email' => $pasien->email,
                 'address' => $pasien->kepesertaan?->alamat ?? $pasien->alamat,
                 'membershipId' => $pasien->kepesertaan_id,
             ],
@@ -697,6 +714,7 @@ class PasienController extends Controller
         $data = $request->validate([
             'kepesertaan_id' => ['required', 'integer', 'exists:kepesertaan,id'],
             'telepon' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email:rfc', 'max:254'],
         ]);
 
         DB::transaction(function () use ($request, $data, $pasien): void {
@@ -789,7 +807,8 @@ class PasienController extends Controller
             ->get(['id', 'nama']);
         $visits = $visitQuery->with([
             'poliklinik:id,nama,jenis', 'layananPoli:id,kode,nama',
-            'dokter:id,nama,no_sip,no_str',
+            'dokter:id,nama,nip,no_sip,no_str',
+            'perawatAssignments.nakes',
             'screening.recordedBy', 'screening.petugas.user',
             'pemeriksaan.diagnosa',
             'pemeriksaan.signedBy',
@@ -797,6 +816,7 @@ class PasienController extends Controller
             'odontogramFindings',
             'dentalSoftTissueFindings',
             'resep.resepObat',
+            'directMedicineRecords.obat:id,nama,satuan_kecil',
             'farmasi.items.obat', 'farmasi.items.resepObat', 'farmasi.dispensingPharmacist',
             'resep.resepObat.farmasiResepLuar.petugas',
             'tindakanKunjungan.tindakan:id,nama',
@@ -917,6 +937,7 @@ class PasienController extends Controller
                     ...$visit->suratMedis->map(fn ($letter): array => ['name' => $letter->nomor_surat ?? 'Surat medis', 'type' => 'Surat medis', 'printUrl' => route('persuratan.surat.cetak', $letter).'?asal=rme'])->all(),
                     ...$visit->rujukanInternal->map(fn ($referral): array => ['name' => $referral->nomor_surat ?? 'Rujukan internal', 'type' => 'Rujukan internal', 'printUrl' => route('persuratan.rujukan.cetak', $referral).'?asal=rme'])->all(),
                 ];
+                $directRecord = $visit->directMedicineRecords->where('status', '!=', FarmasiMandiri::STATUS_CANCELLED)->sortByDesc('id')->first();
 
                 return [
                     'documents' => in_array(auth()->user()->role, ['admin', 'dokter'], true) ? $issuedDocuments : [],
@@ -926,12 +947,25 @@ class PasienController extends Controller
                     'clinic' => $visit->poliklinik?->nama ?? 'Belum diisi', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                     'clinicType' => $visit->poliklinik?->jenis,
                     'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
+                    'nurseAssignments' => is_array($effectiveNote) && isset($effectiveNote['visit_nurses'])
+                        ? $effectiveNote['visit_nurses'] : app(\App\VisitNurseAssignments::class)->summary($visit),
                     'doctorSip' => $effectiveNote['doctor']['sip'] ?? $visit->dokter?->no_sip,
+                    'doctorNip' => is_array($effectiveNote) ? ($effectiveNote['doctor']['nip'] ?? null) : $visit->dokter?->nip,
                     'doctorStr' => $effectiveNote['doctor']['str'] ?? $visit->dokter?->no_str,
                     'linkedDocuments' => $visit->patientDocuments->map(fn ($document) => ['name' => $document->title, 'type' => $document->category])->all(),
                     'supplyUsage' => $visit->stockMovements->where('referensi_type', 'TindakanBhp')->map(fn ($movement) => ['name' => $movement->obat?->nama ?? 'BHP', 'quantity' => (float) $movement->jumlah, 'unit' => $movement->obat?->satuan_kecil])->values()->all(),
                     'date' => $visit->tanggal?->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'status' => $visit->status,
+                    'directMedicine' => $visit->isDirectMedicine() && $visit->pemeriksaan === null ? [
+                        'decision' => $visit->direct_medicine_decision,
+                        'note' => $visit->direct_medicine_note,
+                        'decidedAt' => $visit->direct_medicine_decided_at?->format('d/m/Y H:i'),
+                        'medicine' => $directRecord?->obat?->nama,
+                        'quantity' => $directRecord?->jumlah,
+                        'unit' => $directRecord?->obat?->satuan_kecil,
+                        'instructions' => $directRecord?->aturan_pakai,
+                        'status' => $directRecord?->status,
+                    ] : null,
                     'examinationStarted' => $visit->pemeriksaan?->started_at !== null,
                     'isReservation' => $visit->tanggal->isFuture() && $visit->status === 'menunggu',
                     'attachments' => $visit->attachmentSummaries(),
@@ -940,6 +974,9 @@ class PasienController extends Controller
                         'summary' => $visit->screening->handoverSummary(includeUnassessed: false),
                         'submittedAt' => $visit->screening->submitted_at?->format('d/m/Y H:i'),
                         'recordedBy' => $visit->screening->petugas?->nama ?? $visit->screening->recordedBy?->name,
+                        'nurseNip' => $visit->screening->petugas?->nip,
+                        'nurseSip' => $visit->screening->petugas?->no_sip,
+                        'nurseStr' => $visit->screening->petugas?->no_str,
                         'systolic' => $visit->screening->td_sistole,
                         'diastolic' => $visit->screening->td_diastole,
                         'pulse' => $visit->screening->nadi,
@@ -1313,7 +1350,7 @@ class PasienController extends Controller
             $pasienHapus->delete();
 
             $inherited = [];
-            foreach (['nik', 'nip', 'kepesertaan_id', 'telepon', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin', 'alamat', 'riwayat_alergi'] as $field) {
+            foreach (['nik', 'nip', 'kepesertaan_id', 'telepon', 'email', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin', 'alamat', 'riwayat_alergi'] as $field) {
                 if (blank($pasienUtama->{$field}) && filled($pasienHapus->{$field})) {
                     $pasienUtama->{$field} = $pasienHapus->{$field};
                     $inherited[] = $field;

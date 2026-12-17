@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\ClinicDocumentProfile;
 use App\ClinicalNoteRecorder;
 use App\Models\CorrespondenceTemplate;
 use App\Models\JadwalDokter;
+use App\Models\KlinikSetting;
 use App\Models\Kunjungan;
 use App\Models\LayananPoli;
 use App\Models\Nakes;
@@ -262,6 +264,29 @@ class PersuratanFlowTest extends TestCase
         $this->get(route('persuratan.resep.cetak', $visit).'?asal=pemeriksaan')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('persuratan/cetak')->where('document.backUrl', route('pelayanan.pemeriksaan.show', $visit).'?tab=resep-luar'));
         $this->get(route('persuratan.resep.cetak', $otherVisit))->assertNotFound();
+    }
+
+    public function test_issued_prescription_uses_saved_clinic_identity_after_profile_changes(): void
+    {
+        [$doctorUser, , $visit] = $this->visitFixture();
+        $setting = KlinikSetting::create(['nama_klinik' => 'Klinik Saat Terbit']);
+        $prescription = Resep::create([
+            'kunjungan_id' => $visit->id, 'dokter_id' => $visit->dokter_id,
+            'no_resep' => 'RSP-HISTORIS-1', 'status' => 'menunggu',
+            'clinic_snapshot' => app(ClinicDocumentProfile::class)->data(),
+        ]);
+        ResepObat::create(['resep_id' => $prescription->id, 'nama_obat' => 'Obat sintetis', 'jumlah' => 1,
+            'satuan' => 'tablet', 'aturan_pakai' => 'Sesuai instruksi', 'jenis' => 'jadi', 'is_resep_luar' => true]);
+        $setting->update(['nama_klinik' => 'Klinik Profil Baru']);
+
+        $this->actingAs($doctorUser)->get(route('persuratan.resep.cetak', $visit))
+            ->assertInertia(fn (Assert $page) => $page->where('document.clinic.name', 'Klinik Saat Terbit')
+                ->where('document.clinicSnapshotStored', true));
+
+        $prescription->update(['clinic_snapshot' => null]);
+        $this->get(route('persuratan.resep.cetak', $visit))
+            ->assertInertia(fn (Assert $page) => $page->where('document.clinic.name', 'Klinik Profil Baru')
+                ->where('document.clinicSnapshotStored', false));
     }
 
     public function test_print_uses_the_recorded_issuer_signature_instead_of_the_current_doctor_or_viewer(): void

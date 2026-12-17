@@ -13,7 +13,7 @@ export interface PharmacyRecordData {
 export function pharmacyNoteRows({ counselingNotes, notes }: Pick<PharmacyRecordData, 'counselingNotes' | 'notes'>): [string, string][] {
     const counseling = counselingNotes?.trim();
     const additional = notes?.trim();
-    if (counseling && counseling === additional) return [['Catatan konseling & catatan tambahan', counseling]];
+    if (counseling && counseling === additional) return [['Catatan tambahan', counseling]];
 
     const rows: [string, string][] = [];
     if (counseling) rows.push(['Catatan konseling', counseling]);

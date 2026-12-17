@@ -43,12 +43,22 @@ class VisitAuditRevisionTest extends TestCase
     public function test_dental_estimate_is_optional_and_registration_is_audited(string $route): void
     {
         [$clinic, $patient, $data] = $this->context();
+        $date = today()->addWeek()->toDateString();
+        $data['tanggal'] = $date;
         $this->post(route($route), [...$data, 'estimated_arrival_time' => '10:30'])->assertSessionHasNoErrors()->assertRedirect();
         $visit = Kunjungan::sole();
         $this->assertStringStartsWith('10:30', $visit->estimated_arrival_time);
-        $this->assertTrue($visit->arrived_at->equalTo(now()));
+        $this->assertNull($visit->arrived_at);
         $this->assertDatabaseHas('clinical_audit_events', ['action' => 'visit.registered', 'kunjungan_id' => $visit->id, 'outcome' => 'success']);
         $this->get(route('pendaftaran.cetak-antrian', $visit))->assertInertia(fn (Assert $page) => $page->where('ticket.estimatedArrivalTime', '10:30'));
+    }
+
+    public function test_today_visit_rejects_reservation_estimate(): void
+    {
+        [, , $data] = $this->context();
+        $this->post(route('pelayanan.kunjungan.store'), [...$data, 'estimated_arrival_time' => '10:30'])
+            ->assertSessionHasErrors('estimated_arrival_time');
+        $this->assertDatabaseCount('kunjungan', 0);
     }
 
     #[TestWith(['menunggu', false])]
@@ -157,7 +167,9 @@ class VisitAuditRevisionTest extends TestCase
     #[TestWith(['pendaftaran.update-kunjungan'])]
     public function test_estimated_time_can_be_changed_and_cleared_without_overwriting_arrival(string $route): void
     {
-        [, , $data] = $this->context();
+        [$clinic, , $data] = $this->context();
+        $date = today()->addWeek()->toDateString();
+        $data['tanggal'] = $date;
         $visit = Kunjungan::create([...$data, 'no_kunjungan' => 'EDIT', 'status' => 'menunggu', 'estimated_arrival_time' => '10:30']);
         $arrival = $visit->arrived_at;
         $this->travel(10)->minutes();
@@ -165,7 +177,7 @@ class VisitAuditRevisionTest extends TestCase
         $this->assertStringStartsWith('11:00', $visit->fresh()->estimated_arrival_time);
         $this->put(route($route, $visit), [...$data, 'estimated_arrival_time' => ''])->assertSessionHasNoErrors();
         $this->assertNull($visit->fresh()->estimated_arrival_time);
-        $this->assertTrue($visit->fresh()->arrived_at->equalTo($arrival));
+        $this->assertSame($arrival, $visit->fresh()->arrived_at);
         $this->assertSame(2, DB::table('clinical_audit_events')->where('action', 'visit.updated')->count());
     }
 

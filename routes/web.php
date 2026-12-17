@@ -198,6 +198,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('obat-langsung/pasien/search', [DirectMedicinePatientSearchController::class, 'patients'])->name('obat-langsung.patients.search');
         Route::get('obat-langsung/kepesertaan/search', [DirectMedicinePatientSearchController::class, 'members'])->name('obat-langsung.members.search');
         Route::post('obat-langsung', [DokterObatLangsungController::class, 'store'])->name('obat-langsung.store');
+        Route::post('obat-langsung/kunjungan/{kunjungan}/tanpa-obat', [DokterObatLangsungController::class, 'closeWithoutMedicine'])->name('obat-langsung.no-medicine');
         Route::post('obat-langsung/{farmasiMandiri}/verifikasi', [DokterObatLangsungController::class, 'verify'])->name('obat-langsung.verify');
         Route::post('obat-langsung/{farmasiMandiri}/batal', [DokterObatLangsungController::class, 'cancel'])->name('obat-langsung.cancel');
         Route::get('obat-langsung/{farmasiMandiri}/cetak', [DokterObatLangsungController::class, 'print'])->name('obat-langsung.print');
@@ -358,10 +359,14 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('kunjungan/{kunjungan}/screening', [ScreeningController::class, 'store'])->name('kunjungan.screening.store');
         });
 
+        Route::put('kunjungan/{kunjungan}/perawat', [\App\Http\Controllers\Pelayanan\VisitNurseController::class, 'update'])
+            ->middleware(EnsureRole::class.':super_admin,admin,perawat,dokter')->name('kunjungan.perawat.update');
+
         Route::middleware([AuditAdminAssistanceFailures::class, EnsureRole::class.':super_admin,admin,dokter'])->group(function (): void {
             Route::post('pemeriksaan/{kunjungan}/bantuan', [PemeriksaanController::class, 'assist'])->name('pemeriksaan.assist');
             Route::get('pemeriksaan', [PemeriksaanController::class, 'index'])->name('pemeriksaan.index');
             Route::get('pemeriksaan/{kunjungan}', [PemeriksaanController::class, 'show'])->name('pemeriksaan.show');
+            Route::get('pemeriksaan/{kunjungan}/resep/cetak', [PersuratanController::class, 'printPrescription'])->name('pemeriksaan.resep.cetak');
             Route::post('pemeriksaan/{kunjungan}/mulai', [PemeriksaanController::class, 'start'])->name('pemeriksaan.start');
             Route::post('pemeriksaan/{kunjungan}/ambil', [PemeriksaanController::class, 'claim'])->name('pemeriksaan.claim');
             Route::post('pemeriksaan/{kunjungan}', [PemeriksaanController::class, 'store'])->name('pemeriksaan.store');
@@ -436,6 +441,9 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('setting', [SettingController::class, 'index'])->name('setting.index');
         Route::put('setting', [SettingController::class, 'update'])->name('setting.update');
         Route::put('setting/alur-klinis', [SettingController::class, 'updateClinicalWorkflow'])->name('setting.clinical-workflow.update');
+        Route::put('setting/sesi', [SettingController::class, 'updateSessionIdle'])->name('setting.session-idle.update');
+        Route::put('setting/kuota/{poliklinik}', [SettingController::class, 'updateClinicQuota'])->name('setting.quota.update');
+        Route::get('setting/backup/download', [SettingController::class, 'downloadBackup'])->name('setting.backup.download');
         Route::post('setting/logo', [SettingController::class, 'uploadLogo'])->name('setting.logo');
     });
 
@@ -491,5 +499,6 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         });
         Route::get('dokter/by-poli', [RegistrationController::class, 'getDokterByPoli'])->name('dokter.by-poli');
         Route::get('dokter/terjadwal', [RegistrationController::class, 'getDokterTerjadwal'])->name('dokter.terjadwal');
+        Route::get('kuota/status', [RegistrationController::class, 'quotaStatus'])->name('kuota.status');
     });
 });

@@ -14,9 +14,9 @@ class Poliklinik extends Model
 
     protected $table = 'poliklinik';
 
-    protected $fillable = ['kode', 'nama', 'jenis', 'satusehat_org_id', 'depo_obat_id', 'is_active'];
+    protected $fillable = ['kode', 'nama', 'jenis', 'satusehat_org_id', 'depo_obat_id', 'is_active', 'daily_quota', 'quota_mode', 'urgent_override_enabled', 'urgent_reason_required'];
 
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'daily_quota' => 'integer', 'urgent_override_enabled' => 'boolean', 'urgent_reason_required' => 'boolean'];
 
     public function scopeRegistrable(Builder $query): Builder
     {

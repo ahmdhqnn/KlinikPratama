@@ -74,6 +74,7 @@ class NakesController extends Controller
                     'code' => $staffMember->kode,
                     'name' => $staffMember->nama,
                     'nik' => $staffMember->nik,
+                    'nip' => $staffMember->nip,
                     'ihsNumber' => $staffMember->ihs_number,
                     'birthDate' => $staffMember->tanggal_lahir?->toDateString(),
                     'gender' => $staffMember->jenis_kelamin,
@@ -140,6 +141,7 @@ class NakesController extends Controller
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:200'],
             'nik' => ['nullable', 'digits:16'],
+            'nip' => ['nullable', 'regex:/^[0-9]{8,30}$/'],
             'ihs_number' => ['nullable', 'string', 'max:32'],
             'tanggal_lahir' => ['nullable', 'date', 'before:today'],
             'jenis_kelamin' => ['nullable', 'in:L,P'],
@@ -181,6 +183,7 @@ class NakesController extends Controller
                 'kode' => 'TMP-'.Str::random(20),
                 'nama' => $data['nama'],
                 'nik' => $data['nik'] ?? null,
+                'nip' => $data['nip'] ?? null,
                 'ihs_number' => $data['ihs_number'] ?? null,
                 'tanggal_lahir' => $data['tanggal_lahir'] ?? null,
                 'jenis_kelamin' => $data['jenis_kelamin'] ?? null,
@@ -219,6 +222,7 @@ class NakesController extends Controller
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:200'],
             'nik' => ['nullable', 'digits:16'],
+            'nip' => ['nullable', 'regex:/^[0-9]{8,30}$/'],
             'ihs_number' => ['nullable', 'string', 'max:32'],
             'tanggal_lahir' => ['nullable', 'date', 'before:today'],
             'jenis_kelamin' => ['nullable', 'in:L,P'],

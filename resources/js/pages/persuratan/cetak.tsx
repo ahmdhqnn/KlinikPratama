@@ -19,12 +19,13 @@ import type { ReactNode } from 'react';
 export interface DocumentData {
     replacementNumber?: string | null;
     prescriptionScope?: 'semua' | 'luar';
+    clinicSnapshotStored?: boolean;
     kind: 'resep_luar' | 'surat' | 'rujukan_internal';
     clinic: ClinicProfile;
     patient: { name: string; medicalRecordNumber: string; gender: string | null; age: number | null; weight?: string | number | null; address: string | null; birthDate?: string | null; bloodType?: string | null; phone?: string | null; nip?: string | null; department?: string | null; allergy?: string | null };
     visitNumber: string;
     clinicName: string;
-    doctor: { name: string; sip: string | null; str: string | null; signatureDataUrl: string | null };
+    doctor: { name: string; nip?: string | null; sip: string | null; str: string | null; signatureDataUrl: string | null };
     number: string | null;
     verification?: { status: 'valid' | 'void' | 'invalid'; url: string; qrDataUrl: string; voidUrl: string } | null;
     backUrl: string;
@@ -47,6 +48,7 @@ function titleOf(doc: DocumentData) {
 }
 function eyebrowOf(doc: DocumentData) {
     if (doc.kind === 'resep_luar') {
+        if (doc.backUrl?.includes('/pelayanan/pemeriksaan/')) return doc.prescriptionScope === 'semua' ? 'Pemeriksaan dokter · Resep obat' : 'Pemeriksaan dokter · Resep luar';
         if (doc.prescriptionScope === 'semua') return 'Persuratan medis · Resep obat';
         return doc.backUrl?.includes('farmasi') ? 'Pelayanan farmasi · Resep luar' : 'Persuratan medis · Resep luar';
     }
@@ -199,6 +201,7 @@ export function LetterSheet({ document: doc }: { document: DocumentData }) {
         <section className="letter-signature break-inside-avoid"><p>{printDate}</p><p>{referral ? 'Hormat kami,' : 'Dokter pemeriksa,'}</p>
             {doc.doctor.signatureDataUrl ? <img className="object-contain" alt={`Tanda tangan ${doc.doctor.name}`} src={doc.doctor.signatureDataUrl} /> : <div className="signature-space" />}
             <p><strong><u>{doc.doctor.name}</u></strong></p>
+            <p className="letter-small">NIP: {doc.doctor.nip || '—'}</p>
             {doc.doctor.sip && <p className="letter-small">SIP: {doc.doctor.sip}</p>}
             {doc.doctor.str && <p className="letter-small">STR: {doc.doctor.str}</p>}
         </section>
@@ -232,7 +235,7 @@ export default function Cetak({ document }: { document: DocumentData }) {
                             )}
                             <Button onClick={() => void printWithFonts()} size="sm" type="button">
                                 <Printer className="size-4" />
-                                Cetak dokumen
+                                {document.kind === 'resep_luar' ? 'Cetak resep' : 'Cetak dokumen'}
                             </Button>
                         </>
                     }
@@ -243,6 +246,11 @@ export default function Cetak({ document }: { document: DocumentData }) {
                     title={`Cetak ${title}`}
                 />
             </div>
+            {document.kind === 'resep_luar' && document.clinicSnapshotStored === false && (
+                <p className="letter-toolbar rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 print:hidden" role="note">
+                    Kop historis resep ini belum tersimpan. Pratinjau menggunakan profil klinik saat ini; periksa arsip penerbitan sebelum mencetak ulang resep lama.
+                </p>
+            )}
             <div className="letter-print-main mx-auto w-full max-w-[210mm] print:max-w-none">
                 <LetterSheet document={document} />
             </div>

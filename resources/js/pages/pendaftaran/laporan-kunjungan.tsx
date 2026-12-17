@@ -33,6 +33,7 @@ interface Visit {
     date: string;
     estimatedArrivalTime?: string | null;
     status: string;
+    directMedicine?: boolean;
     examinationStarted?: boolean;
     pendingReservation?: boolean;
     isReservation?: boolean;
@@ -144,11 +145,11 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                     {visits.data.length > 0 ? visits.data.map((visit) => (
                                         <TableRow key={visit.id}>
                                             <TableCell className="font-sans tabular-nums text-xs text-neutral-600">{visit.number}</TableCell>
-                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-neutral-600">{visit.date}{(visit.isReservation || visit.pendingReservation) && visit.estimatedArrivalTime && <span className="block text-xs text-neutral-500">Perkiraan kedatangan {visit.estimatedArrivalTime}</span>}</TableCell>
                                             <TableCell><p className="font-medium text-neutral-900">{visit.patient}</p><p className="mt-0.5 text-xs text-neutral-500">{visit.medicalRecordNumber}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.clinic}<p className="mt-0.5 text-xs text-neutral-500">{visit.serviceName ?? "Belum diisi"}</p></TableCell>
                                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
-                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
+                                            <TableCell><StatusBadge examinationStarted={visit.examinationStarted} directMedicine={visit.directMedicine} reservation={visit.isReservation} pendingReservation={visit.pendingReservation} status={visit.status} /></TableCell>
                                             <TableCell>
                                                 <div className="flex items-center justify-center gap-2">
                                                     <ActionButton disabledReason="Tiket antrean belum tersedia untuk kunjungan ini." disabled={!visit.ticketUrl} asChild action="print" label="Cetak tiket antrean"><Link href={visit.ticketUrl ?? ''} /></ActionButton>

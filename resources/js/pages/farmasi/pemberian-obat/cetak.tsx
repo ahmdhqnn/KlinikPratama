@@ -90,7 +90,7 @@ export default function DirectDispensingPrint({
                     {record.counselingNotes && (
                         <section className="mt-5 rounded-xl border border-neutral-300 p-4">
                             <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
-                                Catatan konseling dan pemahaman penerima
+                                Catatan tambahan penyerahan
                             </h2>
                             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-neutral-900">
                                 {record.counselingNotes}

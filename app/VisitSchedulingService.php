@@ -27,11 +27,21 @@ final class VisitSchedulingService
         });
     }
 
-    public function estimatedArrivalTimeRules(int $clinicId): array
+    public function estimatedArrivalTimeRules(int $clinicId, ?string $date = null): array
     {
         return ['nullable', 'date_format:H:i', Rule::prohibitedIf(
-            ! Poliklinik::whereKey($clinicId)->where('jenis', 'gigi')->exists()
+            ! Poliklinik::whereKey($clinicId)->where('jenis', 'gigi')->exists() || $date === null || $date <= today()->toDateString()
         )];
+    }
+
+    public function registrationStatus(int $serviceId, string $date): string
+    {
+        $direct = LayananPoli::query()->whereKey($serviceId)->whereIn('kode', ['PU-OBAT', 'PG-OBAT'])->exists();
+        if ($direct && $date !== today()->toDateString()) {
+            throw ValidationException::withMessages(['tanggal' => 'Layanan Obat Langsung didaftarkan untuk kunjungan hari ini.']);
+        }
+
+        return $direct ? 'pemeriksaan' : 'menunggu';
     }
 
     public function resolveDoctor(?int $doctorId, int $clinicId, string $date): int

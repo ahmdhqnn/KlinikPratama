@@ -201,7 +201,7 @@ export default function Handover({ record }: { record: RecordData }) {
                             <div>
                                 <CardTitle>Telaah dan penyerahan apoteker</CardTitle>
                                 <CardDescription className="mt-1">
-                                    Lengkapi identitas penerima, daftar periksa telaah kefarmasian, dan catatan konseling sebelum memotong stok.
+                                    Periksa identitas penerima dan seluruh langkah telaah kefarmasian sebelum menyerahkan obat.
                                 </CardDescription>
                             </div>
                         </div>
@@ -227,34 +227,22 @@ export default function Handover({ record }: { record: RecordData }) {
 
                             <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4">
                                 {checks.map(([key, label]) => (
-                                    <div key={key}>
-                                        <label className="flex items-start gap-2.5 text-sm leading-5 text-neutral-700" htmlFor={key}>
-                                            <Checkbox
-                                                checked={form.data[key]}
-                                                className="mt-0.5"
-                                                id={key}
-                                                onCheckedChange={(checked) => form.setData(key, checked === true)}
-                                            />
-                                            <span>{label}</span>
-                                        </label>
-                                        {form.errors[key] && <p className="mt-1 text-xs text-red-600">{form.errors[key]}</p>}
-                                    </div>
+                                    <p key={key} className="flex items-start gap-2.5 text-sm leading-5 text-neutral-700"><CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-700" /><span>{label}</span></p>
                                 ))}
+                                <label className="flex cursor-pointer items-start gap-2.5 border-t border-neutral-200 pt-3 text-sm font-medium leading-5 text-neutral-900" htmlFor="direct-review-confirmed"><Checkbox id="direct-review-confirmed" checked={checks.every(([key]) => form.data[key])} onCheckedChange={(checked) => form.setData((data) => ({ ...data, ...Object.fromEntries(checks.map(([key]) => [key, checked === true])) } as Data))} /><span>Saya mengonfirmasi seluruh pemeriksaan dan konseling di atas telah dilakukan.</span></label>
+                                {checks.map(([key]) => form.errors[key]).find(Boolean) && <p role="alert" className="text-xs text-red-600">Konfirmasi seluruh pemeriksaan sebelum menyerahkan obat.</p>}
                             </div>
 
                             <Field
                                 error={form.errors.counseling_notes}
                                 htmlFor="counseling-notes"
-                                label="Catatan konseling dan pemahaman penerima"
-                                required
+                                label="Catatan tambahan"
                             >
                                 <Textarea
                                     id="counseling-notes"
                                     maxLength={2000}
-                                    minLength={10}
                                     onChange={(event) => form.setData('counseling_notes', event.target.value)}
-                                    placeholder="Catat poin konseling cara pakai, penyimpanan, dan konfirmasi pemahaman penerima"
-                                    required
+                                    placeholder="Catat informasi tambahan penyerahan bila diperlukan"
                                     value={form.data.counseling_notes}
                                 />
                             </Field>

@@ -42,6 +42,7 @@ class FarmasiController extends Controller
         $poli = $this->resolvedClinicType($request);
         $filters = $visits->filters($request);
         $pharmacyVisits = fn (Builder $query): Builder => $query
+            ->where(fn (Builder $visits) => $visits->whereDoesntHave('layananPoli', fn (Builder $services) => $services->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->orWhereHas('pemeriksaan'))
             ->where(fn (Builder $visits) => $visits->where('status', 'farmasi')->orWhereHas('farmasi', fn (Builder $records) => $records->where('status', 'selesai')));
         $pharmacyStatus = $request->validate(['status_farmasi' => ['nullable', 'in:menunggu,diproses,selesai']])['status_farmasi'] ?? null;
         $history = $this->searchPrescriptions($visits, $filters)->forClinicType($poli);
@@ -54,6 +55,7 @@ class FarmasiController extends Controller
             ->withQueryString();
         $clinicVisits = $visits->filtered(array_intersect_key($filters, ['poliklinik_id' => true]))->forClinicType($poli);
         $activeVisits = (clone $clinicVisits)->where('status', 'farmasi')
+            ->where(fn (Builder $visits) => $visits->whereDoesntHave('layananPoli', fn (Builder $services) => $services->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->orWhereHas('pemeriksaan'))
             ->whereDoesntHave('farmasi', fn (Builder $records) => $records->where('status', 'selesai'));
         $todayActive = (clone $activeVisits)->whereDate('tanggal', '<=', today());
         $todayVisits = (clone $todayActive)->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'farmasi', 'resep.resepObat'])
@@ -324,6 +326,7 @@ class FarmasiController extends Controller
 
     public function show(Request $request, Kunjungan $kunjungan, ClinicalAuditRecorder $audit, PatientAllergyHistory $allergies): Response
     {
+        abort_if($kunjungan->isDirectMedicine() && ! $kunjungan->pemeriksaan()->exists(), 404);
         app(FarmasiClinicResolver::class)->authorizeVisit($request->user(), $kunjungan);
         abort_unless($kunjungan->status === 'farmasi' || $kunjungan->farmasi()->where('status', 'selesai')->exists(), 404);
         $this->scheduling->ensureServiceDate($kunjungan);
@@ -464,6 +467,7 @@ class FarmasiController extends Controller
 
     public function store(Request $request, Kunjungan $kunjungan): RedirectResponse
     {
+        abort_if($kunjungan->isDirectMedicine() && ! $kunjungan->pemeriksaan()->exists(), 404);
         $assistance = app(AdminPharmacyAssistance::class)->context($request);
         abort_unless($kunjungan->status === 'farmasi', 422, 'Kunjungan tidak berada pada tahap farmasi.');
 
@@ -524,6 +528,7 @@ class FarmasiController extends Controller
 
     public function selesai(Request $request, Kunjungan $kunjungan, PersediaanRecorder $inventory, ClinicalAuditRecorder $audit): RedirectResponse
     {
+        abort_if($kunjungan->isDirectMedicine() && ! $kunjungan->pemeriksaan()->exists(), 404);
         $assistance = app(AdminPharmacyAssistance::class)->context($request);
         $data = $request->exists('items') ? $this->validateDispensingData($request, $kunjungan) : null;
 

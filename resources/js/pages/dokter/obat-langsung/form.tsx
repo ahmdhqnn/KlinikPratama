@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { FormActionFooter } from '@/components/ui/form-action-footer';
 import { Input } from '@/components/ui/input';
@@ -28,17 +29,27 @@ export default function DoctorDirectMedicineForm({
     patients = [],
     searchUrls,
     medicines,
+    visit = null,
+    depoReady = true,
+    requestKey = '',
 }: {
     initialPatient?: DirectMedicinePatient | null;
     selectedPatientId?: number | null;
     patients?: DirectMedicinePatient[];
     searchUrls?: { patients: string; members: string };
     medicines: Medicine[];
+    visit?: { id: number; number: string; date: string; service: string | null; allergies: string | null } | null;
+    depoReady?: boolean;
+    requestKey?: string;
 }) {
     const resolvedInitialPatient =
         initialPatient ?? (selectedPatientId ? patients.find((item) => item.id === selectedPatientId) ?? null : null);
     const [selectedPatient, setSelectedPatient] = useState<DirectMedicinePatient | null>(resolvedInitialPatient);
+    const [noMedicineOpen, setNoMedicineOpen] = useState(false);
+    const noMedicineForm = useForm({ reason: '' });
     const form = useForm({
+        request_key: requestKey,
+        kunjungan_id: visit ? String(visit.id) : '',
         pasien_id: resolvedInitialPatient ? String(resolvedInitialPatient.id) : selectedPatientId ? String(selectedPatientId) : '',
         obat_id: '',
         jumlah: '1',
@@ -61,17 +72,18 @@ export default function DoctorDirectMedicineForm({
 
     return (
         <>
-            <Head title="Rekomendasi obat langsung" />
+            <Head title={visit ? 'Asesmen obat langsung' : 'Rekomendasi obat langsung'} />
             <div className="space-y-6">
                 <PageHeaderWithActions
                     backHref="/dokter/obat-langsung"
                     backLabel="Kembali ke obat langsung"
-                    description="Pilih pasien, tetapkan obat serta aturan pakai, dan konfirmasi pemeriksaan klinis sebelum diserahkan oleh apoteker."
+                    description={visit ? 'Nilai kebutuhan obat pada kunjungan terdaftar. Rekomendasikan obat atau tutup kunjungan dengan alasan klinis bila obat tidak diperlukan.' : 'Pilih pasien, tetapkan obat serta aturan pakai, dan konfirmasi pemeriksaan klinis sebelum diserahkan oleh apoteker.'}
                     eyebrow="Pelayanan dokter · Obat langsung"
-                    title="Rekomendasi obat langsung"
+                    title={visit ? 'Asesmen obat langsung' : 'Rekomendasi obat langsung'}
                 />
 
-                <DirectMedicinePatientPicker
+                {visit && <Card><CardHeader><CardTitle>{selectedPatient?.name ?? 'Pasien tidak tersedia'}</CardTitle><CardDescription>{selectedPatient?.medicalRecordNumber} · {visit.number} · {visit.date} · {visit.service}</CardDescription></CardHeader>{visit.allergies && <CardContent><Alert dismissible={false} variant="warning"><AlertTriangle aria-hidden="true" /><AlertTitle>Riwayat alergi</AlertTitle><AlertDescription>{visit.allergies}</AlertDescription></Alert></CardContent>}</Card>}
+                {!visit && <DirectMedicinePatientPicker
                     description="Pilih pasien yang menerima rekomendasi obat langsung dari daftar pasien terdaftar atau direktori kepesertaan."
                     error={form.errors.pasien_id}
                     onClear={() => {
@@ -90,9 +102,10 @@ export default function DoctorDirectMedicineForm({
                         }
                     }
                     selectedPatient={selectedPatient}
-                />
+                />}
 
-                <Card>
+                {!depoReady && <Card><CardHeader><CardTitle>Depo obat belum ditetapkan</CardTitle><CardDescription>Hubungi admin untuk menyiapkan depo poli sebelum membuat rekomendasi obat.</CardDescription></CardHeader><CardContent><Alert dismissible={false} variant="default"><AlertTriangle aria-hidden="true" className="size-4" /><AlertTitle>Rekomendasi belum tersedia</AlertTitle><AlertDescription>Obat dan stok belum dapat dipilih untuk poli ini. Jika secara klinis obat tidak diperlukan, tutup kunjungan dengan alasan yang tercatat.</AlertDescription></Alert>{visit && <div className="mt-5 flex justify-end"><Button type="button" variant="secondary" onClick={() => setNoMedicineOpen(true)}>Tutup tanpa obat</Button></div>}</CardContent></Card>}
+                {depoReady && <Card>
                     <CardHeader className="border-b border-neutral-100">
                         <div className="flex items-start gap-3">
                             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
@@ -131,12 +144,13 @@ export default function DoctorDirectMedicineForm({
                                 />
                             </Field>
 
-                            <Field error={form.errors.doctor_notes} htmlFor="direct-notes" label="Catatan klinis dokter">
+                            <Field error={form.errors.doctor_notes} htmlFor="direct-notes" label="Catatan klinis dokter" required={Boolean(visit)}>
                                 <Textarea
                                     id="direct-notes"
                                     maxLength={2000}
                                     onChange={(event) => form.setData('doctor_notes', event.target.value)}
-                                    placeholder="Catatan indikasi, tindak lanjut, atau pesan khusus untuk apoteker"
+                                    placeholder={visit ? 'Catat indikasi obat dan rencana singkat untuk kunjungan ini' : 'Catatan indikasi, tindak lanjut, atau pesan khusus untuk apoteker'}
+                                    required={Boolean(visit)}
                                     value={form.data.doctor_notes}
                                 />
                             </Field>
@@ -185,10 +199,12 @@ export default function DoctorDirectMedicineForm({
                             )}
 
                             <FormActionFooter>
+                                {visit && <Button type="button" variant="secondary" onClick={() => setNoMedicineOpen(true)}>Tutup tanpa obat</Button>}
                                 <Button
                                     disabled={
                                         form.processing ||
                                         !selectedPatient ||
+                                        (Boolean(visit) && !form.data.doctor_notes.trim()) ||
                                         !medicine ||
                                         medicine.stock < 1 ||
                                         !form.data.doctor_clinical_checked ||
@@ -202,7 +218,8 @@ export default function DoctorDirectMedicineForm({
                             </FormActionFooter>
                         </form>
                     </CardContent>
-                </Card>
+                </Card>}
+                {visit && <Dialog open={noMedicineOpen} onOpenChange={setNoMedicineOpen}><DialogContent><DialogHeader><DialogTitle>Tutup kunjungan tanpa obat</DialogTitle><DialogDescription>Dokter menilai bahwa obat tidak diperlukan pada kunjungan ini. Alasan klinis akan tercatat dalam riwayat kunjungan dan audit.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); noMedicineForm.post(`/dokter/obat-langsung/kunjungan/${visit.id}/tanpa-obat`); }}><Field error={noMedicineForm.errors.reason} htmlFor="no-medicine-reason" label="Alasan klinis" required><Textarea id="no-medicine-reason" minLength={10} maxLength={2000} required value={noMedicineForm.data.reason} onChange={(event) => noMedicineForm.setData('reason', event.target.value)} placeholder="Jelaskan hasil penilaian dan tindak lanjut yang disampaikan kepada pasien" /></Field><DialogFooter><Button type="button" variant="secondary" onClick={() => setNoMedicineOpen(false)}>Kembali</Button><Button type="submit" disabled={noMedicineForm.processing || noMedicineForm.data.reason.trim().length < 10}>{noMedicineForm.processing ? 'Menyimpan…' : 'Tutup kunjungan'}</Button></DialogFooter></form></DialogContent></Dialog>}
             </div>
         </>
     );

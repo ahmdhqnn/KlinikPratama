@@ -64,6 +64,7 @@ interface Visit {
     visitType?: string;
     doctor: string;
     status: string;
+    directMedicine?: boolean;
     examinationStarted: boolean;
     isReservation: boolean;
     recordSummary?: string | null;
@@ -85,6 +86,7 @@ interface Patient {
     bloodType?: string | null;
     religion?: string | null;
     phone?: string | null;
+    email?: string | null;
     guardianName?: string | null;
     guardianPhone?: string | null;
     address?: string | null;
@@ -122,6 +124,7 @@ interface ClinicalNoteSummary {
     clinic: string;
     serviceName?: string;
     doctor: string;
+    nurses?: string[];
     title: string;
     signed: boolean;
     detailUrl: string;
@@ -828,6 +831,7 @@ export default function PatientDetail({
                                                                     <p className="truncate text-xs text-neutral-500">
                                                                         {[note.date, note.clinic, note.doctor].filter(Boolean).join(' · ')}
                                                                     </p>
+                                                                    {!!note.nurses?.length && <p className="truncate text-xs text-neutral-500">Perawat: {note.nurses.join(' · ')}</p>}
                                                                 </div>
                                                             </div>
                                                             <div className="flex shrink-0 items-center gap-2">
@@ -977,6 +981,7 @@ function ContactInfoCard({ patient, className }: { patient: Patient; className?:
 
     const rows: [string, string | null][] = [
         ['Nomor telepon', patient.phone ?? null],
+        ['Email pasien', patient.email ?? null],
         ['Kontak darurat / wali', emergencyContact || null],
         ['Alamat lengkap', fullAddress || null],
     ];
@@ -1244,7 +1249,7 @@ function VisitHistory({
                             <TableCell className="text-neutral-600">{visitHistory ? (visit.visitType ?? 'Reguler') : (visit.recordSummary ?? 'Catatan tersimpan')}</TableCell>
                             <TableCell className="text-neutral-600">{visit.doctor}</TableCell>
                             {visitHistory && <TableCell>
-                                <StatusBadge examinationStarted={visit.examinationStarted} reservation={visit.isReservation} status={visit.status} />
+                                <StatusBadge examinationStarted={visit.examinationStarted} directMedicine={visit.directMedicine} reservation={visit.isReservation} status={visit.status} />
                             </TableCell>}
                             <TableCell>
                                 <VisitActions actions={visit.actions} />

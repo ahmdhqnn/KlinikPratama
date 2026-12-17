@@ -528,7 +528,7 @@ export default function PharmacyDispensing({
                                 <CardTitle>{alreadyComplete ? 'Rincian penyerahan resep' : 'Verifikasi dan penyiapan obat'}</CardTitle>
                                 <CardDescription className="mt-1">
                                     {alreadyComplete
-                                        ? 'Jumlah, aturan pakai, dan catatan konseling yang tercatat pada kunjungan ini.'
+                                        ? 'Jumlah, aturan pakai, dan catatan tambahan yang tercatat pada kunjungan ini.'
                                         : 'Periksa jumlah dan aturan pakai, simpan rencana untuk telaah resep apoteker, lalu lengkapi konseling saat penyerahan.'}
                                 </CardDescription>
                             </div>
@@ -775,7 +775,7 @@ export default function PharmacyDispensing({
                                         <Field
                                             error={notesError}
                                             htmlFor="pharmacy-counseling-notes"
-                                            label="Catatan konseling & catatan tambahan"
+                                            label="Catatan tambahan"
                                         >
                                             <Textarea
                                                 aria-describedby="pharmacy-counseling-notes-hint"
@@ -783,12 +783,12 @@ export default function PharmacyDispensing({
                                                 id="pharmacy-counseling-notes"
                                                 maxLength={2000}
                                                 onChange={(event) => setUnifiedNotes(event.target.value)}
-                                                placeholder="Catat pemahaman penerima terhadap aturan pakai, cara penyimpanan obat, rencana tindak lanjut, atau catatan tambahan penyerahan"
+                                                placeholder="Catat informasi tambahan penyerahan bila diperlukan"
                                                 rows={4}
                                                 value={form.data.counseling_notes}
                                             />
                                             <p className="text-xs leading-relaxed text-neutral-500" id="pharmacy-counseling-notes-hint">
-                                                Opsional. Catat informasi tambahan atau tindak lanjut bila diperlukan. Penyerahan tetap memerlukan konfirmasi konseling di atas.
+                                                Isi bila ada informasi tambahan penyerahan. Konfirmasi identitas penerima dan konseling tetap diperlukan.
                                             </p>
                                         </Field>
                                     </div>
@@ -838,7 +838,7 @@ export default function PharmacyDispensing({
                                     )}
                                     {completedNotes && (
                                         <div className={`rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 ${visit.pharmacy?.recipientName ? '' : 'sm:col-span-2'}`}>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Catatan konseling &amp; penyerahan</p>
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Catatan tambahan</p>
                                             <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-800">{completedNotes}</p>
                                         </div>
                                     )}

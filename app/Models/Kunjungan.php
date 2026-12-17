@@ -33,9 +33,11 @@ class Kunjungan extends Model
         'unit_kerja', 'kategori_peserta', 'tindakan_started_at',
         'kontrol_asal_id', 'kontrol_pending', 'kontrol_catatan', 'rujukan_internal_id',
         'registered_by', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'general_consent_required',
+        'urgent_registration', 'urgent_reason', 'urgent_marked_by',
+        'direct_medicine_decision', 'direct_medicine_note', 'direct_medicine_decided_at', 'direct_medicine_decided_by',
     ];
 
-    protected $casts = ['tanggal' => 'date', 'arrived_at' => 'datetime', 'finished_at' => 'datetime', 'no_antrian' => 'integer', 'kontrol_pending' => 'boolean', 'hak_layanan_snapshot' => 'array', 'verified_at' => 'datetime', 'lampiran' => 'array', 'tindakan_started_at' => 'datetime'];
+    protected $casts = ['tanggal' => 'date', 'arrived_at' => 'datetime', 'finished_at' => 'datetime', 'no_antrian' => 'integer', 'kontrol_pending' => 'boolean', 'hak_layanan_snapshot' => 'array', 'verified_at' => 'datetime', 'lampiran' => 'array', 'tindakan_started_at' => 'datetime', 'urgent_registration' => 'boolean', 'direct_medicine_decided_at' => 'datetime'];
 
     protected $hidden = ['lampiran', 'kontrol_catatan'];
 
@@ -115,6 +117,11 @@ class Kunjungan extends Model
         return $this->hasOne(Screening::class);
     }
 
+    public function perawatAssignments(): HasMany
+    {
+        return $this->hasMany(KunjunganPerawat::class)->orderBy('slot');
+    }
+
     public function scopeForClinicType(Builder $query, ?string $type): Builder
     {
         return $query->when($type, fn (Builder $visits) => $visits->whereHas('poliklinik', fn (Builder $clinic) => $clinic->where('jenis', $type)));
@@ -134,6 +141,9 @@ class Kunjungan extends Model
 
     public function canUpdateScreening(): bool
     {
+        if ($this->isDirectMedicine() && ! ($this->relationLoaded('screening') ? $this->screening !== null : $this->screening()->exists())) {
+            return false;
+        }
         if ($this->isPendingReservation() || $this->tanggal?->isFuture()) {
             return false;
         }
@@ -150,11 +160,24 @@ class Kunjungan extends Model
 
     public function canOpenExamination(): bool
     {
+        if ($this->isDirectMedicine() && ! ($this->relationLoaded('pemeriksaan') ? $this->pemeriksaan !== null : $this->pemeriksaan()->exists())) {
+            return false;
+        }
         if ($this->status === 'pemeriksaan') {
-            return $this->screening?->submitted_at !== null;
+            return $this->isDirectMedicine() || $this->screening?->submitted_at !== null;
         }
 
         return in_array($this->status, self::POST_EXAMINATION_STATUSES, true);
+    }
+
+    public function isDirectMedicine(): bool
+    {
+        return in_array($this->layananPoli?->kode, ['PU-OBAT', 'PG-OBAT'], true);
+    }
+
+    public function directMedicineRecords(): HasMany
+    {
+        return $this->hasMany(FarmasiMandiri::class);
     }
 
     public function pemeriksaan(): HasOne

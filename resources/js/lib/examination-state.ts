@@ -2,6 +2,7 @@ interface ExaminationVisit {
     status: string;
     canClaim: boolean;
     screeningSubmitted: boolean;
+    serviceCode?: string | null;
     isReservation?: boolean;
     examination?: { status?: string; signedAt?: string | null; integrityValid?: boolean | null } | null;
 }
@@ -11,8 +12,10 @@ export function examinationState(visit: ExaminationVisit) {
     const signed = Boolean(visit.examination?.signedAt);
     const invalid = visit.examination?.integrityValid === false;
     const finalized = signed || visit.examination?.status === 'selesai';
-    const canStart = !invalid && !finalized && visit.screeningSubmitted === true && !visit.isReservation && visit.status === 'pemeriksaan' && (!visit.examination || visit.canClaim);
-    const canEdit = visit.screeningSubmitted === true && !visit.canClaim && Boolean(visit.examination) && !invalid && !finalized && visit.status === 'pemeriksaan';
+    const directMedicine = visit.serviceCode === 'PU-OBAT' || visit.serviceCode === 'PG-OBAT';
+    const ready = visit.screeningSubmitted === true || directMedicine;
+    const canStart = !invalid && !finalized && ready && !visit.isReservation && visit.status === 'pemeriksaan' && (!visit.examination || visit.canClaim);
+    const canEdit = ready && !visit.canClaim && Boolean(visit.examination) && !invalid && !finalized && visit.status === 'pemeriksaan';
     const canCorrect = !visit.canClaim && signed && visit.examination?.integrityValid === true && ['tindakan', 'farmasi', 'selesai'].includes(visit.status);
     let notice: ExaminationNotice | null = null;
     if (invalid) {
@@ -27,10 +30,12 @@ export function examinationState(visit: ExaminationVisit) {
             : { title: 'Menunggu pengkajian awal', description: 'Pasien belum menyelesaikan pengkajian awal perawat. Pemeriksaan dokter dapat diisi setelah pasien diteruskan ke tahap pemeriksaan.' };
     } else if (visit.status === 'screening') {
         notice = { title: 'Pengkajian awal berlangsung', description: 'Perawat sedang melengkapi pengkajian awal. Pemeriksaan dokter dapat diisi setelah pengkajian diselesaikan.' };
-    } else if (visit.status === 'pemeriksaan' && !visit.screeningSubmitted) {
+    } else if (visit.status === 'pemeriksaan' && !ready) {
         notice = { title: 'Menunggu pengkajian awal', description: 'Pemeriksaan dokter dapat dimulai setelah perawat mengirim pengkajian awal pasien.' };
     } else if (canStart) {
-        notice = { title: 'Menunggu pemeriksaan', description: 'Pengkajian awal sudah selesai. Klik Mulai pemeriksaan saat Anda mulai memeriksa pasien.' };
+        notice = directMedicine
+            ? { title: 'Menunggu asesmen dokter', description: 'Layanan Obat Langsung langsung menuju asesmen dokter tanpa pengkajian perawat. Klik Mulai pemeriksaan saat pasien siap dinilai.' }
+            : { title: 'Menunggu pemeriksaan', description: 'Pengkajian awal sudah selesai. Klik Mulai pemeriksaan saat Anda mulai memeriksa pasien.' };
     } else if (!canEdit) {
         notice = { title: visit.status === 'selesai' ? 'Kunjungan telah selesai' : 'Pemeriksaan hanya dapat ditinjau', description: finalized ? 'Pemeriksaan sudah ditandai selesai. Catatan ini belum memiliki tanda tangan final; hubungi pengelola rekam medis bila diperlukan koreksi.' : 'Kunjungan tidak berada pada tahap pemeriksaan dokter. Belum ada catatan pemeriksaan final yang dapat dikoreksi melalui addendum.' };
     }

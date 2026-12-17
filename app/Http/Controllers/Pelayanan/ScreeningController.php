@@ -54,6 +54,8 @@ class ScreeningController extends Controller
         $assignedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $selectedClinicId = $assignedClinicId ?? ($filters['poliklinik_id'] ?? null);
         $clinicVisits = Kunjungan::query()
+            ->where(fn ($visits) => $visits->whereDoesntHave('layananPoli', fn ($service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))
+                ->orWhereHas('screening'))
             ->when($selectedClinicId, fn ($query, int $clinicId) => $query->where('poliklinik_id', $clinicId));
         $allVisits = (clone $clinicVisits)
             ->when($filters['tanggal'] ?? null, fn ($query, string $date) => $query->whereDate('tanggal', $date))
@@ -254,15 +256,17 @@ class ScreeningController extends Controller
         }
         $data = $request->validate([
             'assistance_reason' => [Rule::excludeIf($isNurse), 'required', 'string', 'min:10', 'max:1000'],
-            'petugas_id' => [Rule::excludeIf($isNurse), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('poliklinik_id', $kunjungan->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
+            'petugas_id' => [Rule::excludeIf($isNurse), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($kunjungan->poliklinik_id, $kunjungan->layanan_poli_id))->where('poliklinik_id', $kunjungan->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
         ]);
         DB::transaction(function () use ($kunjungan, $nurse, $data, $request, $auditRecorder): void {
             $visit = Kunjungan::whereKey($kunjungan->id)->lockForUpdate()->firstOrFail();
             abort_if($nurse && (int) $visit->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
             $this->scheduling->ensureServiceDate($visit);
+            abort_if($visit->isDirectMedicine() && ! $visit->screening()->exists(), 422,
+                'Layanan obat langsung tidak memerlukan pengkajian awal perawat.');
             abort_unless(in_array($visit->status, ['menunggu', 'screening'], true), 422, 'Kunjungan tidak lagi berada di antrean pengkajian awal.');
             if (! $nurse) {
-                abort_unless(Nakes::whereKey($data['petugas_id'])->where('poliklinik_id', $visit->poliklinik_id)->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('is_active', true)->exists(), 422);
+                abort_unless(Nakes::whereKey($data['petugas_id'])->where('poliklinik_id', $visit->poliklinik_id)->whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($visit->poliklinik_id, $visit->layanan_poli_id))->where('is_active', true)->exists(), 422);
                 $auditRecorder->record($request, 'admin_assistance.screening_start', $visit->pasien_id, $visit->id, ['reason' => $data['assistance_reason'], 'staff_id' => (int) $data['petugas_id'], 'clinic_id' => $visit->poliklinik_id]);
             }
             if ($visit->status === 'menunggu' || $visit->screening?->started_at === null) {
@@ -343,7 +347,11 @@ class ScreeningController extends Controller
                 'serviceName' => $kunjungan->layananPoli?->nama ?? 'Belum diisi', 'serviceCode' => $kunjungan->layananPoli?->kode,
                 'clinicType' => $kunjungan->poliklinik?->jenis,
                 'doctorName' => $kunjungan->dokter?->nama,
+                'doctorNip' => $kunjungan->dokter?->nip,
                 'nurseName' => $screening->petugas?->nama,
+                'nurseNip' => $screening->petugas?->nip,
+                'nurseSip' => $screening->petugas?->no_sip,
+                'nurseStr' => $screening->petugas?->no_str,
                 'versions' => $screening->versionSummaries(),
                 'visitStatus' => $kunjungan->status,
                 'isDraft' => $isDraft,
@@ -457,7 +465,7 @@ class ScreeningController extends Controller
         abort_if($nurse && (int) $kunjungan->poliklinik_id !== (int) $nurse->poliklinik_id, 404);
         abort_unless($kunjungan->canUpdateScreening(), 422, 'Pengkajian hanya dapat diperbarui sebelum dokter memulai pemeriksaan.');
         $auditRecorder->record($request, 'screening.view', $kunjungan->pasien_id, $kunjungan->id);
-        $petugasList = Nakes::whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('is_active', true)
+        $petugasList = Nakes::whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($kunjungan->poliklinik_id, $kunjungan->layanan_poli_id))->where('is_active', true)
             ->where('poliklinik_id', $kunjungan->poliklinik_id)->orderBy('nama')->get();
 
         $screeningFields = [
@@ -590,6 +598,9 @@ class ScreeningController extends Controller
                 ] : null,
                 'versions' => $kunjungan->screening?->versionSummaries() ?? [],
                 'screeningRevision' => $kunjungan->screening?->revisionToken() ?? 'new',
+                'nurseAssignments' => app(\App\VisitNurseAssignments::class)->summary($kunjungan),
+                'nurseAssignmentRevision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan),
+                'nurseCandidates' => app(\App\VisitNurseAssignments::class)->candidates($kunjungan->poliklinik_id),
                 'medicationCategories' => Screening::dentalMedicationCategories(),
                 'oralHabitOptions' => Screening::ORAL_HABITS,
                 'triage' => $kunjungan->screening?->kesimpulan_triase,
@@ -617,7 +628,7 @@ class ScreeningController extends Controller
             'staff' => $petugasList->map(fn (Nakes $staff): array => [
                 'id' => $staff->id,
                 'name' => $staff->nama,
-                'position' => $staff->jabatan === 'terapis_gigi' ? 'Terapis gigi dan mulut' : ucfirst($staff->jabatan),
+                'position' => $staff->jabatan === 'terapis_gigi' ? 'TGM / perawat gigi' : ucfirst($staff->jabatan),
             ])->values(),
             'canSelectStaff' => ! $isNurse,
             'currentStaff' => $nurse?->nama ?? $kunjungan->screening?->petugas?->nama,
@@ -734,7 +745,7 @@ class ScreeningController extends Controller
             abort_unless($lockedVisit->screening?->started_at !== null || $lockedVisit->screening?->submitted_at !== null, 422, 'Klik Mulai pengkajian sebelum menyimpan hasil.');
             $this->scheduling->ensureServiceDate($lockedVisit);
             if ($request->user()->isAdmin()) {
-                abort_unless(Nakes::whereKey($data['petugas_id'])->where('poliklinik_id', $lockedVisit->poliklinik_id)->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('is_active', true)->exists(), 422);
+                abort_unless(Nakes::whereKey($data['petugas_id'])->where('poliklinik_id', $lockedVisit->poliklinik_id)->whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($lockedVisit->poliklinik_id, $lockedVisit->layanan_poli_id))->where('is_active', true)->exists(), 422);
                 $auditRecorder->record($request, 'admin_assistance.screening_write', $lockedVisit->pasien_id, $lockedVisit->id, ['reason' => $request->validated('assistance_reason'), 'staff_id' => (int) $data['petugas_id'], 'clinic_id' => $lockedVisit->poliklinik_id]);
             }
             if ($requestId && ($retry = $lockedVisit->screening?->versions()->where('request_id', $requestId)->first())) {
@@ -758,6 +769,9 @@ class ScreeningController extends Controller
             }
             $wasSubmitted = $lockedVisit->screening?->submitted_at !== null;
             abort_if($wasSubmitted && $isDraft, 409, 'Pengkajian sudah dikirim. Muat ulang sebelum memperbarui catatan.');
+            if (! $isDraft) {
+                app(\App\VisitNurseAssignments::class)->ensurePrimary($lockedVisit, (int) $data['petugas_id'], $request->user()->id);
+            }
             // Keep historical entries from the previous form on revision.
             if ($isDental && isset($lockedVisit->screening->general_assessment['systems']) && array_key_exists('general_assessment', $data)) {
                 $data['general_assessment']['systems'] = $lockedVisit->screening->general_assessment['systems'];
@@ -897,7 +911,7 @@ class ScreeningController extends Controller
             'screening_revision' => ['required', 'regex:/^(new|[a-f0-9]{64})$/D'],
             'revision_reason' => ['nullable', 'string', 'min:10', 'max:2000'],
             'assistance_reason' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'string', 'min:10', 'max:1000'],
-            'petugas_id' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'integer', Rule::exists('nakes', 'id')->where('poliklinik_id', $kunjungan->poliklinik_id)->whereIn('jabatan', ['perawat', 'bidan', 'terapis_gigi'])->where('is_active', true)->whereNull('deleted_at')],
+            'petugas_id' => [$request->user()->isAdmin() ? 'required' : 'nullable', 'integer', Rule::exists('nakes', 'id')->where('poliklinik_id', $kunjungan->poliklinik_id)->whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($kunjungan->poliklinik_id, $kunjungan->layanan_poli_id))->where('is_active', true)->whereNull('deleted_at')],
             'general_assessment' => ['required', 'array:'.implode(',', GeneralAssessment::HANDOVER_FIELDS)],
             'pemeriksaan_fisik' => ['nullable', 'string', 'max:5000'],
             'catatan_medis_gigi' => ['nullable', 'string', 'max:5000'],
