@@ -16,6 +16,28 @@ class AdminAssistanceAuditTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_registration_and_patient_update_appear_in_service_assistance_audit(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+        $patient = Pasien::create(['no_rm' => 'RM-AUDIT-SERVICE', 'nama' => 'Pasien Uji']);
+        $clinic = Poliklinik::create(['kode' => 'AUDIT-SERVICE', 'nama' => 'Poli Uji', 'jenis' => 'umum', 'is_active' => true]);
+        $visit = Kunjungan::create(['no_kunjungan' => 'KNJ-AUDIT-SERVICE', 'pasien_id' => $patient->id, 'poliklinik_id' => $clinic->id, 'tanggal' => today(), 'status' => 'menunggu']);
+
+        foreach (['visit.registered', 'patient.identity_updated'] as $action) {
+            DB::table('clinical_audit_events')->insert([
+                'actor_id' => $admin->id, 'actor_role' => $admin->role,
+                'patient_id' => $patient->id, 'kunjungan_id' => $visit->id,
+                'action' => $action, 'occurred_at' => now(), 'outcome' => 'success',
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('admin.audit-bantuan'))->assertInertia(fn (Assert $page) => $page
+            ->where('events.total', 2)
+            ->where('events.data.0.label', 'Data pasien diperbarui admin')
+            ->where('events.data.1.label', 'Kunjungan didaftarkan admin')
+            ->where('events.data.1.visitNumber', 'KNJ-AUDIT-SERVICE'));
+    }
+
     public function test_admin_can_filter_assistance_audit_without_exposing_patient_or_raw_metadata(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);

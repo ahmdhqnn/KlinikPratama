@@ -107,7 +107,7 @@ function PatientIdentityCard({ form }: { form: ReturnType<typeof useForm<FormDat
                     <div><h3 className="text-sm font-semibold text-neutral-950">Kontak pasien</h3><p className="mt-1 text-sm text-neutral-500">Catat nomor telepon dan email pasien yang dapat dihubungi.</p></div>
                     <div className="grid gap-4 md:grid-cols-2">
                         <Field error={form.errors.telepon} htmlFor="admin-patient-phone" label="Nomor telepon"><Input placeholder={identityPlaceholders.telepon} autoComplete="tel" id="admin-patient-phone" onChange={(event) => form.setData('telepon', event.target.value)} type="tel" value={form.data.telepon} /></Field>
-                        <Field className="md:col-span-2" error={form.errors.email} htmlFor="admin-patient-email" label="Email pasien"><Input placeholder={identityPlaceholders.email} autoComplete="email" id="admin-patient-email" maxLength={254} onChange={(event) => form.setData('email', event.target.value)} type="email" value={form.data.email} /></Field>
+                        <Field error={form.errors.email} htmlFor="admin-patient-email" label="Email pasien"><Input placeholder={identityPlaceholders.email} autoComplete="email" id="admin-patient-email" maxLength={254} onChange={(event) => form.setData('email', event.target.value)} type="email" value={form.data.email} /></Field>
                     </div>
                 </section>
             </CardContent>

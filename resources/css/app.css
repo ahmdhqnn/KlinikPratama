@@ -257,6 +257,11 @@ input[type="password"]::-ms-reveal {
     border-color: transparent;
 }
 
+/* The nurse assignment sits on a tinted panel, so its controls need visible outlines. */
+:where(.clinic-app) .visit-nurse-panel .clinic-canvas-control {
+    border-color: var(--clinic-neutral-200);
+}
+
 @media screen {
     :where(.clinic-app, .bg-surface) .border-neutral-100:is(.border-t, .border-b, .border-l, .border-r, .border-x, .border-y),
     :where(.clinic-app, .bg-surface) .divide-neutral-100 > :not(:last-child) {

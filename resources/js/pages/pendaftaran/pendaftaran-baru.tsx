@@ -151,7 +151,7 @@ export default function NewPatientRegistration({ clinics, clinicServices, nurseC
                             <Field error={form.errors.telepon} htmlFor="telepon" label="Nomor telepon">
                                 <Input autoComplete="tel" id="telepon" onChange={(event) => updateField('telepon', event.target.value)} placeholder={identityPlaceholders.telepon} type="tel" value={form.data.telepon} />
                             </Field>
-                            <Field className="md:col-span-2" error={form.errors.email} htmlFor="registration-email" label="Email pasien">
+                            <Field error={form.errors.email} htmlFor="registration-email" label="Email pasien">
                                 <Input autoComplete="email" id="registration-email" maxLength={254} onChange={(event) => updateField('email', event.target.value)} placeholder={identityPlaceholders.email} type="email" value={form.data.email} />
                             </Field>
                         </div>

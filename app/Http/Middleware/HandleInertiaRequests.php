@@ -231,13 +231,20 @@ class HandleInertiaRequests extends Middleware
             ->where('dokter_id', $doctor->id)->whereDate('tanggal', '<=', today()->toDateString())
             ->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
             ->whereHas('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']));
+        $examinations = app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
+            ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
+            ->whereDoesntHave('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']));
 
         return [
-            'examinations' => app(DoctorAccessService::class)->visibleVisits($request->user(), today()->toDateString())
-                ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'pemeriksaan')->whereDoesntHave('pemeriksaan')
-                ->whereDoesntHave('layananPoli', fn (Builder $service) => $service->whereIn('kode', ['PU-OBAT', 'PG-OBAT']))->count(),
+            'examinations' => (clone $examinations)->count(),
             'directMedicinePending' => (clone $pending)->count() + (clone $directVisits)->count(),
             'notifications' => array_slice([
+                ...(clone $examinations)->with('pasien:id,nama')->latest('tanggal')->limit(5)->get()
+                    ->map(fn (Kunjungan $visit): array => [
+                        'key' => 'examination:'.$visit->id, 'kind' => 'examination', 'title' => 'Pasien menunggu pemeriksaan',
+                        'description' => $visit->pasien?->nama ?? $visit->no_kunjungan, 'actionLabel' => 'Lihat pemeriksaan',
+                        'url' => route('pelayanan.pemeriksaan.show', $visit),
+                    ])->all(),
                 ...(clone $directVisits)->with('pasien:id,nama')->orderBy('tanggal')->limit(5)->get()
                     ->map(fn (Kunjungan $visit): array => [
                         'key' => 'direct-visit:'.$visit->id, 'kind' => 'verification', 'title' => 'Asesmen obat langsung',
@@ -250,7 +257,7 @@ class HandleInertiaRequests extends Middleware
                     'description' => $item->obat?->nama ?? 'Obat menunggu verifikasi', 'actionLabel' => 'Verifikasi',
                     'url' => route('dokter.obat-langsung.index', ['highlight' => $item->id]),
                 ])->all(),
-            ], 0, 5),
+            ], 0, 15),
         ];
     }
 
@@ -272,19 +279,28 @@ class HandleInertiaRequests extends Middleware
         $rejected = (clone $records)->where('status', FarmasiMandiri::STATUS_REJECTED)
             ->whereDate('verified_at', today())->with('obat:id,nama')->latest('verified_at')->limit(5)->get();
         $notifications = $ready->concat($rejected);
+        $handovers = Kunjungan::query()->where('poliklinik_id', $clinic->id)
+            ->whereHas('poliklinik', fn (Builder $poliklinik) => $poliklinik->registrable())
+            ->whereDate('tanggal', '<=', today()->toDateString())->where('status', 'farmasi')
+            ->whereDoesntHave('farmasi', fn (Builder $items) => $items->where('status', 'selesai'));
 
         return [
-            'handovers' => $this->pendingHandovers($clinic->id),
+            'handovers' => (clone $handovers)->count(),
             'directMedicineReady' => (clone $records)->readyToDispense()->count(),
             'directMedicineWaiting' => (clone $records)->waitingVerification()->count(),
-            'notifications' => $notifications->map(fn (FarmasiMandiri $item): array => [
+            'notifications' => (clone $handovers)->with('pasien:id,nama')->latest('tanggal')->limit(5)->get()
+                ->map(fn (Kunjungan $visit): array => [
+                    'key' => 'handover:'.$visit->id, 'kind' => 'handover', 'title' => 'Penyerahan resep menunggu',
+                    'description' => $visit->pasien?->nama ?? $visit->no_kunjungan, 'actionLabel' => 'Lihat penyerahan',
+                    'url' => route('pelayanan.farmasi.show', $visit),
+                ])->concat($notifications->map(fn (FarmasiMandiri $item): array => [
                 'key' => $item->status.':'.$item->id, 'kind' => $item->status,
                 'title' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Permintaan obat ditolak' : 'Obat langsung siap diserahkan',
                 'description' => $item->obat?->nama ?? 'Obat langsung',
                 'actionLabel' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Lihat' : 'Siapkan & Serahkan',
                 'url' => $item->status === FarmasiMandiri::STATUS_REJECTED
                     ? route('farmasi.pemberian-obat.index') : route('farmasi.pemberian-obat.handover.form', $item),
-            ])->all(),
+            ]))->take(15)->values()->all(),
         ];
     }
 

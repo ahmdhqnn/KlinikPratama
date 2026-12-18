@@ -181,6 +181,7 @@ class FarmasiInertiaTest extends TestCase
             ->where('stats.lowStockMedicines', 1)
             ->where('stats.totalPharmacyVisits', 4)
             ->where('pharmacyQueues.handovers', 3)
+            ->has('pharmacyQueues.notifications', 3)
             ->has('recentVisits.data', 2)
             ->where('followUp.overdue', 1)
             ->where('recentVisits.data.0.number', 'KNJ-DASH-FAR-1')

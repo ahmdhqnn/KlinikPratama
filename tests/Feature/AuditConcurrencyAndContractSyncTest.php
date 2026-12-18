@@ -292,6 +292,7 @@ class AuditConcurrencyAndContractSyncTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('doctorQueues.examinations', 1)
+                ->where('doctorQueues.notifications.0.key', 'examination:'.Kunjungan::where('no_kunjungan', 'KNJ-CARRY-DOC')->value('id'))
                 ->where('todayVisits.total', 1)
             );
 

@@ -12,6 +12,17 @@ use Inertia\Response;
 class AdminAssistanceAuditController extends Controller
 {
     private const ACTION_LABELS = [
+        'visit.registered' => 'Kunjungan didaftarkan admin',
+        'visit.updated' => 'Data kunjungan diperbarui admin',
+        'visit.cancelled' => 'Kunjungan dibatalkan admin',
+        'visit.arrived' => 'Kedatangan pasien dicatat admin',
+        'visit.arrival_corrected' => 'Waktu kedatangan dikoreksi admin',
+        'patient.manual_registration' => 'Pasien didaftarkan admin',
+        'patient.identity_updated' => 'Data pasien diperbarui admin',
+        'patient.membership_verified' => 'Kepesertaan pasien diverifikasi admin',
+        'patient.merge' => 'Data pasien digabung admin',
+        'membership.updated' => 'Data kepesertaan diperbarui admin',
+        'membership.verified' => 'Kepesertaan diverifikasi admin',
         'admin_assistance.started' => 'Bantuan pemeriksaan dimulai',
         'admin_assistance.draft_write' => 'Draf pemeriksaan disimpan',
         'admin_assistance.reviewed' => 'Draf ditinjau dokter',

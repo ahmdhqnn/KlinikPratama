@@ -54,7 +54,7 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
             <div>
                 <p className="text-sm font-medium text-neutral-700">Administrasi dan akuntabilitas</p>
                 <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">{activityLog ? 'Log aktivitas' : 'Audit bantuan layanan'}</h2>
-                <p className="mt-1 text-sm text-neutral-500">{activityLog ? 'Jejak akses, ekspor, bantuan layanan, dan pengelolaan akun yang dicatat aplikasi. Aktivitas sebelum pencatatan tersedia tidak direkonstruksi.' : 'Riwayat bantuan layanan oleh admin dan peninjauan draf oleh dokter.'}</p>
+                <p className="mt-1 text-sm text-neutral-500">{activityLog ? 'Jejak akses, ekspor, bantuan layanan, dan pengelolaan akun yang dicatat aplikasi. Aktivitas sebelum pencatatan tersedia tidak direkonstruksi.' : 'Riwayat pendaftaran, perubahan data layanan, bantuan klinis oleh admin, dan peninjauan draf oleh dokter.'}</p>
             </div>
 
             <SummaryStatGrid ariaLabel="Ringkasan audit aktivitas" columns={3}>

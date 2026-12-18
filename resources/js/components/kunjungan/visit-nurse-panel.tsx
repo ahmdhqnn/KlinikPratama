@@ -35,7 +35,7 @@ export function VisitNursePanel({ visitId, clinicType, assignments = [], candida
         form.put(`/pelayanan/kunjungan/${visitId}/perawat`, { preserveScroll: true });
     }
 
-    return <details aria-label="Perawat pendamping kunjungan" className="group/disclosure min-w-0 rounded-xl bg-neutral-50" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    return <details aria-label="Perawat pendamping kunjungan" className="visit-nurse-panel group/disclosure min-w-0 rounded-xl bg-neutral-50" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 [&::-webkit-details-marker]:hidden">
             <span><span className="block text-sm font-semibold text-neutral-950">Perawat pendamping kunjungan</span><span className="mt-1 block text-xs text-neutral-500">Perawat 1 dan maksimal satu pendamping tambahan.</span></span>
             <span aria-hidden="true" className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}><span className="group-open/disclosure:hidden">Buka</span><span className="hidden group-open/disclosure:inline">Tutup</span><ChevronDown className="size-4 transition-transform group-open/disclosure:rotate-180" /></span>
