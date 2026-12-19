@@ -15,8 +15,8 @@ use Tests\TestCase;
 
 class SpecialtyScreeningTest extends TestCase
 {
-    use RefreshDatabase;
     use PostsScreeningWithRevision;
+    use RefreshDatabase;
 
     public function test_dental_screening_saves_specialty_assessment_and_displays_it_to_nurse(): void
     {

@@ -14,6 +14,7 @@ use App\Models\Poliklinik;
 use App\Models\Screening;
 use App\Models\ScreeningVersion;
 use App\Models\User;
+use App\VisitNurseAssignments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -24,8 +25,80 @@ use Tests\TestCase;
 
 class GeneralAssessmentAlignmentTest extends TestCase
 {
-    use RefreshDatabase;
     use PostsScreeningWithRevision;
+    use RefreshDatabase;
+
+    public function test_general_prior_disease_choices_and_narrative_reach_doctor_print_and_rme(): void
+    {
+        [$nurse, $doctor, $visit] = $this->context();
+        $payload = $this->payload();
+        $payload['status_riwayat_penyakit'] = 'ada';
+        $payload['general_assessment']['medical_history_options'] = ['asma', 'stroke'];
+        $payload['riwayat_penyakit'] = 'Asma sejak kecil; riwayat stroke tahun lalu menurut pasien';
+
+        $this->actingAs($nurse)->beginNursingAssessment($visit)
+            ->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $screening = $visit->fresh()->screening;
+        $this->assertSame(['asma', 'stroke'], $screening->general_assessment['medical_history_options']);
+        $this->assertSame('Pilihan: Asma, Stroke — Rincian: Asma sejak kecil; riwayat stroke tahun lalu menurut pasien', $screening->reportedMedicalHistory());
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('visit.screening.summary.Riwayat penyakit sebelumnya (pilihan)', 'Asma, Stroke')
+            ->where('visit.screening.medicalHistory', $screening->reportedMedicalHistory()));
+        $this->get(route('pelayanan.screening.print', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('document.sections.history.Riwayat penyakit', $screening->reportedMedicalHistory())
+            ->where('document.sections.general.Riwayat penyakit sebelumnya (pilihan)', 'Asma, Stroke'));
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn (Assert $page) => $page
+            ->where('visits.0.screening.medicalHistory', $screening->reportedMedicalHistory()));
+        $export = new ScreeningExport([], $screening->petugas);
+        $cells = array_combine($export->headings(), $export->map($screening));
+        $this->assertSame($screening->reportedMedicalHistory(), $cells['Riwayat Penyakit']);
+        $this->assertSame('Asma, Stroke', $cells['Riwayat penyakit sebelumnya (pilihan)']);
+    }
+
+    public function test_general_prior_disease_choices_reject_unknown_value_and_require_other_detail(): void
+    {
+        [$nurse, , $visit] = $this->context();
+        $this->actingAs($nurse)->beginNursingAssessment($visit);
+        $payload = $this->payload();
+        $payload['status_riwayat_penyakit'] = 'ada';
+        $payload['riwayat_penyakit'] = '';
+        $payload['general_assessment']['medical_history_options'] = ['unknown'];
+        $this->post(route('pelayanan.screening.store', $visit), $payload)
+            ->assertSessionHasErrors('general_assessment.medical_history_options.0');
+
+        $payload['general_assessment']['medical_history_options'] = ['lainnya'];
+        $this->post(route('pelayanan.screening.store', $visit), $payload)
+            ->assertSessionHasErrors('riwayat_penyakit');
+
+        $payload['general_assessment']['medical_history_options'] = ['asma'];
+        $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('Pilihan: Asma', $visit->fresh()->screening->reportedMedicalHistory());
+
+        $payload['status_riwayat_penyakit'] = 'tidak_ada';
+        $payload['screening_revision'] = $visit->fresh()->screening->revisionToken();
+        $payload['revision_reason'] = 'Riwayat dikonfirmasi ulang bersama pasien';
+        $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('medical_history_options', $visit->fresh()->screening->general_assessment);
+        $this->assertSame('Pasien menyangkal riwayat penyakit', $visit->fresh()->screening->reportedMedicalHistory());
+    }
+
+    public function test_general_nursing_review_includes_reproductive_eye_ent_endocrine_and_hematology_systems(): void
+    {
+        [$nurse, $doctor, $visit] = $this->context();
+        $payload = $this->payload();
+        $payload['general_assessment']['systems'] = [
+            'reproductive' => ['status' => 'positive', 'notes' => 'Nyeri panggul menurut pasien'],
+            'ophthalmic' => ['status' => 'negative', 'notes' => ''],
+            'ent' => ['status' => 'negative', 'notes' => ''],
+            'endocrine' => ['status' => 'not_assessed', 'notes' => ''],
+            'hematologic' => ['status' => 'not_assessed', 'notes' => ''],
+        ];
+        $this->actingAs($nurse)->beginNursingAssessment($visit)
+            ->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('positive', $visit->fresh()->screening->general_assessment['systems']['reproductive']['status']);
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('visit.screening.systemAssessment.reproductive.notes', 'Nyeri panggul menurut pasien'));
+    }
 
     public function test_general_narrative_notes_and_confirmed_absence_reach_print_and_doctor(): void
     {
@@ -198,10 +271,12 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $this->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
         $this->assertSame('segera', $visit->fresh()->screening->prioritas_layanan);
         $this->assertSame('Sebagian TTV tidak dapat diukur', $visit->screening->vitalMeasurementSummary());
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('visit.screening.vitalsUnmeasurable', true));
         $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.store', $visit), ['anamnesis' => 'Batuk', 'pemeriksaan_fisik' => 'Keadaan umum cukup'])->assertSessionHasNoErrors();
         $visit->fresh()->pemeriksaan->diagnosa()->create(['nama_diagnosa' => 'Batuk', 'jenis' => 'utama', 'code_system' => 'manual']);
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['signature_password' => 'password', 'review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening->revisionToken()])
-            ->assertSessionHasErrors('nursing_clarification');
+            ->assertSessionHasErrors('catatan');
         $this->assertDatabaseCount('clinical_note_versions', 0);
     }
 
@@ -245,7 +320,7 @@ class GeneralAssessmentAlignmentTest extends TestCase
         $signature = [...$signature, 'review_nursing_assessment' => true, 'screening_revision' => str_repeat('a', 64)];
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)->assertSessionHasErrors('screening_revision');
         $signature['screening_revision'] = $visit->fresh()->screening->revisionToken();
-        $signature['nurse_assignment_revision'] = app(\App\VisitNurseAssignments::class)->revision($visit);
+        $signature['nurse_assignment_revision'] = app(VisitNurseAssignments::class)->revision($visit);
         $signature['nursing_clarification'] = 'Obat telah diverifikasi langsung';
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)->assertSessionHasNoErrors();
         $final = ClinicalNoteVersion::sole();

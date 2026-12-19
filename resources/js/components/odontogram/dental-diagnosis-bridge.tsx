@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import { ClipboardPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/dashboard/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
@@ -11,10 +10,7 @@ export function DentalDiagnosisBridge({ groups, findingLabels, disabled, diagnos
     const currentPage = Math.min(page, lastPage);
     const start = (currentPage - 1) * 4;
     return <section aria-label="Usulan kode diagnosis per gigi" className="min-w-0 space-y-3 rounded-xl border border-neutral-200 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-            <h4 className="flex items-center gap-2 text-sm font-semibold"><ClipboardPlus className="size-4" />Usulan kode berdasarkan temuan</h4>
-            {headerAction}
-        </div>
+        {headerAction && <div className="flex justify-end">{headerAction}</div>}
         {groups.length === 0 ? (
             <p className="text-sm text-neutral-600">Simpan temuan odontogram pada tab Pemeriksaan & odontogram untuk memulai penyusunan diagnosis dari temuan gigi, atau cari diagnosis langsung pada katalog di bawah.</p>
         ) : <>

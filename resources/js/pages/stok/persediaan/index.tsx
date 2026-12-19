@@ -1,4 +1,5 @@
 import { Field } from '@/components/ui/field';
+import { ExportColumnPicker, exportUrlWithColumns } from '@/components/reports/export-column-picker';
 import { ServiceReportLinks } from '@/components/reports/service-report-links';
 import { ActionButton } from '@/components/ui/action-button';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -18,6 +19,8 @@ import { formatNumber } from '@/lib/format';
 
 interface Medicine { id: number; name: string; code: string; type: string; stock: number | null; usable: number | null; minimum: number; unit: string; url: string }
 export default function Inventory({ medicines, filters, stats, clinics = [], balanceScope = 'global' }: { medicines: PaginationData & { data: Medicine[] }; filters: { search?: string; jenis?: string; stok?: string; poliklinik_id?: string | number }; stats: { medicines: number; supplies: number; lowStock: number }; clinics?: { id: number; name: string }[]; balanceScope?: 'global' | 'batch' }) {
+    const columns = [{ key: 'kode', label: 'Kode' }, { key: 'nama', label: 'Nama item' }, { key: 'jenis', label: 'Jenis' }, { key: 'satuan', label: 'Satuan' }, { key: 'stok_fisik', label: 'Stok fisik' }, { key: 'stok_layak', label: 'Stok layak pakai' }, { key: 'stok_minimum', label: 'Stok minimum' }, { key: 'status', label: 'Status' }, { key: 'kedaluwarsa', label: 'Kedaluwarsa terdekat' }];
+    const [selectedColumns, setSelectedColumns] = useState(columns.map((column) => column.key));
     const [search, setSearch] = useState(filters.search ?? '');
     const [type, setType] = useState(filters.jenis ?? '');
     const [stock, setStock] = useState(filters.stok ?? '');
@@ -30,7 +33,7 @@ export default function Inventory({ medicines, filters, stats, clinics = [], bal
     return <><Head title="Mutasi & stok farmasi" /><div className="space-y-6">
         <div><p className="text-sm font-medium text-neutral-700">Pengelolaan obat</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Mutasi & stok farmasi</h2><p className="mt-1 text-sm text-neutral-500">Pantau ketersediaan obat dan bahan habis pakai, lalu periksa batch atau catat penerimaan stok.</p></div>
         <section aria-label="Ringkasan persediaan" className="balanced-stats"><StatCard label="Jenis obat" value={stats.medicines} description="Obat yang tercatat sesuai filter" icon={<Package className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" /><StatCard label="Jenis BHP" value={stats.supplies} description="Bahan habis pakai sesuai filter" icon={<Boxes className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" /><StatCard label="Perlu perhatian" value={stats.lowStock} description="Stok layak pakai mencapai batas minimum" icon={<TriangleAlert className="size-5" />} iconClassName={stats.lowStock ? 'bg-amber-50 text-amber-800' : 'bg-neutral-100 text-neutral-700'} /></section>
-        <FilterPanel actions={<><ServiceReportLinks kind="stock" size="sm" /><Button asChild size="sm" variant="secondary"><a href={`/stok/persediaan/export${exportParams.toString() ? `?${exportParams.toString()}` : ''}`}><Download className="size-4" />Ekspor Excel</a></Button></>}><form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${clinics.length ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={(event) => { event.preventDefault(); router.get('/stok/persediaan', { search, jenis: type, stok: stock, ...(clinicId ? { poliklinik_id: clinicId } : {}) }, { preserveState: true, replace: true }); }}>
+        <FilterPanel actions={<><ServiceReportLinks kind="stock" size="sm" /><Button asChild size="sm" variant="secondary"><Link href="/stok/laporan-riwayat">Mutasi dan batch</Link></Button><Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(`/stok/persediaan/export${exportParams.toString() ? `?${exportParams.toString()}` : ''}`, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button></>}><div className="space-y-4"><form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${clinics.length ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={(event) => { event.preventDefault(); router.get('/stok/persediaan', { search, jenis: type, stok: stock, ...(clinicId ? { poliklinik_id: clinicId } : {}) }, { preserveState: true, replace: true }); }}>
             <Field htmlFor="filter-stok-persediaan-index-1" label="Cari obat atau BHP"><Input id="filter-stok-persediaan-index-1" placeholder="Cari nama atau kode" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
             <Field htmlFor="filter-stok-persediaan-index-2" label="Jenis persediaan"><Select className="w-full" id="filter-stok-persediaan-index-2" value={type} onChange={(event) => setType(event.target.value)}><option value="">Obat & BHP</option><option value="obat">Obat</option><option value="bhp">BHP</option></Select></Field>
             <Field htmlFor="inventory-stock-filter" label="Kondisi persediaan"><Select id="inventory-stock-filter" value={stock} onChange={(event) => setStock(event.target.value)}>
@@ -39,8 +42,8 @@ export default function Inventory({ medicines, filters, stats, clinics = [], bal
             {clinics.length > 0 && <Field htmlFor="inventory-clinic-filter" label="Poliklinik"><Select id="inventory-clinic-filter" value={clinicId} onChange={(event) => setClinicId(event.target.value)}>
                 <option value="">Semua poliklinik</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
             </Select></Field>}
-            <FilterSubmit />
-        </form></FilterPanel>
+            <FilterSubmit actions={<ExportColumnPicker columns={columns} compact={['nama', 'stok_layak']} onChange={setSelectedColumns} selected={selectedColumns} />} />
+        </form></div></FilterPanel>
         <Card className="overflow-hidden">
             <CardHeader className="border-b border-neutral-100">
                 <div className="flex items-start gap-3">

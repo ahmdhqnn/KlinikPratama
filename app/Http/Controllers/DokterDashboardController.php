@@ -12,11 +12,14 @@ use App\DoctorExaminationReport;
 use App\EffectiveDiagnosisReport;
 use App\Exports\DoctorActivityExport;
 use App\Exports\PemeriksaanExport;
+use App\Exports\SelectedColumnsExport;
+use App\GeneralDiseaseCategory;
 use App\JadwalPraktikResolver;
 use App\Models\FarmasiMandiri;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
 use App\Models\Obat;
+use App\Models\OdontogramFinding;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\VisitOverviewService;
@@ -24,6 +27,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -128,13 +133,16 @@ class DokterDashboardController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
             'status' => $isReport ? ['nullable', 'in:draf,final'] : ['nullable', 'in:'.implode(',', Kunjungan::STATUSES)],
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
+            'kategori_penyakit' => $isReport ? ['nullable', 'string', Rule::in([...array_keys(GeneralDiseaseCategory::OPTIONS), 'belum_tercatat'])] : ['prohibited'],
+            'gigi_fdi' => $isReport ? ['nullable', 'string', Rule::in([...OdontogramFinding::toothCodes(), 'belum_tercatat'])] : ['prohibited'],
         ]);
         $search = $filters['search'] ?? '';
         $status = $filters['status'] ?? '';
         $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
+        $clinicType = $this->examinationClinicType($clinicId, $filters);
         $base = $isReport
-            ? (new DoctorExaminationReport)->query($isAdmin ? null : $this->dokterId(), $period, $search, $status ?: null, $clinicId)
+            ? (new DoctorExaminationReport)->query($isAdmin ? null : $this->dokterId(), $period, $search, $status ?: null, $clinicId, $filters['kategori_penyakit'] ?? null, $filters['gigi_fdi'] ?? null)
             : $period->apply($this->doctorVisits())
                 ->when($period->to === null && $period->from === null,
                     fn (Builder $query) => $query->where('tanggal', '<', today()->addDays(8)->toDateString()))
@@ -155,8 +163,12 @@ class DokterDashboardController extends Controller
             'isReport' => $isReport,
             'isAdmin' => $isAdmin,
             'pageUrl' => route($isReport ? $reportRoute : 'dokter.kunjungan'),
-            'exportUrl' => $isReport ? route($reportRoute.'.export', ['dari' => $period->from, 'sampai' => $period->to, 'search' => $search, 'status' => $status, 'poliklinik_id' => $clinicId]) : null,
-            'clinics' => $isAdmin ? Poliklinik::registrable()->when($scopedClinicId !== null, fn ($query) => $query->whereKey($scopedClinicId))->orderBy('nama')->get(['id', 'nama'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama])->values() : [],
+            'exportUrl' => $isReport ? route($reportRoute.'.export', ['dari' => $period->from, 'sampai' => $period->to, 'search' => $search, 'status' => $status, 'poliklinik_id' => $clinicId, 'kategori_penyakit' => $filters['kategori_penyakit'] ?? null, 'gigi_fdi' => $filters['gigi_fdi'] ?? null]) : null,
+            'exportColumns' => $isReport ? SelectedColumnsExport::options((new PemeriksaanExport($isAdmin ? null : $this->dokterId(), $period, $search, $status ?: null, $clinicId, $filters['kategori_penyakit'] ?? null, $filters['gigi_fdi'] ?? null, $clinicType))->headings()) : [],
+            'clinicType' => $clinicType,
+            'diseaseCategories' => GeneralDiseaseCategory::OPTIONS,
+            'toothOptions' => OdontogramFinding::toothCodes(),
+            'clinics' => $isAdmin ? Poliklinik::registrable()->when($scopedClinicId !== null, fn ($query) => $query->whereKey($scopedClinicId))->orderBy('nama')->get(['id', 'nama', 'jenis'])->map(fn (Poliklinik $c): array => ['id' => $c->id, 'name' => $c->nama, 'type' => $c->jenis])->values() : [],
             'stats' => $isReport ? [
                 'total' => (clone $base)->count(),
                 'draft' => (clone $base)->whereHas('pemeriksaan', fn ($query) => $query->whereNull('signed_at'))->count(),
@@ -174,6 +186,8 @@ class DokterDashboardController extends Controller
                 'sampai' => $period->to ?? '',
                 'status' => $status,
                 'poliklinik_id' => $clinicId ? (string) $clinicId : '',
+                'kategori_penyakit' => $filters['kategori_penyakit'] ?? '',
+                'gigi_fdi' => $filters['gigi_fdi'] ?? '',
             ],
             'visits' => [
                 'data' => $kunjungan->getCollection()->map(fn (Kunjungan $visit): array => [
@@ -228,13 +242,18 @@ class DokterDashboardController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:draf,final'],
             'poliklinik_id' => ['nullable', 'integer', 'exists:poliklinik,id'],
+            'kategori_penyakit' => ['nullable', 'string', Rule::in([...array_keys(GeneralDiseaseCategory::OPTIONS), 'belum_tercatat'])],
+            'gigi_fdi' => ['nullable', 'string', Rule::in([...OdontogramFinding::toothCodes(), 'belum_tercatat'])],
         ]);
         $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
-        $audit->record($request, 'examination.report_export', metadata: ['doctor_id' => $doctorId, 'from' => $period->from, 'to' => $period->to]);
+        $clinicType = $this->examinationClinicType($clinicId, $filters);
+        $report = new PemeriksaanExport($doctorId, $period, $filters['search'] ?? '', $filters['status'] ?? null, $clinicId, $filters['kategori_penyakit'] ?? null, $filters['gigi_fdi'] ?? null, $clinicType);
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+        $audit->record($request, 'examination.report_export', metadata: ['doctor_id' => $doctorId, 'from' => $period->from, 'to' => $period->to, 'kolom' => $columns]);
 
         return Excel::download(
-            new PemeriksaanExport($doctorId, $period, $filters['search'] ?? '', $filters['status'] ?? null, $clinicId),
+            $columns === null ? $report : new SelectedColumnsExport($report, $columns),
             'laporan-pemeriksaan-'.today()->format('Y-m-d').'.xlsx'
         );
     }
@@ -317,6 +336,7 @@ class DokterDashboardController extends Controller
                 'related' => (clone $base)->distinct()->count('resep_id'),
             ],
             'exportUrl' => route($isAdmin ? 'admin.laporan.dokter.export' : 'dokter.laporan.export', ['jenis' => $type, 'dari' => $period->from, 'sampai' => $period->to, 'search' => $search, 'status' => $status, 'poliklinik_id' => $clinicId]),
+            'exportColumns' => SelectedColumnsExport::options((new DoctorActivityExport($type, $doctorId, $period, $search, $status ?: null, $clinicId))->headings()),
             'baseUrl' => route($isAdmin ? 'admin.laporan.dokter' : 'dokter.laporan', ['jenis' => $type]),
             'isAdmin' => $isAdmin,
             'rows' => [...$this->pagination($rows), 'data' => $data->values()],
@@ -340,14 +360,17 @@ class DokterDashboardController extends Controller
         $status = $filters['status'] ?? null;
         $scopedClinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
         $clinicId = $scopedClinicId ?? ($isAdmin && isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null);
+        $report = new DoctorActivityExport($type, $doctorId, $period, $search, $status, $clinicId);
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
         $audit->record($request, 'doctor.'.$type.'.report_export', metadata: [
             'doctor_id' => $doctorId,
             'from' => $period->from,
             'to' => $period->to,
+            'kolom' => $columns,
         ]);
 
         return Excel::download(
-            new DoctorActivityExport($type, $doctorId, $period, $search, $status, $clinicId),
+            $columns === null ? $report : new SelectedColumnsExport($report, $columns),
             'laporan-'.$type.'-'.today()->format('Y-m-d').'.xlsx',
         );
     }
@@ -511,6 +534,19 @@ class DokterDashboardController extends Controller
                 'nextUrl' => $diagnosa->nextPageUrl(),
             ],
         ]);
+    }
+
+    private function examinationClinicType(?int $clinicId, array $filters): ?string
+    {
+        $type = $clinicId === null ? null : Poliklinik::query()->whereKey($clinicId)->value('jenis');
+        if (filled($filters['kategori_penyakit'] ?? null) && ($type === 'gigi' || filled($filters['gigi_fdi'] ?? null))) {
+            throw ValidationException::withMessages(['kategori_penyakit' => 'Kategori penyakit hanya untuk Poli Umum dan tidak dapat digabung dengan filter gigi.']);
+        }
+        if (filled($filters['gigi_fdi'] ?? null) && $type === 'umum') {
+            throw ValidationException::withMessages(['gigi_fdi' => 'Nomor gigi FDI hanya untuk Poli Gigi.']);
+        }
+
+        return $type;
     }
 
     private function doctorVisits(): Builder

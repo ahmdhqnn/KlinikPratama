@@ -1,10 +1,11 @@
 import { StatCard } from '@/components/dashboard/stat-card';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { Input } from '@/components/ui/input';
 import { VisitActionButtons } from '@/components/dashboard/visit-action-buttons';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Activity, CalendarDays, ClipboardCheck, Clock3, Download, FileText, UsersRound } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { PriorityBadge } from '@/components/dashboard/priority-badge';
 import { StatusBadge, visitStatusFilterLabels } from '@/components/dashboard/status-badge';
@@ -42,27 +43,37 @@ interface Visit {
 }
 
 interface Props {
-    filters: { dari: string; sampai: string; search: string; status?: string; poliklinik_id?: string };
-    clinics?: { id: number; name: string }[];
+    filters: { dari: string; sampai: string; search: string; status?: string; poliklinik_id?: string; kategori_penyakit?: string; gigi_fdi?: string };
+    diseaseCategories?: Record<string, string>;
+    toothOptions?: string[];
+    clinicType?: 'umum' | 'gigi' | null;
+    clinics?: { id: number; name: string; type: 'umum' | 'gigi' }[];
     isReport: boolean;
     isAdmin?: boolean;
     pageUrl?: string;
     exportUrl: string | null;
+    exportColumns: ExportColumn[];
     stats: { total: number; today?: number; waiting?: number; completed?: number; draft?: number; final?: number; patients?: number };
     visits: PaginationData & { data: Visit[] };
 }
 
-export default function DoctorAppointments({ filters, clinics = [], visits, isReport, isAdmin = false, pageUrl = isReport ? '/dokter/laporan-pemeriksaan' : '/dokter/kunjungan', exportUrl, stats }: Props) {
+export default function DoctorAppointments({ filters, clinics = [], visits, isReport, isAdmin = false, clinicType = null, pageUrl = isReport ? '/dokter/laporan-pemeriksaan' : '/dokter/kunjungan', exportUrl, exportColumns, stats, diseaseCategories = {}, toothOptions = [] }: Props) {
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
     const [dates, setDates] = useState({
         ...filters,
         status: filters.status ?? '',
         poliklinik_id: filters.poliklinik_id ?? '',
+        kategori_penyakit: filters.kategori_penyakit ?? '',
+        gigi_fdi: filters.gigi_fdi ?? '',
     });
     const title = isAdmin ? 'Laporan pemeriksaan dokter' : isReport ? 'Laporan pemeriksaan' : 'Daftar kunjungan pasien';
+    const activeClinicType = isAdmin ? (clinics.find((clinic) => String(clinic.id) === dates.poliklinik_id)?.type ?? null) : clinicType;
+
+    useEffect(() => { setSelectedColumns(exportColumns?.map((column) => column.key) ?? []); }, [clinicType]);
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        router.get(pageUrl, dates, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(pageUrl, { ...dates, kategori_penyakit: activeClinicType === 'gigi' ? '' : dates.kategori_penyakit, gigi_fdi: activeClinicType === 'umum' ? '' : dates.gigi_fdi }, { preserveState: true, preserveScroll: true, replace: true });
     }
 
     return (
@@ -73,6 +84,7 @@ export default function DoctorAppointments({ filters, clinics = [], visits, isRe
                     <p className="text-sm font-medium text-neutral-700">{isAdmin ? 'Pelayanan klinis' : 'Praktik dokter'}</p>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">{title}</h2>
                     <p className="mt-1 text-sm text-neutral-500">{isAdmin ? 'Pemeriksaan draf dan final dari seluruh dokter sesuai filter.' : isReport ? 'Pemeriksaan pasien yang Anda tangani sesuai filter.' : 'Kunjungan pasien yang terdaftar untuk pelayanan Anda.'}</p>
+                    {isReport && !isAdmin && <Button asChild className="mt-3" size="sm" variant="secondary"><Link href="/dokter/rekap-pasien">Buka rekap pasien bulanan</Link></Button>}
                 </div>
                 <section aria-label={isReport ? 'Ringkasan laporan pemeriksaan' : 'Ringkasan kunjungan dokter'} className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>section]:h-full [&>section>div]:h-full">
                     <StatCard label={isReport ? 'Total pemeriksaan' : 'Total kunjungan'} value={stats.total} description={isReport ? 'Sesuai filter laporan' : 'Seluruh kunjungan Anda'} icon={<Activity className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
@@ -80,15 +92,15 @@ export default function DoctorAppointments({ filters, clinics = [], visits, isRe
                     <StatCard label={isReport ? 'Pemeriksaan final' : 'Pengkajian awal'} value={(isReport ? stats.final : stats.waiting) ?? 0} description={isReport ? 'Sudah difinalisasi' : 'Menunggu / sedang dikaji hari ini'} icon={isReport ? <ClipboardCheck className="size-5" /> : <Clock3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                     <StatCard label={isReport ? 'Pasien ditangani' : 'Pemeriksaan selesai'} value={(isReport ? stats.patients : stats.completed) ?? 0} description={isReport ? 'Pasien unik sesuai filter' : 'Kunjungan hari ini sudah final'} icon={isReport ? <UsersRound className="size-5" /> : <ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 </section>
-                <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}>
-                    <form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${isAdmin && clinics.length > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={applyFilters}>
+                <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(exportUrl, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button>}>
+                    <div className="space-y-4"><form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${isAdmin && clinics.length > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={applyFilters}>
                         <Field htmlFor="doctor-report-search" label="Cari pasien atau kunjungan"><Input id="doctor-report-search" placeholder="Nama, No. RM, atau No. kunjungan" value={dates.search} onChange={(event) => setDates({ ...dates, search: event.target.value })} /></Field>
                         <Field htmlFor="doctor-appointments-period" label="Periode kunjungan">
                             <DateRangePicker id="doctor-appointments-period" from={dates.dari} onChange={(range) => setDates({ ...dates, dari: range.from, sampai: range.to })} to={dates.sampai} />
                         </Field>
                         {isAdmin && clinics.length > 0 && (
                             <Field htmlFor="doctor-appointments-clinic" label="Poliklinik">
-                                <Select id="doctor-appointments-clinic" value={dates.poliklinik_id} onChange={(event) => setDates({ ...dates, poliklinik_id: event.target.value })}>
+                                <Select id="doctor-appointments-clinic" value={dates.poliklinik_id} onChange={(event) => setDates({ ...dates, poliklinik_id: event.target.value, kategori_penyakit: '', gigi_fdi: '' })}>
                                     <option value="">Semua poliklinik</option>
                                     {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
                                 </Select>
@@ -107,8 +119,14 @@ export default function DoctorAppointments({ filters, clinics = [], visits, isRe
                                 )}
                             </Select>
                         </Field>
-                        <FilterSubmit />
-                    </form>
+                        {isReport && activeClinicType !== 'gigi' &&
+                            <Field htmlFor="doctor-appointments-category" label="Kategori penyakit · Poli Umum"><Select id="doctor-appointments-category" value={dates.kategori_penyakit} onChange={(event) => setDates({ ...dates, kategori_penyakit: event.target.value, gigi_fdi: '' })}><option value="">Semua kategori</option>{Object.entries(diseaseCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}<option value="belum_tercatat">Belum tercatat</option></Select></Field>
+                        }
+                        {isReport && activeClinicType !== 'umum' &&
+                            <Field htmlFor="doctor-appointments-tooth" label="Gigi FDI · Poli Gigi"><Select id="doctor-appointments-tooth" value={dates.gigi_fdi} onChange={(event) => setDates({ ...dates, gigi_fdi: event.target.value, kategori_penyakit: '' })}><option value="">Semua gigi</option>{toothOptions.map((code) => <option key={code} value={code}>Gigi {code}</option>)}<option value="belum_tercatat">Tanpa nomor FDI</option></Select></Field>
+                        }
+                        <FilterSubmit actions={exportUrl && <ExportColumnPicker columns={exportColumns} onChange={setSelectedColumns} selected={selectedColumns} />} />
+                    </form></div>
                 </FilterPanel>
                 <Card className="overflow-hidden">
                     <CardHeader className="border-b border-neutral-100">

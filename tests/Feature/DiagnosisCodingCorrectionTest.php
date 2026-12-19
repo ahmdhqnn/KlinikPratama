@@ -39,6 +39,7 @@ class DiagnosisCodingCorrectionTest extends TestCase
         [$doctor, $visit, $term] = $this->context();
         $original = $visit->pemeriksaan->clinicalNoteVersions()->sole();
         $payload = $this->payload($visit, $term);
+        $payload['reason'] = '-';
         $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.diagnosa.correction.show', $visit))->assertInertia(fn (Assert $page) => $page
             ->component('pelayanan/pemeriksaan/diagnosis-correction')->where('diagnoses.0.status', 'unresolved'));
         $this->post($this->url($visit), $payload)->assertSessionHasNoErrors();
@@ -86,6 +87,22 @@ class DiagnosisCodingCorrectionTest extends TestCase
         $this->post($this->url($visit), [...$payload, 'reason' => 'Isi berbeda pada ID permintaan yang sama'])->assertConflict();
         $this->post($this->url($visit), [...$payload, 'request_id' => (string) Str::uuid()])->assertSessionHasErrors('base_hash');
         $this->assertDatabaseCount('clinical_note_versions', 2);
+    }
+
+    public function test_general_disease_category_can_be_corrected_in_a_new_version_without_rewriting_the_final_note(): void
+    {
+        [$doctor, $visit, $term] = $this->context();
+        $this->actingAs($doctor)->post($this->url($visit), $this->payload($visit, $term))->assertSessionHasNoErrors();
+        $firstCorrection = $visit->pemeriksaan->clinicalNoteVersions()->latest('version')->firstOrFail();
+        $this->assertNull($firstCorrection->payload['diagnoses'][0]['disease_category']);
+        $request = [...$this->payload($visit, $term), 'disease_category' => 'reproduksi'];
+        $this->post($this->url($visit), $request)->assertSessionHasNoErrors();
+        $latest = $visit->pemeriksaan->clinicalNoteVersions()->latest('version')->firstOrFail();
+        $this->assertSame('reproduksi', $latest->payload['diagnoses'][0]['disease_category']);
+        $this->assertNull($firstCorrection->fresh()->payload['diagnoses'][0]['disease_category']);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('visit.diagnoses.0.diseaseCategory', 'Reproduksi'));
+        $this->assertTrue(app(ClinicalNoteRecorder::class)->verify($visit->pemeriksaan->fresh()));
     }
 
     public function test_non_doctors_and_other_doctor_cannot_view_or_correct(): void

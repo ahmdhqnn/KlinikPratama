@@ -1,5 +1,6 @@
 import { type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ export default function PharmacyReport({
     stats,
     rows,
     exportUrl,
+    exportColumns,
     personal = false,
 }: {
     personal?: boolean;
@@ -48,8 +50,10 @@ export default function PharmacyReport({
     stats: { total: number; patients: number; items: number };
     rows: PaginationData & { data: Row[] };
     exportUrl: string;
+    exportColumns: ExportColumn[];
 }) {
     const [values, setValues] = useState(filters);
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
 
     useEffect(() => {
         setValues(filters);
@@ -101,7 +105,7 @@ export default function PharmacyReport({
                 <FilterPanel
                     actions={
                         <Button asChild size="sm" variant="secondary">
-                            <a href={exportUrl}>
+                            <a href={exportUrlWithColumns(exportUrl, selectedColumns)}>
                                 <Download className="size-4" />
                                 Ekspor Excel
                             </a>
@@ -125,7 +129,7 @@ export default function PharmacyReport({
                                 to={values.sampai}
                             />
                         </Field>
-                        <FilterSubmit />
+                        <FilterSubmit actions={<ExportColumnPicker columns={exportColumns} selected={selectedColumns} onChange={setSelectedColumns} />} />
                     </form>
                 </FilterPanel>
 

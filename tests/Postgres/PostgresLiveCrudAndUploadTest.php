@@ -227,7 +227,9 @@ class PostgresLiveCrudAndUploadTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
         $secondLogoPath = KlinikSetting::query()->firstOrFail()->logo;
-        Storage::disk('public')->assertMissing($firstLogoPath);
+        // Issued documents retain the original logo in their header snapshot.
+        Storage::disk('public')->assertExists($firstLogoPath);
+        $this->assertNotSame($firstLogoPath, $secondLogoPath);
         Storage::disk('public')->assertExists($secondLogoPath);
 
         // 4. Verify Profile Photo Upload/Stream/Delete & Clinical Signature Upload/Stream with Signing PIN

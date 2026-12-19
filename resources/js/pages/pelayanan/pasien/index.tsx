@@ -1,4 +1,5 @@
 import { WorkUnitSelect } from '@/components/pasien/work-unit-select';
+import { ExportColumnPicker, exportUrlWithColumns } from '@/components/reports/export-column-picker';
 import { identityPlaceholders } from '@/lib/form-placeholders';
 import { ReligionSelect } from '@/components/pasien/religion-select';
 import { ActionButton } from '@/components/ui/action-button';
@@ -86,6 +87,8 @@ interface Props {
 }
 
 export default function PatientsIndex({ stats, filters: initialFilters, patients, categories, otherTypes, permissions, today }: Props) {
+    const exportColumns = [{ key: 'no_rm', label: 'No. RM' }, { key: 'nik', label: 'NIK' }, { key: 'nama', label: 'Nama' }, { key: 'tanggal_lahir', label: 'Tanggal lahir' }, { key: 'jenis_kelamin', label: 'Jenis kelamin' }, { key: 'golongan_darah', label: 'Golongan darah' }, { key: 'alamat', label: 'Alamat' }, { key: 'telepon', label: 'Telepon' }, { key: 'email', label: 'Email' }, { key: 'agama', label: 'Agama' }, { key: 'kategori', label: 'Kategori peserta' }, { key: 'jenis_lainnya', label: 'Jenis peserta lainnya' }, { key: 'nip', label: 'NIP' }, { key: 'unit_kerja', label: 'Unit kerja' }];
+    const [selectedExportColumns, setSelectedExportColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
     const isSuperAdmin = (usePage().props as { auth?: { user?: { isSuperAdmin?: boolean } | null } }).auth?.user?.isSuperAdmin ?? false;
     const [filters, setFilters] = useState({
         search: initialFilters.search,
@@ -169,12 +172,12 @@ export default function PatientsIndex({ stats, filters: initialFilters, patients
                     <StatCard label="Belum verifikasi" value={stats?.unverified ?? patients.data.filter((p) => p.membership === 'Belum terverifikasi').length} description="Menunggu verifikasi admin" icon={<Clock3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                     <StatCard label="Baru hari ini" value={stats?.registeredToday ?? 0} description="Pasien didaftarkan hari ini" icon={<UserPlus className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 </SummaryStatGrid>
-                <FilterPanel actions={isSuperAdmin && permissions.managePatients && <div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="secondary"><Link href="/kepesertaan"><FileSpreadsheet className="size-4" />Impor kepesertaan</Link></Button><Button asChild size="sm" variant="secondary"><a href="/pelayanan/pasien-export"><Download className="size-4" />Ekspor semua pasien</a></Button><Button onClick={() => setMergeOpen(true)} size="sm" variant="secondary">Arsipkan duplikat</Button></div>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={applyFilters}>
+                <FilterPanel actions={isSuperAdmin && permissions.managePatients && <div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="secondary"><Link href="/kepesertaan"><FileSpreadsheet className="size-4" />Impor kepesertaan</Link></Button><Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(`/pelayanan/pasien-export?${new URLSearchParams(filters).toString()}`, selectedExportColumns)}><Download className="size-4" />Ekspor sesuai filter</a></Button><Button onClick={() => setMergeOpen(true)} size="sm" variant="secondary">Arsipkan duplikat</Button></div>}><div className="space-y-4"><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={applyFilters}>
                             <Field htmlFor="patient-search" label="Cari pasien"><Input id="patient-search" onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Cari nama, No. RM, NIK, NIP, atau telepon" value={filters.search} /></Field>
                             <Field htmlFor="patient-membership-filter" label="Kategori peserta"><Select id="patient-membership-filter" onChange={(event) => setFilters({ ...filters, kategori: event.target.value })} value={filters.kategori}><option value="">Semua kategori</option>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
                             <Field htmlFor="patient-gender-filter" label="Jenis kelamin"><Select id="patient-gender-filter" onChange={(event) => setFilters({ ...filters, jenis_kelamin: event.target.value })} value={filters.jenis_kelamin}><option value="">Semua</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></Select></Field>
-                            <FilterSubmit />
-                        </form></FilterPanel>
+                            <FilterSubmit actions={isSuperAdmin && permissions.managePatients && <ExportColumnPicker columns={exportColumns} onChange={setSelectedExportColumns} selected={selectedExportColumns} />} />
+                        </form></div></FilterPanel>
                 <Card className="overflow-hidden">
                     <CardHeader className="border-b border-neutral-100"><div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700"><UsersRound className="size-5" /></span><div><CardTitle>Pasien terdaftar</CardTitle><CardDescription className="mt-1">{new Intl.NumberFormat('id-ID').format(patients.total)} pasien ditemukan.</CardDescription></div></div></CardHeader>
                     <CardContent className="p-0">

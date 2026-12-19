@@ -32,6 +32,7 @@ export interface ClinicalWorkflowConfig {
     dokter_soap_tab: boolean;
     dokter_repeat_vitals: boolean;
     dokter_acuan_perawat_terbuka: boolean;
+    perawat_catatan_pengkajian: boolean;
 }
 
 /** Recommended clinic defaults (matches App\ClinicalWorkflowSettings::defaults()). */
@@ -64,6 +65,7 @@ export const defaultClinicalWorkflow: ClinicalWorkflowConfig = {
     dokter_soap_tab: false,
     dokter_repeat_vitals: true,
     dokter_acuan_perawat_terbuka: false,
+    perawat_catatan_pengkajian: false,
 };
 
 /** Legacy fallback when a component is rendered in isolation without workflowSettings prop. */
@@ -90,6 +92,7 @@ export const legacyClinicalWorkflow: ClinicalWorkflowConfig = {
     dokter_soap_tab: true,
     dokter_repeat_vitals: true,
     dokter_acuan_perawat_terbuka: false,
+    perawat_catatan_pengkajian: false,
 };
 
 function normalizeNurseHelper(value: unknown, fallback: NurseOptionalAssignment): NurseOptionalAssignment {
@@ -134,6 +137,7 @@ export function resolveClinicalWorkflow(
         gigi_allow_manual_coding: typeof config.gigi_allow_manual_coding === 'boolean' ? config.gigi_allow_manual_coding : (fallback.gigi_allow_manual_coding ?? true),
         dokter_soap_tab: typeof config.dokter_soap_tab === 'boolean' ? config.dokter_soap_tab : fallback.dokter_soap_tab,
         dokter_acuan_perawat_terbuka: typeof config.dokter_acuan_perawat_terbuka === 'boolean' ? config.dokter_acuan_perawat_terbuka : fallback.dokter_acuan_perawat_terbuka,
+        perawat_catatan_pengkajian: typeof config.perawat_catatan_pengkajian === 'boolean' ? config.perawat_catatan_pengkajian : fallback.perawat_catatan_pengkajian,
         dokter_repeat_vitals: typeof config.dokter_repeat_vitals === 'boolean' ? config.dokter_repeat_vitals : fallback.dokter_repeat_vitals,
     };
 }

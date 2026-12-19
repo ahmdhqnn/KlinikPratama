@@ -27,7 +27,6 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StatusBadge } from '@/components/dashboard/status-badge';
 import { VisitAttachments, type ClinicalAttachment } from '@/components/kunjungan/visit-attachments';
 import { legacyClinicalWorkflow, resolveClinicalWorkflow, type ClinicalWorkflowConfig } from '@/lib/clinical-workflow';
@@ -155,6 +154,7 @@ const dentalRedFlagOptions: Option[] = [
     ['unknown', 'Belum dapat dinilai'],
 ];
 const historyOptions: Option[] = [['ada', 'Ada riwayat'], ['tidak_ada', 'Tidak ada, sudah ditanyakan'], ['belum_diketahui', 'Belum dapat diketahui']];
+const generalMedicalHistoryOptions: Option[] = [['asma', 'Asma'], ['hipertensi', 'Hipertensi'], ['diabetes', 'Diabetes Mellitus'], ['kanker', 'Kanker'], ['jantung', 'Jantung'], ['stroke', 'Stroke'], ['lainnya', 'Lainnya']];
 const dentalDiseaseOptions: Option[] = [
     ['penyakit_jantung', 'Jantung'], ['hipertensi', 'Darah tinggi / hipertensi'], ['diabetes', 'Diabetes'], ['gangguan_pembekuan', 'Kelainan pembekuan darah'],
     ['kanker', 'Kanker'], ['gastritis', 'Gastritis / maag / GERD'], ['hepatitis', 'Hepatitis'], ['lainnya', 'Lainnya'],
@@ -295,7 +295,8 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     const [maternalOpen, setMaternalOpen] = useState(false);
     const maternalRelevant = (visit.maternalApplicable ?? (visit.patient.gender === 'P' && (visit.patient.age == null || (visit.patient.age >= 10 && visit.patient.age <= 55))))
         || Boolean(form.data.status_kehamilan || form.data.status_menyusui || form.data.hpht || form.data.usia_kehamilan_minggu);
-    const [mode, setMode] = useState(visit.clinicType === 'gigi' && workflow.gigi_extra_fields === 'perawat' ? 'lengkap' : 'ringkas');
+    const mode = visit.clinicType === 'gigi' && workflow.gigi_extra_fields === 'perawat' ? 'lengkap' : 'ringkas';
+    const [anthropometryRequested, setAnthropometryRequested] = useState(false);
     const requestId = useRef<string | null>(null);
     const requestFingerprint = useRef('');
     const revision = useRef(visit.screeningRevision);
@@ -352,7 +353,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     const showGeneralSystems = !isDental && (['perawat', 'keduanya'].includes(workflow.umum_system_review) || hasGeneralSystems);
     const showGeneralNutrition = !isDental && (workflow.umum_nutrition_needs === 'perawat' || hasGeneralNutrition);
     const anthropometryMode = isDental ? workflow.gigi_anthropometry_mode : workflow.umum_anthropometry_mode;
-    const showAnthropometry = anthropometryMode === 'ringkas' || mode === 'lengkap' || Boolean(
+    const showAnthropometry = anthropometryMode === 'ringkas' || mode === 'lengkap' || anthropometryRequested || Boolean(
         form.data.berat_badan || form.data.tinggi_badan || form.data.lingkar_perut || form.data.alasan_pengukuran_tidak_lengkap
         || form.errors.berat_badan || form.errors.tinggi_badan || form.errors.lingkar_perut || form.errors.alasan_pengukuran_tidak_lengkap,
     );
@@ -365,6 +366,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     const showNutrition = isDental ? showDentalAdditional : showGeneralNutrition;
     const bmi = Number(form.data.berat_badan) > 0 && Number(form.data.tinggi_badan) > 0 ? (Number(form.data.berat_badan) / (Number(form.data.tinggi_badan) / 100) ** 2).toFixed(2) : null;
     const bmiCategory = classifyAsiaPacificBmi(bmi ? Number(bmi) : null, visit.patient.age);
+    const showAssessmentNote = workflow.perawat_catatan_pengkajian || Boolean(form.data.alasan_pengukuran_tidak_lengkap.trim()) || (isDental ? form.data.dental_vitals_unmeasurable : form.data.vitals_unmeasurable) || Boolean(form.errors.alasan_pengukuran_tidak_lengkap);
     const narratives = assessmentNarratives(form.data, isDental, showGeneralSystems, bmi, bmiCategory);
     const generalComplaintNarrative = showGeneralComplaintDetails && editable ? complaintNarrative(form.data) : '';
     const generalSystemsNarrative = showGeneralSystems && editable ? systemsNarrative(form.data.general_assessment.systems) : '';
@@ -411,7 +413,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         if (name === 'riwayat_penyakit_keluarga') setFamilyHistoryInherited(false);
         form.setData(data => ({
             ...data, [name]: value,
-            ...(name === 'status_riwayat_penyakit' && value !== 'ada' ? { risiko_medis_gigi: value ? [value] : [], risiko_medis_gigi_lainnya: '', riwayat_penyakit: '', penyakit_nama: '', penyakit_keterangan: '' } : {}),
+            ...(name === 'status_riwayat_penyakit' && value !== 'ada' ? { risiko_medis_gigi: value ? [value] : [], risiko_medis_gigi_lainnya: '', riwayat_penyakit: '', penyakit_nama: '', penyakit_keterangan: '', general_assessment: { ...data.general_assessment, medical_history_options: [] } } : {}),
             ...(name === 'status_riwayat_penyakit' && value === 'ada' ? { risiko_medis_gigi: data.risiko_medis_gigi.filter(v => !['tidak_ada', 'belum_diketahui'].includes(v)) } : {}),
             ...(name === 'status_riwayat_obat' && value !== 'ada' ? { dental_medication_categories: value === 'tidak_ada' ? ['none'] : value ? ['unknown'] : [], dental_medication_categories_other: '', riwayat_obat: '' } : {}),
             ...(name === 'status_riwayat_obat' && value === 'ada' ? { dental_medication_categories: data.dental_medication_categories.filter(v => !['none', 'unknown'].includes(v)) } : {}),
@@ -449,8 +451,10 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         for (const key of ['needs_status', 'needs', 'initial_actions_status', 'initial_actions', 'handover_follow_up']) delete payload.general_assessment[key];
         if (!isDental) delete (payload as Partial<typeof payload>).pemeriksaan_fisik;
         if (isDental && !form.data.risiko_medis_gigi.includes('belum_diketahui')) delete (payload as Partial<typeof payload>).catatan_medis_gigi;
+        if (!showAssessmentNote) delete (payload as Partial<typeof payload>).alasan_pengukuran_tidak_lengkap;
         for (const key of narrativeFields) {
             if (key === 'pemeriksaan_fisik') continue;
+            if (key === 'alasan_pengukuran_tidak_lengkap' && !showAssessmentNote) continue;
             if (key === 'kelainan_mukosa' && !showDentalMucosa) continue;
             const line = narrativeLine(key);
             const note = form.data[key];
@@ -656,19 +660,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
     </>;
 
     const associatedSymptoms = (associatedEnabled || Boolean(form.data.keluhan_tambahan)) && <AssociatedSymptoms dental={isDental} otherOpen={otherSymptomsOpen} onOtherOpenChange={setOtherSymptomsOpen} value={form.data.keluhan_tambahan} error={form.errors.keluhan_tambahan} onChange={value => update('keluhan_tambahan', value)} />;
-    const delegatedSections = [
-        ...(!isDental && !showGeneralComplaintDetails ? ['Rincian keluhan'] : []),
-        ...(!isDental && !showGeneralSystems && workflow.umum_system_review === 'dokter' ? ['Pengkajian sistem tubuh'] : []),
-        ...(isDental && !showDentalHistory ? ['Riwayat perawatan & kebiasaan gigi'] : []),
-        ...(isDental && !showDentalPainDetails ? ['Rincian nyeri gigi'] : []),
-        ...(isDental && !showDentalMucosa && workflow.gigi_mucosa_observation === 'dokter' ? ['Observasi mukosa mulut'] : []),
-    ];
     const handover = <>
-        <p className="text-xs leading-5 text-neutral-500">
-            {delegatedSections.length > 0
-                ? `Keluhan utama, riwayat kesehatan, tanda vital, dan triase awal diteruskan kepada dokter. Bagian ${delegatedSections.join(' dan ')} dilanjutkan pada tahap pemeriksaan dokter.`
-                : 'Temuan dan riwayat yang tercatat diteruskan kepada dokter. Jika sudah melakukan tindakan, catat respons pasien. Untuk serah terima, catat penerima, waktu, dan tindak lanjut bila ada.'}
-        </p>
         {isDental ? (!form.data.risiko_medis_gigi.includes('belum_diketahui') && text('catatan_medis_gigi', 'Hal yang perlu dikonfirmasi dokter gigi', false, true, true)) : narrativeField('pemeriksaan_fisik', 'Catatan temuan tambahan')}
         {generalExtra('conclusion')}
     </>;
@@ -778,7 +770,12 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
             ) : (
                 <>
                     {single('status_riwayat_penyakit', 'Riwayat penyakit yang pernah atau sedang dialami', historyOptions)}
-                    {form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4 md:grid-cols-2"><div className="min-w-0 md:col-span-2">{text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}</div>{text('riwayat_penyakit', 'Rincian penyakit yang dilaporkan', true, true)}{text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}</div>}
+                    {form.data.status_riwayat_penyakit === 'ada' && <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                        <div className="min-w-0 md:col-span-2"><ChoiceGroup label="Riwayat penyakit sebelumnya" name="general_medical_history_options" options={generalMedicalHistoryOptions} selected={form.data.general_assessment.medical_history_options ?? []} error={form.errors['general_assessment.medical_history_options'] || form.errors['general_assessment.medical_history_options.0']} onChange={selected => form.setData('general_assessment', { ...form.data.general_assessment, medical_history_options: selected })} /></div>
+                        {text('penyakit_nama', 'Nama penyakit spesifik', false, false, true)}
+                        <div className="min-w-0 md:col-span-2">{text('riwayat_penyakit', 'Rincian riwayat penyakit', (form.data.general_assessment.medical_history_options ?? []).length === 0 || (form.data.general_assessment.medical_history_options ?? []).includes('lainnya'), true, true)}</div>
+                        {text('penyakit_keterangan', 'Keterangan riwayat penyakit', false, true, true)}
+                    </div>}
                 </>
             )}
         </div>
@@ -830,8 +827,8 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {bloodPressure()}
             {numeric('suhu', 'Suhu tubuh', '°C', true, '0.1', 45)}
-            {numeric('nadi', isDental ? 'Denyut nadi' : 'Denyut nadi', 'kali/menit', !isDental)}
-            {numeric('respirasi', isDental ? 'Frekuensi napas' : 'Frekuensi napas', 'kali/menit', !isDental, '1', 100)}
+            {numeric('nadi', 'Denyut nadi', 'kali/menit', false, '1', 300, true)}
+            {numeric('respirasi', 'Frekuensi napas', 'kali/menit', false, '1', 100, true)}
             {numeric('spo2', 'SpO₂', '%', false, '1', 100, true)}
         </div>
         {numericTriage.alerts.length > 0 && (
@@ -885,14 +882,14 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
         description: 'Catat kondisi umum dan tanda bahaya yang sudah dinilai. Jawaban kosong berarti belum dinilai.',
         content: generalSafety,
     });
-    parts.push({
+    if (showAssessmentNote) parts.push({
         id: 'assessment_note',
         title: 'Catatan pengkajian',
         description: 'Ringkasan naratif otomatis berdasarkan keluhan, tanda vital, dan antropometri. Catat temuan atau kendala pengukuran yang perlu disampaikan.',
         content: assessmentNoteField,
     });
 
-    const dentalSectionOrder: Section[] = ['complaint', 'history', 'dental_history', 'vitals', 'dental_pain', 'mucosa', 'diagnosis', 'anthropometry', 'nutrition', 'triage', 'assessment_note'];
+    const dentalSectionOrder: Section[] = ['complaint', 'history', 'dental_history', 'vitals', 'anthropometry', 'dental_pain', 'mucosa', 'diagnosis', 'nutrition', 'triage', 'assessment_note'];
     const assessment = (isDental
         ? [...parts].sort((a, b) => dentalSectionOrder.indexOf(a.id) - dentalSectionOrder.indexOf(b.id))
         : parts
@@ -988,7 +985,6 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     pulse={form.data.nadi}
                     temperature={form.data.suhu}
                     triage={triage}
-                    unsavedCount={form.isDirty ? 1 : 0}
                     visitNumber={visit.number}
                     weight={form.data.berat_badan}
                 />
@@ -1004,7 +1000,7 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     </div>
                     <div className="grid gap-x-6 gap-y-3 text-sm text-neutral-700 sm:grid-cols-2">
                         <p>Alergi: {form.data.status_alergi === 'ada' ? form.data.riwayat_alergi || 'Perlu dilengkapi' : form.data.status_alergi === 'tidak_ada' ? 'Tidak ada' : 'Belum dikonfirmasi'}</p>
-                        <p>Riwayat penyakit: {form.data.status_riwayat_penyakit === 'ada' ? (isDental ? dentalDiseaseHistory || form.data.riwayat_penyakit || 'Perlu dilengkapi' : form.data.riwayat_penyakit || 'Perlu dilengkapi') : form.data.status_riwayat_penyakit === 'tidak_ada' ? 'Tidak ada' : 'Belum dikonfirmasi'}</p>
+                        <p>Riwayat penyakit: {form.data.status_riwayat_penyakit === 'ada' ? (isDental ? dentalDiseaseHistory || form.data.riwayat_penyakit || 'Perlu dilengkapi' : [generalMedicalHistoryOptions.filter(([key]) => (form.data.general_assessment.medical_history_options ?? []).includes(key)).map(([, label]) => label).join(', '), form.data.riwayat_penyakit].filter(Boolean).join(' — ') || 'Perlu dilengkapi') : form.data.status_riwayat_penyakit === 'tidak_ada' ? 'Tidak ada' : 'Belum dikonfirmasi'}</p>
                         {!isDental && <><p>Rawat inap: {storedStatus(form.data.general_assessment.hospitalization_status)}{form.data.general_assessment.hospitalization_status === 'ada' && form.data.general_assessment.hospitalization ? ` · ${form.data.general_assessment.hospitalization}` : ''}</p><p>Pernah menjalani operasi: {storedStatus(form.data.general_assessment.surgery_status)}{form.data.general_assessment.surgery_status === 'ada' && form.data.general_assessment.surgery ? ` · ${form.data.general_assessment.surgery}` : ''}</p></>}
                         {!isDental && <p>Kondisi khusus: {form.data.riwayat_kondisi_khusus === noSpecialHistory ? 'Tidak ada' : form.data.riwayat_kondisi_khusus || 'Belum tercatat'}</p>}
                         <p>Riwayat penyakit keluarga: {form.data.riwayat_penyakit_keluarga === noFamilyHistory ? 'Tidak ada' : form.data.riwayat_penyakit_keluarga || 'Belum tercatat'}</p>
@@ -1029,47 +1025,12 @@ export default function ScreeningForm({ visit, staff, canSelectStaff, currentSta
                     {assessment}
                 </fieldset>
             ) : (
-            <Tabs value={mode} onValueChange={value => { setMode(value); setExpanded({ complaint: true, history: true, dental_history: value === 'lengkap', vitals: true, anthropometry: value === 'lengkap', nutrition: false, dental_pain: value === 'lengkap', mucosa: value === 'lengkap', systems: value === 'lengkap', triage: !isDental, assessment_note: true, ringkas: true, handover: false, attachments: false, dhe: true, diagnosis: false }); }} className="space-y-4">
-                <div className="rounded-xl bg-surface">
-                    <div className="flex flex-col gap-3 px-4 pt-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                        <div>
-                            <h3 className="text-sm font-semibold text-neutral-900">Pengkajian pasien</h3>
-                    <p className="mt-1 text-xs leading-5 text-neutral-500"><span className="font-semibold text-red-600">*</span> Lengkapi isian bertanda wajib sebelum mengirim pengkajian.</p>
-                        </div>
+                <fieldset disabled={!canFill || form.processing || starting} className="min-w-0 space-y-4" aria-label="Pengkajian perawat umum">
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        {!showAnthropometry && <Button type="button" size="sm" variant="secondary" onClick={() => setAnthropometryRequested(true)}>Tambah pengukuran tubuh</Button>}
                     </div>
-                    <TabsList aria-label="Tingkat detail pengkajian" className="mt-3 px-2 sm:px-3">
-                        <TabsTrigger aria-controls="screening-assessment" value="ringkas">Ringkas</TabsTrigger>
-                        <TabsTrigger aria-controls="screening-assessment" value="lengkap">Lengkap</TabsTrigger>
-                    </TabsList>
-                    <p className="px-4 py-3 text-xs leading-5 text-neutral-500 sm:px-5">
-                        {mode === 'ringkas' ? 'Isian utama untuk pengkajian pada kunjungan ini.' : 'Seluruh bagian pengkajian dapat dibuka sesuai kebutuhan pasien.'}
-                        {(() => {
-                            const disabledSections = [
-                                ...(!isDental && !showGeneralSystems && workflow.umum_system_review === 'nonaktif' ? ['Pengkajian sistem tubuh'] : []),
-                                ...(isDental && !showDentalMucosa && workflow.gigi_mucosa_observation === 'nonaktif' ? ['Observasi mukosa mulut'] : []),
-                            ];
-
-                            return <>
-                                {delegatedSections.length > 0 && (
-                                    <span className="mt-1 block text-neutral-600">
-                                        Sesuai pengaturan alur klinik, bagian lanjutan ({delegatedSections.join(' dan ')}) dicatat langsung pada tahap pemeriksaan dokter.
-                                    </span>
-                                )}
-                                {disabledSections.length > 0 && (
-                                    <span className="mt-1 block text-neutral-600">
-                                        Bagian {disabledSections.join(' dan ')} dinonaktifkan sesuai pengaturan alur klinik.
-                                    </span>
-                                )}
-                            </>;
-                        })()}
-                    </p>
-                </div>
-                <TabsContent id="screening-assessment" value={mode} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400">
-                <fieldset disabled={!canFill || form.processing || starting} className="min-w-0 space-y-4">
                     {assessment}
                 </fieldset>
-                </TabsContent>
-            </Tabs>
             )}
             {Boolean(visit.signatureWitnessQueue?.length) && <Card>
                 <CardHeader>

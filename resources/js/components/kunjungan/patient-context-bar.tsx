@@ -1,4 +1,4 @@
-import { AlertTriangle, Baby, HeartPulse, ShieldAlert } from 'lucide-react';
+import { Baby, HeartPulse, ShieldAlert } from 'lucide-react';
 import { isReportedAllergy } from '@/lib/allergy-status';
 import { cn } from '@/lib/utils';
 
@@ -18,8 +18,6 @@ export interface PatientContextBarProps {
     maternalSummary?: string | null;
     maternalRisk?: boolean;
     triage?: string | null;
-    unsavedCount?: number;
-    draftStatus?: string | null;
     className?: string;
 }
 
@@ -39,8 +37,6 @@ export function PatientContextBar({
     maternalSummary,
     maternalRisk = false,
     triage,
-    unsavedCount = 0,
-    draftStatus,
     className,
 }: PatientContextBarProps) {
     const normalizedAllergy = typeof allergyText === 'string' ? allergyText.trim() : '';
@@ -67,20 +63,19 @@ export function PatientContextBar({
                 className,
             )}
         >
-            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 text-sm">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className="truncate text-base font-semibold text-neutral-950">{patientName}</span>
-                    <span className="rounded-md bg-neutral-100 px-2.5 py-1 font-sans text-xs font-semibold tabular-nums text-neutral-800">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm 2xl:flex-nowrap">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 2xl:flex-nowrap">
+                    <span className="min-w-0 truncate text-base font-semibold text-neutral-950" title={patientName}>{patientName}</span>
+                    <span className="shrink-0 rounded-md bg-neutral-100 px-2.5 py-1 font-sans text-xs font-semibold tabular-nums text-neutral-800">
                         {medicalRecordNumber}
                     </span>
-                    {visitNumber && <span className="font-sans text-xs font-medium tabular-nums text-neutral-500">{visitNumber}</span>}
-                    {serviceName && <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">{serviceName}</span>}
-                    {demographics && <span className="text-xs font-medium text-neutral-600">{demographics}</span>}
+                    {visitNumber && <span className="shrink-0 font-sans text-xs font-medium tabular-nums text-neutral-500">{visitNumber}</span>}
+                    {serviceName && <span className="max-w-44 truncate rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700" title={serviceName}>{serviceName}</span>}
+                    {demographics && <span className="shrink-0 whitespace-nowrap text-xs font-medium text-neutral-600">{demographics}</span>}
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs 2xl:ml-auto 2xl:flex-nowrap">
                     {vitals.length > 0 && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-sans font-medium tabular-nums text-neutral-700">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-sans font-medium tabular-nums text-neutral-700">
                             <HeartPulse aria-hidden="true" className="size-3.5 text-neutral-500" />
                             {vitals.join(' · ')}
                         </span>
@@ -89,7 +84,7 @@ export function PatientContextBar({
                     {triage && ['merah', 'kuning', 'hijau'].includes(triage) && (
                         <span
                             className={cn(
-                                'inline-flex items-center rounded-full border px-3 py-1 font-semibold capitalize',
+                                'inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1 font-semibold capitalize',
                                 triage === 'merah'
                                     ? 'border-red-200 bg-red-50 text-red-900'
                                     : triage === 'kuning'
@@ -102,31 +97,23 @@ export function PatientContextBar({
                     )}
 
                     {hasAllergy ? (
-                        <span className="inline-flex max-w-xs items-center gap-1.5 truncate rounded-full border border-red-200 bg-red-50 px-3 py-1 font-semibold text-red-900" title={`Alergi: ${normalizedAllergy}`}>
+                        <span className="inline-flex min-w-0 max-w-xs items-center gap-1.5 truncate rounded-full border border-red-200 bg-red-50 px-3 py-1 font-semibold text-red-900" title={`Alergi: ${normalizedAllergy}`}>
                             <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" />
                             <span className="truncate">Alergi: {normalizedAllergy}</span>
                         </span>
                     ) : (
-                        <span className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-medium text-neutral-600">
+                        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-medium text-neutral-600">
                             Alergi: {normalizedAllergy ? normalizedAllergy : 'Belum ada laporan'}
                         </span>
                     )}
 
                     {maternalSummary && maternalRisk && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-semibold text-amber-900">
+                        <span className="inline-flex min-w-0 max-w-44 items-center gap-1.5 truncate rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-semibold text-amber-900" title={maternalSummary}>
                             <Baby aria-hidden="true" className="size-3.5 shrink-0" />
                             {maternalSummary}
                         </span>
                     )}
 
-                    {unsavedCount > 0 ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-medium text-amber-900">
-                            <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
-                            {unsavedCount} bagian belum disimpan
-                        </span>
-                    ) : draftStatus ? (
-                        <span className="font-medium text-neutral-500">{draftStatus}</span>
-                    ) : null}
                 </div>
             </div>
         </aside>

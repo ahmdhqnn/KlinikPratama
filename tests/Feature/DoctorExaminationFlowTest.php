@@ -518,6 +518,35 @@ class DoctorExaminationFlowTest extends TestCase
         $this->assertSame('2026-11-01', $examination->fresh()->kontrol_berikutnya?->toDateString());
     }
 
+    public function test_general_follow_up_choices_preserve_notes_and_release_a_control_reservation_when_changed(): void
+    {
+        [$user, $visit, $examination] = $this->examinationWithSections('umum');
+        $controlDate = today()->addDays(7)->toDateString();
+
+        $this->actingAs($user)->post(route('pelayanan.pemeriksaan.store', $visit), [
+            'section' => 'rencana', 'general_follow_up' => 'kontrol', 'kontrol_berikutnya' => '',
+        ])->assertSessionHasErrors('kontrol_berikutnya');
+        $this->assertSame('2026-11-01', $examination->fresh()->kontrol_berikutnya?->toDateString());
+
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), [
+            'section' => 'rencana', 'general_follow_up' => 'kontrol', 'kontrol_berikutnya' => $controlDate,
+            'catatan' => 'Evaluasi keluhan saat kontrol',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('pulang', $examination->fresh()->disposisi);
+        $this->assertSame($controlDate, $examination->fresh()->kontrol_berikutnya?->toDateString());
+        $this->assertDatabaseHas('kunjungan', ['kontrol_asal_id' => $visit->id, 'status' => 'menunggu']);
+
+        foreach ([['observasi', 'observasi'], ['rujukan', 'rujukan'], ['selesai', 'pulang']] as [$choice, $disposition]) {
+            $this->post(route('pelayanan.pemeriksaan.store', $visit), [
+                'section' => 'rencana', 'general_follow_up' => $choice, 'kontrol_berikutnya' => $controlDate,
+            ])->assertSessionHasNoErrors();
+            $this->assertSame($disposition, $examination->fresh()->disposisi);
+            $this->assertNull($examination->fresh()->kontrol_berikutnya);
+            $this->assertSame('Evaluasi keluhan saat kontrol', $examination->fresh()->catatan);
+            $this->assertDatabaseHas('kunjungan', ['kontrol_asal_id' => $visit->id, 'status' => 'batal']);
+        }
+    }
+
     public function test_unknown_section_cannot_overwrite_a_draft_examination(): void
     {
         [$user, $visit, $examination] = $this->examinationWithSections('umum');
@@ -757,11 +786,41 @@ class DoctorExaminationFlowTest extends TestCase
         $payload = ClinicalNoteVersion::sole()->payload;
         $this->assertNull($payload['pemeriksaan_fisik']);
         $this->assertSame($scope, $payload['clinical_assessment']['encounter_scope']);
-        $this->assertArrayHasKey('Observasi kondisi umum non-fisik', ClinicalWorkflowSettings::summarizeDoctorAssessment($payload['clinical_assessment']));
-        $this->post(route('pelayanan.pemeriksaan.addendum', $visit), ['reason' => 'Memperjelas rencana konseling.', 'edukasi' => 'Edukasi tambahan dan evaluasi pada kunjungan berikutnya.'])->assertSessionHasNoErrors();
+        $this->assertArrayHasKey('Kondisi yang teramati saat konsultasi', ClinicalWorkflowSettings::summarizeDoctorAssessment($payload['clinical_assessment']));
+        $this->post(route('pelayanan.pemeriksaan.addendum', $visit), ['reason' => '-', 'edukasi' => 'Edukasi tambahan dan evaluasi pada kunjungan berikutnya.'])->assertSessionHasNoErrors();
+        $this->assertSame('-', $exam->clinicalNoteVersions()->latest('version')->first()->reason);
         $this->assertSame($scope, $exam->clinicalNoteVersions()->latest('version')->first()->payload['clinical_assessment']['encounter_scope']);
         $this->assertNull($exam->clinicalNoteVersions()->oldest('version')->first()->payload['pemeriksaan_fisik']);
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn ($page) => $page
+            ->where('visits.0.examination.encounterScopeMode', 'counseling')
+            ->where('visits.0.examination.versions.0.encounterScopeMode', 'counseling'));
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn ($page) => $page
+            ->where('visit.examination.versions.0.encounterScopeMode', 'counseling'));
 
+    }
+
+    public function test_general_emergency_requires_documented_reassessment_in_existing_plan_before_signing(): void
+    {
+        [$doctor, $visit, $examination] = $this->examinationWithSections('umum');
+        $visit->screening->update(['vitals_unmeasurable' => true]);
+        $examination->update(['catatan' => null]);
+        Diagnosa::create(['pemeriksaan_id' => $examination->id, 'kode_icd10' => 'R50.9', 'nama_diagnosa' => 'Demam', 'jenis' => 'utama']);
+        $signature = [
+            'review_final_plan' => true,
+            'review_nursing_assessment' => true,
+            'screening_revision' => $visit->screening->fresh()->revisionToken(),
+            'signature_password' => 'password',
+        ];
+
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)
+            ->assertSessionHasErrors('catatan');
+        $this->assertNull($examination->fresh()->signed_at);
+
+        $examination->update(['catatan' => 'Tanda vital dinilai ulang; pemantauan dan tindak lanjut dijelaskan kepada pasien.']);
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), $signature)
+            ->assertSessionHasNoErrors();
+        $this->assertSame('pulang', $examination->fresh()->disposisi);
+        $this->assertSame($examination->fresh()->catatan, ClinicalNoteVersion::sole()->payload['nursing_review']['clarification']);
     }
 
     private function examinationWithSections(string $clinicType, bool $createExamination = true): array

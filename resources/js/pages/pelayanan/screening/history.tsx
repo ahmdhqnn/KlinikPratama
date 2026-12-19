@@ -1,4 +1,5 @@
 import { DateRangePicker } from '@/components/ui/date-range-picker';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { ActionButton } from '@/components/ui/action-button';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
 import { Head, Link, router } from '@inertiajs/react';
@@ -35,9 +36,11 @@ interface ScreeningRecord {
 
 interface Props {
     isReport: boolean;
+    isNurse: boolean;
     baseUrl?: string;
     serviceName: string;
     exportUrl: string | null;
+    exportColumns: ExportColumn[];
     stats?: { total: number; submitted: number; draft: number; highPriority: number };
     filters: { search: string; tanggal: string; dari?: string; sampai?: string; status?: string; prioritas?: string; poliklinikId: number | '' };
     canSelectClinic: boolean;
@@ -45,7 +48,9 @@ interface Props {
     screenings: PaginationData & { data: ScreeningRecord[] };
 }
 
-export default function ScreeningHistory({ filters: initialFilters, canSelectClinic, clinics, screenings, isReport, serviceName, exportUrl, stats, baseUrl = '/perawat/laporan-pengkajian' }: Props) {
+export default function ScreeningHistory({ filters: initialFilters, canSelectClinic, clinics, screenings, isReport, isNurse, serviceName, exportUrl, exportColumns, stats, baseUrl = '/perawat/laporan-pengkajian' }: Props) {
+    const recapColumns = isNurse && isReport ? exportColumns.slice(0, 12).map((column) => column.key) : undefined;
+    const [selectedColumns, setSelectedColumns] = useState(recapColumns ?? exportColumns?.map((column) => column.key) ?? []);
     const [filters, setFilters] = useState({
         search: initialFilters.search ?? '',
         dari: initialFilters.dari ?? initialFilters.tanggal ?? '',
@@ -54,7 +59,7 @@ export default function ScreeningHistory({ filters: initialFilters, canSelectCli
         prioritas: initialFilters.prioritas ?? '',
         poliklinikId: initialFilters.poliklinikId ?? '',
     });
-    const title = isReport ? 'Laporan pengkajian awal' : 'Pengkajian saya';
+    const title = isReport ? (isNurse ? 'Rekap pengkajian perawat' : 'Laporan pengkajian awal') : 'Pengkajian saya';
     const pageUrl = isReport ? baseUrl : '/pelayanan/screening/riwayat';
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -75,7 +80,7 @@ export default function ScreeningHistory({ filters: initialFilters, canSelectCli
             <div>
                 <p className="text-sm font-medium text-neutral-700">Pelayanan keperawatan</p>
                 <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">{title}</h2>
-                <p className="mt-1 text-sm text-neutral-500">{canSelectClinic ? 'Riwayat pengkajian awal lintas poliklinik, termasuk draf dan pengkajian terkirim.' : 'Riwayat pengkajian yang Anda tangani di ' + serviceName + ', termasuk draf dan pengkajian terkirim.'}</p>
+                <p className="mt-1 text-sm text-neutral-500">{isNurse && isReport ? `Satu baris per pengkajian yang Anda tangani di ${serviceName}, termasuk draf dan pengkajian terkirim.` : canSelectClinic ? 'Riwayat pengkajian awal lintas poliklinik, termasuk draf dan pengkajian terkirim.' : 'Riwayat pengkajian yang Anda tangani di ' + serviceName + ', termasuk draf dan pengkajian terkirim.'}</p>
             </div>
             {stats && (
                 <SummaryStatGrid ariaLabel="Ringkasan pengkajian awal" columns={4}>
@@ -85,7 +90,8 @@ export default function ScreeningHistory({ filters: initialFilters, canSelectCli
                     <StatCard description="Prioritas darurat atau segera" icon={<AlertTriangle className="size-5" />} iconClassName="bg-red-50 text-red-700" label="Triase merah & kuning" value={stats.highPriority} />
                 </SummaryStatGrid>
             )}
-            <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}>
+            <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(exportUrl, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button>}>
+                <div className="space-y-4">
                 <form className={canSelectClinic ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-5' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4'} onSubmit={applyFilters}>
                     <Field htmlFor="screening-history-search" label="Cari pasien atau kunjungan">
                         <Input id="screening-history-search" onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Nama, No. RM, atau No. kunjungan" value={filters.search} />
@@ -110,8 +116,9 @@ export default function ScreeningHistory({ filters: initialFilters, canSelectCli
                             <option value="">Semua prioritas</option><option value="normal">Rutin</option><option value="segera">Segera</option><option value="darurat">Darurat</option>
                         </Select>
                     </Field>
-                    <FilterSubmit />
+                    <FilterSubmit actions={exportUrl && <ExportColumnPicker columns={exportColumns} featured={recapColumns} onChange={setSelectedColumns} selected={selectedColumns} />} />
                 </form>
+                </div>
             </FilterPanel>
             <ReportTableCard title="Daftar pengkajian awal" description={`${new Intl.NumberFormat('id-ID').format(screenings.total)} pengkajian tercatat.`} icon={<ClipboardCheck className="size-5" />} pagination={screenings}>
                 <Table className="min-w-[850px]">

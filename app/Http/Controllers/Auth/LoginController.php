@@ -52,6 +52,8 @@ class LoginController extends Controller
             $request->session()->regenerate();
             $request->session()->put('clinical_last_activity', now()->timestamp);
             $request->session()->put('clinical_session_version', (int) $request->user()->session_version);
+            // Shared clinic workstations may retain a destination requested by another account.
+            $request->session()->forget('url.intended');
             app(ClinicalAuditRecorder::class)->record($request, 'auth.login');
             if ($request->user()->must_change_password) {
                 return redirect()->route('profile.show');
@@ -65,7 +67,7 @@ class LoginController extends Controller
                 default => route('dashboard'),
             };
 
-            return redirect()->intended($destination);
+            return redirect()->to($destination);
         }
 
         app(ClinicalAuditRecorder::class)->record($request, 'auth.failed_login', metadata: ['outcome' => 'denied']);

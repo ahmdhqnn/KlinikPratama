@@ -47,7 +47,7 @@ class ScreeningExport extends SafeSpreadsheetValueBinder implements FromQuery, W
             $screening->keluhan, $screening->kesimpulan_triase, $screening->prioritas_layanan,
             $screening->td_sistole, $screening->td_diastole, $screening->nadi, $screening->suhu,
             $screening->spo2, $screening->respirasi, $screening->berat_badan, $screening->tinggi_badan,
-            $screening->riwayat_alergi, $screening->riwayat_penyakit, $screening->riwayat_obat, $screening->skala_nyeri,
+            $screening->riwayat_alergi, $screening->reportedMedicalHistory(), $screening->riwayat_obat, $screening->skala_nyeri,
         ];
         $summary = $screening->handoverSummary();
         // Keep structured general findings in separate cells: a combined narrative

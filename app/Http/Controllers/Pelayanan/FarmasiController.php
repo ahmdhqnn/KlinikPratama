@@ -8,6 +8,7 @@ use App\ClinicalSafetyService;
 use App\ClinicDocumentProfile;
 use App\Exports\FarmasiDispensingExport;
 use App\Exports\FarmasiResepLuarExport;
+use App\Exports\SelectedColumnsExport;
 use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Farmasi;
@@ -193,6 +194,7 @@ class FarmasiController extends Controller
                 'previousUrl' => $rows->previousPageUrl(), 'nextUrl' => $rows->nextPageUrl(),
             ],
             'exportUrl' => route('farmasi.laporan.resep-luar.export', array_diff_key($filtered, ['account_id' => true, 'scoped_poli' => true])),
+            'exportColumns' => SelectedColumnsExport::options((new FarmasiResepLuarExport($query))->headings()),
         ]);
     }
 
@@ -200,7 +202,10 @@ class FarmasiController extends Controller
     {
         $filters = $this->reportFilters($request);
 
-        return Excel::download(new FarmasiResepLuarExport($this->externalReportQuery($filters)), 'laporan-resep-luar-'.today()->format('Y-m-d').'.xlsx');
+        $report = new FarmasiResepLuarExport($this->externalReportQuery($filters));
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-resep-luar-'.today()->format('Y-m-d').'.xlsx');
     }
 
     private function externalReportQuery(array $filters): Builder
@@ -257,6 +262,7 @@ class FarmasiController extends Controller
                 'total' => $records->total(), 'previousUrl' => $records->previousPageUrl(), 'nextUrl' => $records->nextPageUrl(),
             ],
             'exportUrl' => route('farmasi.laporan.export', array_diff_key($filtered, ['account_id' => true, 'scoped_poli' => true])),
+            'exportColumns' => SelectedColumnsExport::options((new FarmasiDispensingExport($total))->headings()),
         ]);
     }
 
@@ -264,7 +270,10 @@ class FarmasiController extends Controller
     {
         $filters = $this->reportFilters($request);
 
-        return Excel::download(new FarmasiDispensingExport($this->dispensingReportQuery($filters)), 'laporan-penyerahan-obat-'.today()->format('Y-m-d').'.xlsx');
+        $report = new FarmasiDispensingExport($this->dispensingReportQuery($filters));
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-penyerahan-obat-'.today()->format('Y-m-d').'.xlsx');
     }
 
     private function dispensingReportQuery(array $filters): Builder

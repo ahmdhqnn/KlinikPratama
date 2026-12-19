@@ -1,4 +1,5 @@
 import { ClinicalDocumentHeader, type ClinicProfile } from '@/components/clinical-document-header';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { ClinicalDocumentFooter } from '@/components/clinical-document-footer';
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -47,6 +48,7 @@ interface Props {
     stats: { total: number; visits: number; pending: number; completed: number };
     procedures: PaginationData & { data: ProcedureRow[] };
     exportUrl: string | null;
+    exportColumns?: ExportColumn[];
     printUrl: string | null;
     clinic?: ClinicProfile;
     printMode: boolean;
@@ -62,6 +64,7 @@ export default function NursingProcedureReport({
     stats,
     procedures,
     exportUrl,
+    exportColumns = [],
     printMode,
     personal = false,
 }: Props) {
@@ -71,6 +74,7 @@ export default function NursingProcedureReport({
         search: initialFilters.search ?? '',
         status: initialFilters.status ?? '',
     });
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -233,7 +237,7 @@ export default function NursingProcedureReport({
                         <div className="flex flex-wrap gap-2">
                             {exportUrl && (
                                 <Button asChild size="sm" variant="secondary">
-                                    <a href={exportUrl}>
+                                    <a href={exportUrlWithColumns(exportUrl, selectedColumns)}>
                                         <Download className="size-4" />
                                         Ekspor Excel
                                     </a>
@@ -242,7 +246,7 @@ export default function NursingProcedureReport({
                         </div>
                     }
                 >
-                    <form className={personal ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'} onSubmit={applyFilters}>
+                    <div className="space-y-4"><form className={personal ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'} onSubmit={applyFilters}>
                         <Field htmlFor="nursing-procedure-report-search" label="Cari pasien, kunjungan, atau tindakan">
                             <Input
                                 id="nursing-procedure-report-search"
@@ -268,8 +272,8 @@ export default function NursingProcedureReport({
                                 </Select>
                             </Field>
                         )}
-                        <FilterSubmit />
-                    </form>
+                        <FilterSubmit actions={exportUrl && <ExportColumnPicker columns={exportColumns} onChange={setSelectedColumns} selected={selectedColumns} />} />
+                    </form></div>
                 </FilterPanel>
 
                 <Card className="overflow-hidden print:rounded-none print:border-0 print:shadow-none">

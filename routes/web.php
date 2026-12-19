@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosisCodingCorrectionController;
 use App\Http\Controllers\DirectMedicinePatientSearchController;
+use App\Http\Controllers\DoctorPatientRecapController;
 use App\Http\Controllers\DokterDashboardController;
 use App\Http\Controllers\DokterObatLangsungController;
 use App\Http\Controllers\DokterTindakanController;
@@ -32,16 +33,19 @@ use App\Http\Controllers\Pelayanan\PemeriksaanController;
 use App\Http\Controllers\Pelayanan\ScreeningController;
 use App\Http\Controllers\Pelayanan\TindakanPerawatController;
 use App\Http\Controllers\Pelayanan\VisitAttachmentController;
+use App\Http\Controllers\Pelayanan\VisitNurseController;
 use App\Http\Controllers\Pendaftaran\RegistrationController;
 use App\Http\Controllers\PerawatDashboardController;
 use App\Http\Controllers\PersuratanController;
 use App\Http\Controllers\PharmacyClinicalReviewController;
+use App\Http\Controllers\PharmacyMedicineUsageController;
 use App\Http\Controllers\ProcedureConsentController;
 use App\Http\Controllers\ProcedureConsentTemplateController;
 use App\Http\Controllers\ProcedureSignatureController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SessionActivityController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\Stok\InventoryHistoryController;
 use App\Http\Controllers\Stok\PersediaanController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\AuditAdminAssistanceFailures;
@@ -152,6 +156,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         ->middleware(EnsureAdminRole::class)
         ->name('admin.audit-bantuan');
     Route::prefix('admin/laporan')->name('admin.laporan.')->middleware(EnsureAdminRole::class)->group(function (): void {
+        Route::get('rekap-pasien', [DoctorPatientRecapController::class, 'index'])->name('rekap-pasien');
+        Route::get('rekap-pasien/export', [DoctorPatientRecapController::class, 'export'])->name('rekap-pasien.export');
         Route::get('/', [AdminReportController::class, 'index'])->name('index');
         Route::get('obat-langsung/export', [AggregateClinicalReportController::class, 'exportDirectMedicines'])->name('obat-langsung.export');
         Route::get('obat-langsung', [AggregateClinicalReportController::class, 'directMedicines'])->name('obat-langsung');
@@ -172,6 +178,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         ->middleware(EnsureRole::class.':farmasi')
         ->name('farmasi.dashboard');
     Route::prefix('farmasi')->name('farmasi.')->middleware(EnsureRole::class.':super_admin,admin,farmasi')->group(function (): void {
+        Route::get('laporan/rekap-obat', [PharmacyMedicineUsageController::class, 'index'])->name('laporan.rekap-obat');
+        Route::get('laporan/rekap-obat/export', [PharmacyMedicineUsageController::class, 'export'])->name('laporan.rekap-obat.export');
         Route::get('resep-luar', [FarmasiController::class, 'externalPrescriptions'])->name('resep-luar.index');
         Route::get('resep-luar/{kunjungan}/cetak', [PersuratanController::class, 'printPrescription'])->name('resep-luar.cetak');
         Route::get('laporan/resep-luar', [FarmasiController::class, 'externalReport'])->name('laporan.resep-luar');
@@ -193,6 +201,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         Route::get('laporan/pemberian-langsung/export', [FarmasiMandiriController::class, 'export'])->name('laporan.pemberian-langsung.export');
     });
     Route::prefix('dokter')->name('dokter.')->middleware(EnsureRole::class.':dokter')->group(function (): void {
+        Route::get('rekap-pasien', [DoctorPatientRecapController::class, 'index'])->name('rekap-pasien');
+        Route::get('rekap-pasien/export', [DoctorPatientRecapController::class, 'export'])->name('rekap-pasien.export');
         Route::get('obat-langsung', [DokterObatLangsungController::class, 'index'])->name('obat-langsung.index');
         Route::get('obat-langsung/baru', [DokterObatLangsungController::class, 'create'])->name('obat-langsung.create');
         Route::get('obat-langsung/pasien/search', [DirectMedicinePatientSearchController::class, 'patients'])->name('obat-langsung.patients.search');
@@ -230,6 +240,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
         });
     });
     Route::prefix('stok')->name('stok.')->middleware(EnsureRole::class.':super_admin,admin,farmasi')->group(function (): void {
+        Route::get('laporan-riwayat', [InventoryHistoryController::class, 'index'])->name('persediaan.history');
+        Route::get('laporan-riwayat/export', [InventoryHistoryController::class, 'export'])->name('persediaan.history.export');
         Route::get('persediaan', [PersediaanController::class, 'index'])->name('persediaan.index');
         Route::get('persediaan/export', [PersediaanController::class, 'export'])->name('persediaan.export');
         Route::get('persediaan/{obat}', [PersediaanController::class, 'show'])->name('persediaan.show');
@@ -359,7 +371,7 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
             Route::post('kunjungan/{kunjungan}/screening', [ScreeningController::class, 'store'])->name('kunjungan.screening.store');
         });
 
-        Route::put('kunjungan/{kunjungan}/perawat', [\App\Http\Controllers\Pelayanan\VisitNurseController::class, 'update'])
+        Route::put('kunjungan/{kunjungan}/perawat', [VisitNurseController::class, 'update'])
             ->middleware(EnsureRole::class.':super_admin,admin,perawat,dokter')->name('kunjungan.perawat.update');
 
         Route::middleware([AuditAdminAssistanceFailures::class, EnsureRole::class.':super_admin,admin,dokter'])->group(function (): void {
@@ -430,6 +442,8 @@ Route::middleware(['auth', EnsureRole::class.':super_admin,admin,dokter,perawat,
 
     // Laporan
     Route::prefix('laporan')->name('laporan.')->middleware(EnsureRole::class.':super_admin,admin')->group(function () {
+        Route::get('daftar-kunjungan', [LaporanController::class, 'kunjungan'])->name('daftar-kunjungan');
+        Route::get('daftar-kunjungan/export', [LaporanController::class, 'exportKunjungan'])->name('daftar-kunjungan.export');
         Route::get('kunjungan', [AggregateClinicalReportController::class, 'index'])->name('kunjungan');
         Route::get('stok', [LaporanController::class, 'stok'])->name('stok');
         Route::get('stok/export', [LaporanController::class, 'exportStok'])->name('stok.export');

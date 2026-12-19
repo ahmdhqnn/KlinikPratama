@@ -38,7 +38,7 @@ export function BodyExaminationRecord({ data, systems = {}, gender, title, diagn
     const textFindings: RecordedBodyFinding[] = [];
     for (const finding of findings) {
         if (diagnosisSummary && finding.entryMode === 'manual') continue;
-        if (!findingLocation(finding) || (finding.entryMode === 'manual' && strokes.length > 0)) {
+        if (!findingLocation(finding) || finding.locationId.startsWith('detail:') || (finding.entryMode === 'manual' && strokes.length > 0)) {
             textFindings.push(finding);
             continue;
         }
@@ -123,7 +123,7 @@ function UnlocatedFindings({ findings, hideGeneratedAnnotation }: { findings: Re
     return <div className="min-w-0 space-y-3">{findings.map((finding) => <BodyFindingCard
         key={finding.id}
         finding={finding}
-        label={finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : 'Lokasi lainnya'}
+        label={finding.entryMode === 'quick' ? 'Isian ringkas' : finding.entryMode === 'manual' ? 'Gambar & anotasi' : finding.locationId.startsWith('detail:') ? 'Lokasi rinci' : 'Lokasi lainnya'}
         hideGeneratedAnnotation={hideGeneratedAnnotation}
     />)}</div>;
 }

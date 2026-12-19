@@ -7,6 +7,7 @@ use App\ClinicDocumentProfile;
 use App\DirectMedicinePatientPresenter;
 use App\DirectMedicineWorkflowService;
 use App\Exports\FarmasiMandiriExport;
+use App\Exports\SelectedColumnsExport;
 use App\FarmasiClinicResolver;
 use App\Models\Farmasi;
 use App\Models\FarmasiMandiri;
@@ -351,6 +352,7 @@ class FarmasiMandiriController extends Controller
             ],
             'exportUrl' => route('farmasi.laporan.pemberian-langsung.export', $filters),
             'personal' => $accountId !== null,
+            'exportColumns' => SelectedColumnsExport::options((new FarmasiMandiriExport(clone $stats))->headings()),
         ]);
     }
 
@@ -362,7 +364,10 @@ class FarmasiMandiriController extends Controller
         $records = $this->reportQuery($filters)->forClinic($clinicId)
             ->when(! $request->user()->isAdmin(), fn (Builder $query) => $query->where('petugas_id', $request->user()->id));
 
-        return Excel::download(new FarmasiMandiriExport($records), 'laporan-pemberian-obat-'.today()->format('Y-m-d').'.xlsx');
+        $report = new FarmasiMandiriExport($records);
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-pemberian-obat-'.today()->format('Y-m-d').'.xlsx');
     }
 
     private function reportFilters(Request $request): array

@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 export type SystemAnswer = { status: string; notes: string };
 export type SystemAnswers = Record<string, SystemAnswer>;
-export type GeneralNursingData = { systems?: SystemAnswers } & Record<string, string | SystemAnswers | undefined>;
+export type GeneralNursingData = { systems?: SystemAnswers; medical_history_options?: string[] } & Record<string, string | string[] | SystemAnswers | undefined>;
 
 export function GeneralAssessmentNarrativeField({ field, label, generated, value, onChange, error }: {
     field: 'complaint_notes' | 'systems_notes'; label: string; generated: string; value: string; onChange: (value: string) => void; error?: string;
@@ -28,8 +28,9 @@ export function GeneralAssessmentNarrativeField({ field, label, generated, value
 }
 
 export const nursingSystems = {
-    cardiovascular: 'Kardiovaskular', respiratory: 'Respirasi', digestive: 'Pencernaan',
+    cardiovascular: 'Kardiovaskular', respiratory: 'Respirasi', ophthalmic: 'Mata', ent: 'Telinga, hidung, tenggorokan', digestive: 'Pencernaan',
     neurological: 'Neurologis', musculoskeletal: 'Muskuloskeletal', genitourinary: 'Genitourinaria',
+    reproductive: 'Reproduksi', endocrine: 'Endokrin', hematologic: 'Hematologi',
     skin: 'Integumen', psychological: 'Psikologis dan status fungsional',
 };
 export const rosSystems = { constitutional: 'Konstitusional', head_neck: 'Kepala dan leher', ...nursingSystems };

@@ -49,6 +49,7 @@ class ClinicalWorkflowSettings
             'dokter_soap_tab' => false,
             'dokter_repeat_vitals' => true,
             'dokter_acuan_perawat_terbuka' => false,
+            'perawat_catatan_pengkajian' => false,
         ];
     }
 
@@ -113,7 +114,7 @@ class ClinicalWorkflowSettings
             }
         }
 
-        foreach (['gigi_caries_details_required', 'gigi_inline_consent', 'gigi_allow_manual_coding', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka'] as $boolKey) {
+        foreach (['gigi_caries_details_required', 'gigi_inline_consent', 'gigi_allow_manual_coding', 'dokter_soap_tab', 'dokter_repeat_vitals', 'dokter_acuan_perawat_terbuka', 'perawat_catatan_pengkajian'] as $boolKey) {
             if (array_key_exists($boolKey, $stored) && is_bool($stored[$boolKey])) {
                 $resolved[$boolKey] = $stored[$boolKey];
             }
@@ -191,6 +192,7 @@ class ClinicalWorkflowSettings
             'clinical_workflow.dokter_soap_tab' => ['required', 'boolean'],
             'clinical_workflow.dokter_acuan_perawat_terbuka' => ['sometimes', 'boolean'],
             'clinical_workflow.dokter_repeat_vitals' => ['required', 'boolean'],
+            'clinical_workflow.perawat_catatan_pengkajian' => ['sometimes', 'boolean'],
         ];
 
         foreach (self::allowedValues() as $key => $allowed) {
@@ -364,8 +366,8 @@ class ClinicalWorkflowSettings
         $rows = [];
         if (($assessment['encounter_scope']['mode'] ?? null) === 'counseling') {
             $rows['Cakupan pemeriksaan'] = 'Konseling/non-fisik; pemeriksaan organ tidak dilakukan';
-            $rows['Alasan tidak memeriksa fisik'] = $assessment['encounter_scope']['reason'] ?? '';
-            $rows['Observasi kondisi umum non-fisik'] = $assessment['encounter_scope']['observation'] ?? '';
+            $rows['Tujuan konsultasi dan pertimbangan klinis'] = $assessment['encounter_scope']['reason'] ?? '';
+            $rows['Kondisi yang teramati saat konsultasi'] = $assessment['encounter_scope']['observation'] ?? '';
         }
         $progressionLabels = [
             'membaik' => 'Membaik',

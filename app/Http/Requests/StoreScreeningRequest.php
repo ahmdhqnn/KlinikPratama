@@ -8,6 +8,7 @@ use App\GeneralAssessment;
 use App\Models\Kunjungan;
 use App\Models\Screening;
 use App\PerawatClinicResolver;
+use App\VisitNurseAssignments;
 use App\VisitSchedulingService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -95,7 +96,7 @@ class StoreScreeningRequest extends FormRequest
             'assistance_reason' => [Rule::excludeIf($this->user()->role !== 'admin'), 'required', 'string', 'min:10', 'max:1000'],
             'tindakan' => ['sometimes', Rule::in($wasSubmitted ? ['kirim'] : ['draf', 'kirim'])],
             'handover_enabled' => ['sometimes', 'boolean'],
-            'petugas_id' => [Rule::excludeIf($this->user()->role === 'perawat'), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', app(\App\VisitNurseAssignments::class)->eligiblePositions($this->route('kunjungan')->poliklinik_id, $this->route('kunjungan')->layanan_poli_id))->where('poliklinik_id', $this->route('kunjungan')->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
+            'petugas_id' => [Rule::excludeIf($this->user()->role === 'perawat'), 'required', Rule::exists('nakes', 'id')->whereIn('jabatan', app(VisitNurseAssignments::class)->eligiblePositions($this->route('kunjungan')->poliklinik_id, $this->route('kunjungan')->layanan_poli_id))->where('poliklinik_id', $this->route('kunjungan')->poliklinik_id)->where('is_active', true)->whereNull('deleted_at')],
             'keluhan' => [$required, 'string', 'max:5000'],
             'keluhan_tambahan' => ['nullable', 'string', 'max:5000'],
             'lama_keluhan' => [$isDental ? 'nullable' : $required, 'string', 'max:255'],
@@ -208,9 +209,18 @@ class StoreScreeningRequest extends FormRequest
                     $validator->errors()->add('alergi_reaksi', 'Catat reaksi alergi; tulis belum diketahui jika belum dapat dipastikan.');
                 }
                 foreach (['status_alergi' => 'riwayat_alergi', 'status_riwayat_penyakit' => 'riwayat_penyakit'] as $status => $detail) {
-                    if ($this->input($status) === 'ada' && ! $this->filled($detail) && ! ($status === 'status_riwayat_penyakit' && $this->route('kunjungan')->poliklinik?->jenis === 'gigi' && array_diff($this->input('risiko_medis_gigi', []) ?? [], ['tidak_ada', 'belum_diketahui']) !== [])) {
+                    $structuredGeneralHistory = $status === 'status_riwayat_penyakit'
+                        && $this->route('kunjungan')->poliklinik?->jenis === 'umum'
+                        && count($this->input('general_assessment.medical_history_options', []) ?? []) > 0;
+                    if ($this->input($status) === 'ada' && ! $this->filled($detail) && ! $structuredGeneralHistory && ! ($status === 'status_riwayat_penyakit' && $this->route('kunjungan')->poliklinik?->jenis === 'gigi' && array_diff($this->input('risiko_medis_gigi', []) ?? [], ['tidak_ada', 'belum_diketahui']) !== [])) {
                         $validator->errors()->add($detail, 'Jelaskan riwayat yang ditemukan sebelum meneruskan pasien.');
                     }
+                }
+                if ($this->route('kunjungan')->poliklinik?->jenis === 'umum'
+                    && $this->input('status_riwayat_penyakit') === 'ada'
+                    && in_array('lainnya', $this->input('general_assessment.medical_history_options', []) ?? [], true)
+                    && ! $this->filled('riwayat_penyakit')) {
+                    $validator->errors()->add('riwayat_penyakit', 'Jelaskan penyakit lainnya pada rincian riwayat.');
                 }
                 $isDentalVisit = $this->route('kunjungan')->poliklinik?->jenis === 'gigi';
                 $unmeasurable = $isDentalVisit ? $this->boolean('dental_vitals_unmeasurable') : $this->boolean('vitals_unmeasurable');
@@ -219,7 +229,7 @@ class StoreScreeningRequest extends FormRequest
                 }
                 $requiredVitals = $unmeasurable
                     ? ['kesadaran', 'pola_pernapasan']
-                    : ($isDentalVisit ? ['td_sistole', 'td_diastole', 'suhu'] : ['td_sistole', 'td_diastole', 'nadi', 'suhu', 'respirasi']);
+                    : ['td_sistole', 'td_diastole', 'suhu'];
                 foreach ($requiredVitals as $field) {
                     if (! $this->filled($field)) {
                         $validator->errors()->add($field, $unmeasurable ? 'Catat hasil penilaian sebelum meneruskan pasien.' : 'Isi hasil pengukuran sebelum meneruskan pasien.');

@@ -28,7 +28,7 @@ void createInertiaApp({
             <TooltipProvider delayDuration={0}>
                 <RequestFeedback />
                 <ConfirmDialogProvider>{app}</ConfirmDialogProvider>
-                <Toaster position="top-right" />
+                <Toaster expand position="top-right" visibleToasts={5} />
             </TooltipProvider>
         );
     },

@@ -222,7 +222,7 @@ export default function ProcedureConsent({
         representative_verification: "",
         witness_name: "",
         reason: "",
-        explanation: { ...emptyExplanation },
+        explanation: template?.explanation ? { ...template.explanation } : { ...emptyExplanation },
         evidence: null as File | null,
     });
     const fieldErrors = form.errors as Record<string, string>;
@@ -273,7 +273,7 @@ export default function ProcedureConsent({
             representative_verification: "",
             witness_name: "",
             reason: "",
-            explanation: { ...emptyExplanation },
+            explanation: template?.explanation ? { ...template.explanation } : { ...emptyExplanation },
             evidence: null,
         });
     }, [summary.currentId, planHash, requestId, template?.revision]);
@@ -436,7 +436,7 @@ export default function ProcedureConsent({
                             >
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <Field
-                                        label="Keputusan / klasifikasi dokter"
+                                        label="Keputusan pasien / klasifikasi dokter"
                                         htmlFor="procedure-decision"
                                         error={form.errors.decision}
                                         required
@@ -466,6 +466,10 @@ export default function ProcedureConsent({
                                                 Pilih keputusan
                                             </option>
                                             {allowsWritten && <option value="accepted">Pasien / wakil menyetujui secara tertulis</option>}
+                                            {allowsOral && !["accepted", "refused", "withdrawn"].includes(summary.decision) && <option value="oral">Pasien / wakil menyetujui secara lisan</option>}
+                                            {allowsNotRequired && !["accepted", "oral", "refused", "withdrawn"].includes(summary.decision) && <option value="not_required">
+                                                Cukup General Consent (tindakan rutin non-invasif)
+                                            </option>}
                                             <option value="refused">
                                                 Pasien / wakil menolak setelah
                                                 penjelasan
@@ -476,17 +480,13 @@ export default function ProcedureConsent({
                                                     persetujuan
                                                 </option>
                                             )}
-                                            {allowsOral && !["accepted", "refused", "withdrawn"].includes(summary.decision) && <option value="oral">Pasien / wakil menyetujui secara lisan</option>}
-                                            {allowsNotRequired && !["accepted", "oral", "refused", "withdrawn"].includes(summary.decision) && <option value="not_required">
-                                                Cukup General Consent (tindakan rutin non-invasif)
-                                            </option>}
                                             {emergencyAvailable && !["refused", "withdrawn"].includes(summary.decision) && <option value="emergency">
                                                 Pengecualian tindakan darurat
                                             </option>}
                                         </Select>
                                         {effectiveRequirement && effectiveRequirement.mode !== "general_consent" && (
                                             <p className="mt-1 text-xs text-neutral-600">
-                                                Klasifikasi tindakan: <strong>{effectiveRequirement.label}</strong> ({effectiveRequirement.source === "sop" ? "SOP Persetujuan Tindakan" : "Master Tindakan"}).
+                                                Klasifikasi tindakan: <strong>{effectiveRequirement.label}</strong> ({effectiveRequirement.source === "sop" ? "SOP klinik" : "Master Tindakan"}).
                                             </p>
                                         )}
                                     </Field>
@@ -558,7 +558,7 @@ export default function ProcedureConsent({
                                                         explanation: Object.fromEntries(explanationLabels.map(([key]) => [
                                                             key, data.explanation[key].trim() ? data.explanation[key] : template.explanation[key],
                                                         ])) as Explanation,
-                                                    }))}>Muat draf SOP</Button>
+                                                    }))}>Muat SOP terbit</Button>
                                                 )}
                                                 <Button type="button" size="sm" variant="secondary" onClick={() => form.setData((data) => ({
                                                     ...data,
@@ -705,6 +705,7 @@ export default function ProcedureConsent({
                                             {form.data.signer_relationship !==
                                                 "patient" && (
                                                 <Field
+                                                    className="md:col-span-2"
                                                     label="Dasar kewenangan dan verifikasi wakil"
                                                     htmlFor="procedure-representative"
                                                     error={
@@ -734,6 +735,7 @@ export default function ProcedureConsent({
                                                 </Field>
                                             )}
                                             {!startQr && <Field
+                                                className="md:col-span-2"
                                                 label="Nama saksi tenaga medis / kesehatan"
                                                 htmlFor="procedure-witness"
                                                 error={form.errors.witness_name}

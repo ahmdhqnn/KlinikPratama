@@ -1,4 +1,5 @@
 import { ActionButton } from '@/components/ui/action-button';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { FilterPanel, FilterSubmit } from '@/components/ui/filter-panel';
 import { Head, Link, router } from '@inertiajs/react';
 import { CalendarDays, CheckCircle2, Clock3, Download } from 'lucide-react';
@@ -15,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { confirmReason } from '@/components/ui/confirm-dialog';
-import { DatePicker } from '@/components/ui/date-picker';
+import { DateRangePicker } from '@/components/ui/date-range-picker';
 
 interface Clinic {
     id: number;
@@ -45,6 +46,8 @@ interface Visit {
 interface Filters {
     search: string;
     tanggal: string;
+    dari: string;
+    sampai: string;
     status: string;
     isReservation?: boolean;
     poliklinikId: number | '';
@@ -54,6 +57,7 @@ interface Filters {
 
 interface Props {
     exportUrl: string | null;
+    exportColumns: ExportColumn[];
     filters: Filters;
     clinics: Clinic[];
     clinicServices?: { id: number; clinicId: number; name: string }[];
@@ -64,14 +68,17 @@ interface Props {
 
 const statusOptions = Object.entries(visitStatusFilterLabels);
 
-export default function RegistrationVisitReport({ filters: initialFilters, clinics, clinicServices = [], doctors = [], visits, exportUrl, personal = false }: Props) {
+export default function RegistrationVisitReport({ filters: initialFilters, clinics, clinicServices = [], doctors = [], visits, exportUrl, exportColumns, personal = false }: Props) {
     const [filters, setFilters] = useState({ ...initialFilters, dokterId: initialFilters.dokterId ?? '', serviceId: initialFilters.serviceId ?? '' });
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         router.get('/pendaftaran/laporan-kunjungan', {
             search: filters.search,
-            tanggal: filters.tanggal,
+            tanggal: '',
+            dari: filters.dari,
+            sampai: filters.sampai,
             status: filters.status,
             poliklinik_id: filters.poliklinikId,
             layanan_poli_id: filters.serviceId,
@@ -86,7 +93,7 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                 <div>
                     <p className="text-sm font-medium text-neutral-700">Analisis pelayanan</p>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Laporan kunjungan</h2>
-                    <p className="mt-1 text-sm text-neutral-500">{personal ? 'Kunjungan yang didaftarkan atau dikonfirmasi melalui akun Anda.' : 'Lihat rincian kunjungan berdasarkan tanggal, poliklinik, dan status pelayanan.'}</p>
+                    <p className="mt-1 text-sm text-neutral-500">{personal ? 'Kunjungan yang didaftarkan atau dikonfirmasi melalui akun Anda.' : 'Lihat rincian kunjungan berdasarkan periode, poliklinik, dan status pelayanan.'}</p>
                 </div>
 
                 <SummaryStatGrid ariaLabel="Ringkasan laporan kunjungan" columns={3}>
@@ -95,12 +102,12 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                     <StatCard description="Kunjungan masih aktif/antre di halaman ini" icon={<Clock3 className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" label="Dalam pelayanan (halaman ini)" value={visits.data.filter((v) => !['selesai', 'batal'].includes(v.status)).length} />
                 </SummaryStatGrid>
 
-                <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-5" onSubmit={applyFilters}>
+                <FilterPanel actions={exportUrl && <Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(exportUrl, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button>}><div className="space-y-4"><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-5" onSubmit={applyFilters}>
                                 <Field htmlFor="registration-visits-search" label="Cari pasien atau kunjungan">
                                     <Input id="registration-visits-search" onChange={(event) => setFilters({ ...filters, search: event.target.value })} placeholder="Nama, No. RM, atau No. kunjungan" value={filters.search} />
                                 </Field>
-                                <Field htmlFor="registration-visits-date" label="Tanggal kunjungan">
-                                    <DatePicker id="registration-visits-date" onChange={(event) => setFilters({ ...filters, tanggal: event.target.value })} value={filters.tanggal} />
+                                <Field htmlFor="registration-visits-date" label="Periode kunjungan">
+                                    <DateRangePicker id="registration-visits-date" from={filters.dari} to={filters.sampai} onChange={(range) => setFilters({ ...filters, dari: range.from, sampai: range.to, tanggal: '' })} />
                                 </Field>
                                 <Field htmlFor="registration-visits-clinic" label="Poliklinik">
                                     <Select id="registration-visits-clinic" onChange={(event) => setFilters({ ...filters, poliklinikId: event.target.value ? Number(event.target.value) : '', serviceId: '' })} value={filters.poliklinikId}>
@@ -128,8 +135,8 @@ export default function RegistrationVisitReport({ filters: initialFilters, clini
                                         {statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                     </Select>
                                 </Field>
-                                <FilterSubmit />
-                        </form></FilterPanel>
+                                <FilterSubmit actions={<ExportColumnPicker columns={exportColumns} onChange={setSelectedColumns} selected={selectedColumns} />} />
+                        </form></div></FilterPanel>
                 <Card className="overflow-hidden">
                     <CardHeader className="border-b border-neutral-100">
                         <div className="flex items-start gap-3">

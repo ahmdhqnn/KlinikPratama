@@ -1,4 +1,4 @@
-import { annotationNarrative, emptyBodyFinding, bodyLocations, organLocations, physicalExamSystems, type BodyFindingDraft } from './body-examination';
+import { annotationNarrative, emptyBodyFinding, bodyLocations, detailedExamLocations, organLocations, physicalExamSystems, type BodyFindingDraft } from './body-examination';
 import { normalizeClinicalAnswer } from './clinical-answer';
 
 export type BodyModel = 'male' | 'female';
@@ -31,25 +31,26 @@ export const annotationColors = ['#dc2626', '#2563eb', '#16a34a', '#9333ea', '#1
 export const annotationLimits = { strokes: 100, pointsPerStroke: 400, totalPoints: 8000 };
 export const emptyBodyMap = (): BodyMapData => ({ version: 1, findings: [], annotation: { strokes: [], note: '' } });
 export function findingLocation(finding: Pick<RecordedBodyFinding, 'locationId' | 'mode' | 'view'>) {
-    return (finding.mode === 'organs' ? organLocations : bodyLocations(finding.view)).find((location) => location.id === finding.locationId);
+    return (finding.mode === 'organs' ? organLocations : [...bodyLocations(finding.view), ...detailedExamLocations]).find((location) => location.id === finding.locationId);
 }
 export function examinationAnnotationNote(locationLabel: string, finding: string): string {
     const note = annotationNarrative({ ...emptyBodyFinding, locationLabel: locationLabel.trim(), finding });
     return note.slice(0, 2000).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 }
 
-export function createRecordedFinding(draft: BodyFindingDraft, mode: BodyMode, view: 'front' | 'back', model: BodyModel, id: string, entryMode: ExaminationEntryMode = 'interactive'): { finding?: RecordedBodyFinding; error?: string } {
+export function createRecordedFinding(draft: BodyFindingDraft, mode: BodyMode, view: 'front' | 'back', model: BodyModel, id: string, entryMode: ExaminationEntryMode = 'interactive', preserveEditedDetails = false): { finding?: RecordedBodyFinding; error?: string } {
     const location = findingLocation({ locationId: draft.locationId, mode, view });
     const isOther = draft.locationId === 'other';
     const isGeneral = entryMode === 'quick' && (!draft.locationId || draft.locationId === 'general');
+    const includeDetails = entryMode !== 'quick' || preserveEditedDetails;
     if ((!location && !isOther && !isGeneral) || (isOther && !normalizeClinicalAnswer(draft.locationLabel)) || (!isGeneral && !physicalExamSystems.some((system) => system === draft.category))) return { error: 'Pilih lokasi dan sistem pemeriksaan.' };
-    if (entryMode !== 'quick' && draft.method === 'Lainnya' && !draft.methodDetail?.trim()) return { error: 'Tuliskan metode pemeriksaan lainnya.' };
+    if (includeDetails && draft.method === 'Lainnya' && !draft.methodDetail?.trim()) return { error: 'Tuliskan metode pemeriksaan lainnya.' };
     if (draft.finding.length > 3000 || draft.locationLabel.length > 150) return { error: 'Lokasi maksimal 150 karakter dan temuan maksimal 3.000 karakter.' };
     const annotationNote = draft.annotationNote?.trim();
     if (annotationNote && annotationNote.length > 2000) return { error: 'Keterangan anotasi maksimal 2.000 karakter.' };
     if (!normalizeClinicalAnswer(draft.finding)) return { error: 'Isi temuan pemeriksaan yang benar-benar dinilai.' };
-    if (entryMode !== 'quick' && draft.pain !== '' && !/^([0-9]|10)$/.test(draft.pain)) return { error: 'Skala nyeri harus berupa angka bulat 0 sampai 10.' };
-    return { finding: { id, entryMode, locationId: isGeneral ? 'general' : location?.id ?? 'other', ...(isOther ? { locationLabel: draft.locationLabel.trim() } : {}), mode: isGeneral ? 'body' : mode, view: isGeneral || mode === 'organs' ? 'front' : view, model, category: isGeneral ? 'Lainnya' : draft.category, side: isGeneral ? '' : location?.side ?? (entryMode === 'quick' ? '' : draft.side), detail: entryMode === 'quick' ? '' : draft.detail.trim(), method: entryMode === 'quick' ? '' : draft.method, methodDetail: entryMode !== 'quick' && draft.method === 'Lainnya' ? (draft.methodDetail ?? '').trim() : '', symptom: entryMode === 'quick' ? '' : draft.symptom.trim(), finding: draft.finding.trim(), ...(annotationNote ? { annotationNote } : {}), pain: entryMode === 'quick' || draft.pain === '' ? null : Number(draft.pain) } };
+    if (includeDetails && draft.pain !== '' && !/^([0-9]|10)$/.test(draft.pain)) return { error: 'Skala nyeri harus berupa angka bulat 0 sampai 10.' };
+    return { finding: { id, entryMode, locationId: isGeneral ? 'general' : location?.id ?? 'other', ...(isOther ? { locationLabel: draft.locationLabel.trim() } : {}), mode: isGeneral ? 'body' : mode, view: isGeneral || mode === 'organs' ? 'front' : view, model, category: isGeneral ? 'Lainnya' : draft.category, side: isGeneral ? '' : location?.side ?? (includeDetails ? draft.side : ''), detail: includeDetails ? draft.detail.trim() : '', method: includeDetails ? draft.method : '', methodDetail: includeDetails && draft.method === 'Lainnya' ? (draft.methodDetail ?? '').trim() : '', symptom: draft.symptom.trim(), finding: draft.finding.trim(), ...(annotationNote ? { annotationNote } : {}), pain: !includeDetails || draft.pain === '' ? null : Number(draft.pain) } };
 }
 export function hasBodyMapContent(data?: BodyMapData | null): boolean {
     return Boolean(data?.findings.length || data?.annotation.strokes.length || data?.annotation.note?.trim());

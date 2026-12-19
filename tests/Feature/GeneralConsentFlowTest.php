@@ -22,8 +22,8 @@ use Tests\TestCase;
 
 class GeneralConsentFlowTest extends TestCase
 {
-    use RefreshDatabase;
     use PostsScreeningWithRevision;
+    use RefreshDatabase;
 
     public function test_in_person_confirmation_uses_the_patient_identity_and_verifies_without_an_upload(): void
     {

@@ -56,8 +56,8 @@ class ProcedureConsentService
     }
 
     /**
-     * Combine published ICD-9-CM SOP template and Master Tindakan consent classification.
-     * Strictest patient-safety requirement always takes precedence.
+     * A published SOP for the exact ICD-9-CM code and release is authoritative.
+     * Master Tindakan remains the fallback when no matching published SOP exists.
      *
      * @return array{mode: string, source: string, label: string, allowsNotRequired: bool, allowsOral: bool, template: ?ProcedureConsentTemplate, masterMode: ?string}
      */
@@ -67,61 +67,49 @@ class ProcedureConsentService
         $activeTemplate = $latestTemplate?->trashed() ? null : $latestTemplate;
         $masterMode = $this->masterConsentMode($procedure);
 
-        if ($activeTemplate?->mode === 'written' || $masterMode === 'written') {
+        if ($activeTemplate !== null) {
+            return [
+                'mode' => $activeTemplate->mode,
+                'source' => 'sop',
+                'label' => self::EFFECTIVE_MODE_LABELS[$activeTemplate->mode],
+                'allowsNotRequired' => $activeTemplate->mode === 'general_consent',
+                'allowsOral' => in_array($activeTemplate->mode, ['oral', 'conditional'], true),
+                'template' => $activeTemplate,
+                'masterMode' => $masterMode,
+            ];
+        }
+
+        if ($masterMode === 'written') {
             return [
                 'mode' => 'written',
-                'source' => $activeTemplate?->mode === 'written' ? 'sop' : 'master',
+                'source' => 'master',
                 'label' => self::EFFECTIVE_MODE_LABELS['written'],
                 'allowsNotRequired' => false,
                 'allowsOral' => false,
-                'template' => $activeTemplate,
+                'template' => null,
                 'masterMode' => $masterMode,
             ];
         }
 
-        if ($activeTemplate?->mode === 'conditional') {
-            return [
-                'mode' => 'conditional',
-                'source' => 'sop',
-                'label' => self::EFFECTIVE_MODE_LABELS['conditional'],
-                'allowsNotRequired' => false,
-                'allowsOral' => true,
-                'template' => $activeTemplate,
-                'masterMode' => $masterMode,
-            ];
-        }
-
-        if ($activeTemplate?->mode === 'oral' || $masterMode === 'oral') {
+        if ($masterMode === 'oral') {
             return [
                 'mode' => 'oral',
-                'source' => $activeTemplate?->mode === 'oral' ? 'sop' : 'master',
+                'source' => 'master',
                 'label' => self::EFFECTIVE_MODE_LABELS['oral'],
                 'allowsNotRequired' => false,
                 'allowsOral' => true,
-                'template' => $activeTemplate,
-                'masterMode' => $masterMode,
-            ];
-        }
-
-        if ($activeTemplate?->mode === 'general_consent' && $masterMode === null) {
-            return [
-                'mode' => 'general_consent',
-                'source' => 'sop',
-                'label' => self::EFFECTIVE_MODE_LABELS['general_consent'],
-                'allowsNotRequired' => true,
-                'allowsOral' => false,
-                'template' => $activeTemplate,
+                'template' => null,
                 'masterMode' => $masterMode,
             ];
         }
 
         return [
             'mode' => 'general_consent',
-            'source' => $masterMode !== null ? 'master' : ($activeTemplate?->mode === 'general_consent' ? 'sop' : 'default'),
+            'source' => $masterMode !== null ? 'master' : 'default',
             'label' => self::EFFECTIVE_MODE_LABELS['general_consent'],
             'allowsNotRequired' => true,
             'allowsOral' => false,
-            'template' => $activeTemplate?->mode === 'general_consent' ? $activeTemplate : null,
+            'template' => null,
             'masterMode' => $masterMode,
         ];
     }

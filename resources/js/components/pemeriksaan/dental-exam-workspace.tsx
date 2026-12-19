@@ -11,6 +11,7 @@ import { DentalCalculusCoverageDialog } from '@/components/pemeriksaan/dental-ca
 import { DentalSoftTissueFindingDialog, DentalSoftTissueFindingList, type DentalSoftTissueFindingRecord } from '@/components/pemeriksaan/dental-soft-tissue-findings';
 import { ConsentDialogSkeleton } from '@/components/loading-skeletons';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
+import { MedicineInstruction } from '@/components/obat-langsung/medicine-instruction';
 import { safeDentalFindings } from '@/lib/dental-procedure-location';
 import { formatDentalToothRanges, groupDentalFindings } from '@/lib/dental-calculus-group';
 import { DentalFindingEditor } from '@/components/odontogram/dental-finding-editor';
@@ -1404,12 +1405,7 @@ export function DentalExamWorkspace({
                                                             label="Aturan pakai (Signa)"
                                                             required
                                                         >
-                                                            <Input
-                                                                id="dental-rx-signa"
-                                                                onChange={(event) => rxForm.setData('aturan_pakai', event.target.value)}
-                                                                placeholder="Contoh: 3 x 1 tablet sesudah makan"
-                                                                value={rxForm.data.aturan_pakai}
-                                                            />
+                                                            <MedicineInstruction id="dental-rx-signa" onChange={(value) => rxForm.setData('aturan_pakai', value)} required unit={rxForm.data.satuan} value={rxForm.data.aturan_pakai} />
                                                         </Field>
                                                     </div>
                                                 </div>

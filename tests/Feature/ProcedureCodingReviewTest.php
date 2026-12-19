@@ -27,6 +27,7 @@ class ProcedureCodingReviewTest extends TestCase
         [$doctor, $visit, $procedure] = $this->context();
         $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.selesai', $visit), $this->signature($visit))->assertSessionHasErrors('coding_review');
         $this->post($this->url($visit, $procedure), [...$this->review($procedure), 'reviewed' => false])->assertSessionHasErrors('reviewed');
+        $this->post($this->url($visit, $procedure), [...$this->review($procedure), 'reason' => '-'])->assertSessionHasErrors('reason');
         $this->post($this->url($visit, $procedure), $this->review($procedure))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tindakan_kunjungan', ['id' => $procedure->id, 'coding_status' => 'not_applicable', 'coding_reviewed_by' => $doctor->id, 'kode_icd9cm' => null]);
         $this->classifySyntheticProceduresAsNotRequiringConsent($visit, $doctor);
@@ -43,7 +44,7 @@ class ProcedureCodingReviewTest extends TestCase
         $this->classifySyntheticProceduresAsNotRequiringConsent($visit, $doctor);
         $procedure->refresh();
         $term = $this->term();
-        $payload = [...$this->review($procedure), 'classification' => 'mapped', 'terminology_id' => $term->id];
+        $payload = [...$this->review($procedure), 'classification' => 'mapped', 'terminology_id' => $term->id, 'reason' => '-'];
         $this->post($this->url($visit, $procedure), $payload)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tindakan_kunjungan', ['id' => $procedure->id, 'nama_tindakan' => 'Perawatan sintetis', 'kode_icd9cm' => '23.09', 'coding_display' => 'Extraction of other tooth', 'code_release' => 'FY 2015']);
         $this->post($this->url($visit, $procedure), $payload)->assertSessionHasErrors('revision');

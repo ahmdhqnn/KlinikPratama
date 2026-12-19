@@ -74,8 +74,8 @@ export default function PatientClinicalDetail({ patient, visit, section, clinicP
                             ['Tanggal kontrol / lanjutan', version.nextControl],
                             ...Object.entries(version.generalClinicalSummary ?? {}).filter(([label]) => !['Kondisi akhir', 'Status akhir'].includes(label) && !label.endsWith('ulang dokter')),
                         ] : [
-                            ['Alasan koreksi', version.reason], ['Anamnesis', version.anamnesis], ['Keluhan lokal', version.localComplaint],
-                            ['Riwayat penyakit sekarang', version.currentHistory], ['Riwayat penyakit dahulu', version.pastHistory], ['Riwayat keluarga', version.familyHistory],
+                            ['Alasan koreksi', version.reason], [version.encounterScopeMode === 'counseling' ? 'Tujuan konsultasi / keluhan utama' : 'Anamnesis', version.anamnesis], ['Keluhan lokal', version.localComplaint],
+                            ['Anamnesa', version.currentHistory], ['Riwayat penyakit dahulu', version.pastHistory], ['Riwayat keluarga', version.familyHistory],
                             ['Riwayat alergi', version.allergyHistory], ['Pemeriksaan fisik', version.physicalExamination], ['Pemeriksaan ekstraoral', version.extraoralExamination],
                             ...Object.entries(version.generalClinicalSummary ?? {}), ...Object.entries(version.physicalSystems ?? {}),
                             ['Diagnosis banding', version.differentialDiagnosis], ['Terapi nonfarmakologis', version.nonPharmacological], ['Edukasi', version.education],

@@ -126,7 +126,8 @@ class HandleInertiaRequests extends Middleware
      *     assessment: int,
      *     treatments: int,
      *     witnesses: int,
-     *     confirmations: list<array{key: string, kind: string, title: string, description: string, actionLabel: string, url: string}>
+     *     confirmations: list<array{key: string, kind: string, title: string, description: string, actionLabel: string, url: string}>,
+     *     notifications: list<array{key: string, kind: string, title: string, description: string, actionLabel: string, url: string}>
      * }|null
      */
     private function nurseQueues(Request $request): ?array
@@ -138,7 +139,7 @@ class HandleInertiaRequests extends Middleware
 
         $nurse = app(PerawatClinicResolver::class)->assignedNakes($user);
         if ($nurse === null) {
-            return ['assessment' => 0, 'treatments' => 0, 'witnesses' => 0, 'confirmations' => []];
+            return ['assessment' => 0, 'treatments' => 0, 'witnesses' => 0, 'confirmations' => [], 'notifications' => []];
         }
 
         $clinicId = (int) $nurse->poliklinik_id;
@@ -213,6 +214,18 @@ class HandleInertiaRequests extends Middleware
             ...$counts,
             'witnesses' => $witnessSessions->count(),
             'confirmations' => array_slice($confirmations, 0, 5),
+            'notifications' => app(NurseQueueCounts::class)->assessmentVisits($clinicId)
+                ->with(['pasien:id,nama', 'screening:id,kunjungan_id'])->latest('tanggal')->latest('created_at')->latest('id')->limit(5)->get()
+                ->map(fn (Kunjungan $visit): array => [
+                    'key' => 'assessment:'.$visit->id,
+                    'kind' => 'assessment',
+                    'title' => $visit->status === 'menunggu' ? 'Pasien menunggu pengkajian' : 'Pengkajian awal berlanjut',
+                    'description' => $visit->pasien?->nama ?? $visit->no_kunjungan,
+                    'actionLabel' => $visit->status === 'menunggu' ? 'Buka antrean' : 'Lihat pengkajian',
+                    'url' => $visit->status === 'screening' && $visit->screening !== null
+                        ? route('pelayanan.screening.show', $visit)
+                        : route('pelayanan.screening.index', ['search' => $visit->no_kunjungan]),
+                ])->all(),
         ];
     }
 
@@ -252,11 +265,11 @@ class HandleInertiaRequests extends Middleware
                         'url' => route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]),
                     ])->all(),
                 ...(clone $pending)->with('obat:id,nama')->latest('created_at')->limit(5)->get()
-                ->map(fn (FarmasiMandiri $item): array => [
-                    'key' => 'verify:'.$item->id, 'kind' => 'verification', 'title' => 'Permintaan obat langsung',
-                    'description' => $item->obat?->nama ?? 'Obat menunggu verifikasi', 'actionLabel' => 'Verifikasi',
-                    'url' => route('dokter.obat-langsung.index', ['highlight' => $item->id]),
-                ])->all(),
+                    ->map(fn (FarmasiMandiri $item): array => [
+                        'key' => 'verify:'.$item->id, 'kind' => 'verification', 'title' => 'Permintaan obat langsung',
+                        'description' => $item->obat?->nama ?? 'Obat menunggu verifikasi', 'actionLabel' => 'Verifikasi',
+                        'url' => route('dokter.obat-langsung.index', ['highlight' => $item->id]),
+                    ])->all(),
             ], 0, 15),
         ];
     }
@@ -294,13 +307,13 @@ class HandleInertiaRequests extends Middleware
                     'description' => $visit->pasien?->nama ?? $visit->no_kunjungan, 'actionLabel' => 'Lihat penyerahan',
                     'url' => route('pelayanan.farmasi.show', $visit),
                 ])->concat($notifications->map(fn (FarmasiMandiri $item): array => [
-                'key' => $item->status.':'.$item->id, 'kind' => $item->status,
-                'title' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Permintaan obat ditolak' : 'Obat langsung siap diserahkan',
-                'description' => $item->obat?->nama ?? 'Obat langsung',
-                'actionLabel' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Lihat' : 'Siapkan & Serahkan',
-                'url' => $item->status === FarmasiMandiri::STATUS_REJECTED
-                    ? route('farmasi.pemberian-obat.index') : route('farmasi.pemberian-obat.handover.form', $item),
-            ]))->take(15)->values()->all(),
+                    'key' => $item->status.':'.$item->id, 'kind' => $item->status,
+                    'title' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Permintaan obat ditolak' : 'Obat langsung siap diserahkan',
+                    'description' => $item->obat?->nama ?? 'Obat langsung',
+                    'actionLabel' => $item->status === FarmasiMandiri::STATUS_REJECTED ? 'Lihat' : 'Siapkan & Serahkan',
+                    'url' => $item->status === FarmasiMandiri::STATUS_REJECTED
+                        ? route('farmasi.pemberian-obat.index') : route('farmasi.pemberian-obat.handover.form', $item),
+                ]))->take(15)->values()->all(),
         ];
     }
 

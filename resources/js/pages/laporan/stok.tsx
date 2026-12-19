@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { ExportColumnPicker, exportUrlWithColumns } from '@/components/reports/export-column-picker';
 import { Field } from '@/components/ui/field';
 import { type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -35,6 +36,8 @@ interface Props {
 }
 
 export default function StockReport({ filters, stats, medicines, exportUrl }: Props) {
+    const columns = [{ key: 'kode', label: 'Kode' }, { key: 'nama', label: 'Nama item' }, { key: 'jenis', label: 'Jenis' }, { key: 'satuan', label: 'Satuan' }, { key: 'stok_fisik', label: 'Stok fisik' }, { key: 'stok_layak', label: 'Stok layak pakai' }, { key: 'stok_minimum', label: 'Stok minimum' }, { key: 'status', label: 'Status' }, { key: 'kedaluwarsa', label: 'Kedaluwarsa terdekat' }];
+    const [selectedColumns, setSelectedColumns] = useState(columns.map((column) => column.key));
     const [search, setSearch] = useState(filters.search ?? '');
     const [type, setType] = useState(filters.type);
     const [condition, setCondition] = useState(filters.lowStockOnly ? 'kritis' : filters.alertsOnly ? 'perhatian' : '');
@@ -55,9 +58,9 @@ export default function StockReport({ filters, stats, medicines, exportUrl }: Pr
                     <StatCard description="Stok layak pakai kosong (0)" icon={<PackageX className="size-5" />} iconClassName="bg-red-50 text-red-700" label="Stok habis" value={`${formatNumber(stats.outOfStockItems ?? 0)} item`} />
                     <StatCard description="Memiliki batch kedaluwarsa dalam 90 hari" icon={<Clock3 className="size-5" />} iconClassName="bg-amber-50 text-amber-700" label="Mendekati ED ≤ 90 hari" value={`${formatNumber(stats.nearExpiryItems ?? 0)} item`} />
                 </SummaryStatGrid>
-                <FilterPanel actions={<Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={filterReport}><Field htmlFor="stock-report-search" label="Cari item"><Input id="stock-report-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nama atau kode obat / BHP" /></Field><Field htmlFor="medicine-type" label="Jenis item"><Select id="medicine-type" onChange={(event) => setType(event.target.value)} value={type}><option value="">Semua jenis</option><option value="obat">Obat</option><option value="bhp">BHP</option></Select></Field><Field htmlFor="stock-report-condition" label="Kondisi persediaan"><Select id="stock-report-condition" value={condition} onChange={(event) => setCondition(event.target.value)}>
+                <FilterPanel actions={<Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(exportUrl, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button>}><div className="space-y-4"><form className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3" onSubmit={filterReport}><Field htmlFor="stock-report-search" label="Cari item"><Input id="stock-report-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nama atau kode obat / BHP" /></Field><Field htmlFor="medicine-type" label="Jenis item"><Select id="medicine-type" onChange={(event) => setType(event.target.value)} value={type}><option value="">Semua jenis</option><option value="obat">Obat</option><option value="bhp">BHP</option></Select></Field><Field htmlFor="stock-report-condition" label="Kondisi persediaan"><Select id="stock-report-condition" value={condition} onChange={(event) => setCondition(event.target.value)}>
                     <option value="">Semua kondisi</option><option value="kritis">Stok kritis</option><option value="perhatian">Stok kritis atau kedaluwarsa dalam 90 hari</option>
-                </Select></Field><FilterSubmit /></form></FilterPanel>
+                </Select></Field><FilterSubmit actions={<ExportColumnPicker columns={columns} compact={['nama', 'stok_layak']} onChange={setSelectedColumns} selected={selectedColumns} />} /></form></div></FilterPanel>
                 <ReportTableCard title="Daftar stok obat dan BHP" description={`${new Intl.NumberFormat('id-ID').format(medicines.total)} item tercatat.`} icon={<Boxes className="size-5" />} pagination={medicines}>
                     <Table className="min-w-[800px]">
                         <TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Nama item</TableHead><TableHead>Jenis</TableHead><TableHead className="text-center">Stok fisik / layak pakai</TableHead><TableHead className="text-center">Batas minimum</TableHead><TableHead>Status</TableHead><TableHead>Kedaluwarsa terdekat</TableHead></TableRow></TableHeader>

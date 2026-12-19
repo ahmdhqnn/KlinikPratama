@@ -11,6 +11,7 @@ use App\DateRangeFilter;
 use App\EffectiveDiagnosisReport;
 use App\Exports\DiagnosisExport;
 use App\Exports\KunjunganExport;
+use App\Exports\SelectedColumnsExport;
 use App\GeneralConsentService;
 use App\HakLayananVerifier;
 use App\Http\Controllers\Controller;
@@ -31,6 +32,7 @@ use App\PatientRegistrationService;
 use App\PerawatClinicResolver;
 use App\PracticeScheduleAccess;
 use App\VisitCancellation;
+use App\VisitNurseAssignments;
 use App\VisitOverviewService;
 use App\VisitQueryService;
 use App\VisitSchedulingService;
@@ -110,7 +112,8 @@ class RegistrationController extends Controller
     {
         $visits = new VisitQueryService;
         $filters = $visits->filters($request);
-        $kunjungan = $visits->filtered($filters)
+        $period = DateRangeFilter::fromRequest($request);
+        $kunjungan = $visits->filtered($filters, period: $period)
             ->when(! $request->user()->isAdmin(), fn ($query) => $query->where('registered_by', $request->user()->id))
             ->with(['pasien', 'poliklinik', 'layananPoli:id,kode,nama', 'dokter', 'pemeriksaan'])
             ->latest('tanggal')->latest('id')->paginate(10)->withQueryString();
@@ -120,11 +123,14 @@ class RegistrationController extends Controller
         $doctorList = Nakes::query()->when($clinicId !== null, fn ($q) => $q->where('poliklinik_id', $clinicId))->where('is_active', true)->where('jabatan', 'dokter')->orderBy('nama')->get(['id', 'nama']);
 
         return Inertia::render('pendaftaran/laporan-kunjungan', [
-            'exportUrl' => route('pendaftaran.laporan-kunjungan.export', $filters),
+            'exportUrl' => route('pendaftaran.laporan-kunjungan.export', [...$filters, 'dari' => $period->from, 'sampai' => $period->to]),
+            'exportColumns' => SelectedColumnsExport::options((new KunjunganExport)->headings()),
             'personal' => ! $request->user()->isAdmin(),
             'filters' => [
                 'search' => $filters['search'] ?? '',
                 'tanggal' => $filters['tanggal'] ?? '',
+                'dari' => $period->from ?? ($filters['tanggal'] ?? ''),
+                'sampai' => $period->to ?? ($filters['tanggal'] ?? ''),
                 'status' => $filters['status'] ?? '',
                 'poliklinikId' => isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : '',
                 'dokterId' => isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : '',
@@ -177,9 +183,9 @@ class RegistrationController extends Controller
     public function exportKunjungan(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
         $filters = (new VisitQueryService)->filters($request);
-        $audit->record($request, 'visit_report.export', metadata: $filters);
-
-        return Excel::download(new KunjunganExport(
+        $period = DateRangeFilter::fromRequest($request);
+        $report = new KunjunganExport(
+            dari: $period->from, sampai: $period->to,
             clinicId: isset($filters['poliklinik_id']) ? (int) $filters['poliklinik_id'] : null,
             status: $filters['status'] ?? null,
             search: $filters['search'] ?? null,
@@ -187,7 +193,11 @@ class RegistrationController extends Controller
             registrarId: $request->user()->isAdmin() ? null : $request->user()->id,
             doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null,
             serviceId: isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : null,
-        ), 'laporan-kunjungan-'.today()->toDateString().'.xlsx');
+        );
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+        $audit->record($request, 'visit_report.export', metadata: [...$filters, 'dari' => $period->from, 'sampai' => $period->to, 'kolom' => $columns]);
+
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-kunjungan-'.today()->toDateString().'.xlsx');
     }
 
     public function rujukanInternal(Request $request, InternalReferralDirectory $directory): Response
@@ -282,7 +292,7 @@ class RegistrationController extends Controller
         $validated['tanggal'] = $validated['tanggal'] ?? today()->toDateString();
         $validated['dokter_id'] = $this->scheduling->resolveDoctor($validated['dokter_id'] ?? null, (int) $validated['poliklinik_id'], $validated['tanggal']);
         $visitStatus = $this->scheduling->registrationStatus((int) $validated['layanan_poli_id'], $validated['tanggal']);
-        [$firstNurse, $secondNurse] = app(\App\VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
+        [$firstNurse, $secondNurse] = app(VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
 
         $confirmation = $request->validate([
             'general_consent_confirmed' => ['required', 'accepted'],
@@ -355,7 +365,7 @@ class RegistrationController extends Controller
                 ...app(ClinicQuota::class)->urgentData($request),
             ]);
 
-            app(\App\VisitNurseAssignments::class)->sync($visit, $firstNurse, $secondNurse, $request->user()->id);
+            app(VisitNurseAssignments::class)->sync($visit, $firstNurse, $secondNurse, $request->user()->id);
             $consents->recordFirstAcceptance($request, $visit, $pasien, $confirmation);
             app(ClinicalAuditRecorder::class)->record($request, 'visit.registered', $visit->pasien_id, $visit->id, ['clinic_id' => $visit->poliklinik_id, 'date' => $visit->tanggal->toDateString(), 'estimated_arrival_time' => $visit->estimated_arrival_time, 'arrived_at' => $visit->arrived_at?->toIso8601String(), 'urgent_registration' => $visit->urgent_registration, 'urgent_reason' => $visit->urgent_reason]);
 
@@ -479,7 +489,7 @@ class RegistrationController extends Controller
 
         $validated['tanggal'] = $validated['tanggal'] ?? today()->toDateString();
         $visitStatus = $this->scheduling->registrationStatus((int) $validated['layanan_poli_id'], $validated['tanggal']);
-        [$firstNurse, $secondNurse] = app(\App\VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
+        [$firstNurse, $secondNurse] = app(VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
         $pasien = Pasien::findOrFail($validated['pasien_id']);
 
         $quotaWarning = null;
@@ -523,7 +533,7 @@ class RegistrationController extends Controller
                 ...app(ClinicQuota::class)->urgentData($request),
             ]);
             $visit->forceFill(['general_consent_id' => $consents->activeDate($consent) ? $consent->id : null])->save();
-            app(\App\VisitNurseAssignments::class)->sync($visit, $firstNurse, $secondNurse, $request->user()->id);
+            app(VisitNurseAssignments::class)->sync($visit, $firstNurse, $secondNurse, $request->user()->id);
             app(ClinicalAuditRecorder::class)->record($request, 'visit.registered', $visit->pasien_id, $visit->id, ['clinic_id' => $visit->poliklinik_id, 'date' => $visit->tanggal->toDateString(), 'estimated_arrival_time' => $visit->estimated_arrival_time, 'arrived_at' => $visit->arrived_at?->toIso8601String(), 'urgent_registration' => $visit->urgent_registration, 'urgent_reason' => $visit->urgent_reason]);
             if ($referralId) {
                 app(ClinicalAuditRecorder::class)->record($request, 'internal_referral.register', $visit->pasien_id, $visit->id, ['referral_id' => (int) $referralId]);
@@ -1289,7 +1299,7 @@ class RegistrationController extends Controller
                 'doctorId' => (string) ($kunjungan->dokter_id ?? ''),
                 'perawat_1_id' => (string) ($kunjungan->perawatAssignments()->where('slot', 1)->value('nakes_id') ?? ''),
                 'perawat_2_id' => (string) ($kunjungan->perawatAssignments()->where('slot', 2)->value('nakes_id') ?? ''),
-                'nurseAssignmentRevision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan),
+                'nurseAssignmentRevision' => app(VisitNurseAssignments::class)->revision($kunjungan),
                 'doctor' => $kunjungan->dokter ? ['id' => $kunjungan->dokter->id, 'name' => $kunjungan->dokter->nama] : null,
                 'date' => $kunjungan->tanggal->toDateString(),
                 'estimatedArrivalTime' => $kunjungan->estimated_arrival_time ? substr($kunjungan->estimated_arrival_time, 0, 5) : null,
@@ -1333,7 +1343,7 @@ class RegistrationController extends Controller
         $validated['catatan'] = filled($validated['catatan'] ?? null)
             ? trim($validated['catatan'])
             : null;
-        [$firstNurse, $secondNurse] = app(\App\VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
+        [$firstNurse, $secondNurse] = app(VisitNurseAssignments::class)->selection($request, (int) $validated['poliklinik_id'], (int) $validated['layanan_poli_id']);
         $visitStatus = $this->scheduling->registrationStatus((int) $validated['layanan_poli_id'], $validated['tanggal'] ?? $kunjungan->tanggal->toDateString());
         $quotaWarning = null;
         $date = DB::transaction(function () use ($kunjungan, $validated, $request, $firstNurse, $secondNurse, $visitStatus, &$quotaWarning): string {
@@ -1368,7 +1378,7 @@ class RegistrationController extends Controller
             if ($lockedVisit->perawatAssignments()->exists() && ! $request->filled('nurse_assignment_revision')) {
                 throw ValidationException::withMessages(['nurse_assignment_revision' => 'Muat ulang penugasan perawat sebelum mengubah kunjungan.']);
             }
-            app(\App\VisitNurseAssignments::class)->sync($lockedVisit, $firstNurse, $secondNurse, $request->user()->id, $request->input('nurse_assignment_revision'));
+            app(VisitNurseAssignments::class)->sync($lockedVisit, $firstNurse, $secondNurse, $request->user()->id, $request->input('nurse_assignment_revision'));
             if ($pendingReservation) {
                 app(ClinicalAuditRecorder::class)->record($request, 'reservation.confirm', $lockedVisit->pasien_id, $lockedVisit->id);
             }
@@ -1469,7 +1479,7 @@ class RegistrationController extends Controller
             'day' => strtolower(today()->locale('id')->dayName),
             'doctorsUrl' => route('pendaftaran.dokter.terjadwal'),
             'quotaUrl' => route('pendaftaran.kuota.status'),
-            'nurseCandidates' => app(\App\VisitNurseAssignments::class)->candidates($clinicId),
+            'nurseCandidates' => app(VisitNurseAssignments::class)->candidates($clinicId),
         ];
     }
 

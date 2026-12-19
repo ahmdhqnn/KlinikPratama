@@ -13,6 +13,7 @@ use App\Models\Poliklinik;
 use App\Models\ProcedureConsentTemplate;
 use App\Models\ProcedureSignatureSession;
 use App\Models\Screening;
+use App\Models\Tindakan;
 use App\Models\TindakanKunjungan;
 use App\Models\User;
 use App\ProcedureConsentService;
@@ -23,11 +24,62 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ProcedureConsentFlowTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[TestWith(['umum'])]
+    #[TestWith(['gigi'])]
+    public function test_published_sop_overrides_master_written_mode_without_requiring_a_signature_for_oral_consent(string $clinicType): void
+    {
+        [$doctor, , $visit, $procedure] = $this->context();
+        $visit->poliklinik->update(['jenis' => $clinicType]);
+        $term = ClinicalTerminology::create([
+            'code_system' => 'icd9cm_procedure', 'code_type' => 'procedure', 'release' => 'TEST',
+            'code' => '86.3', 'display' => 'Tindakan sintetis dengan SOP', 'is_active' => true,
+        ]);
+        $master = Tindakan::create([
+            'kode' => 'TDK-SOP-TEST-'.$clinicType, 'kode_icd9' => '86.3', 'nama' => 'Tindakan sintetis dengan master',
+            'kategori' => 'medis', 'consent_mode' => 'written', 'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true,
+        ]);
+        $procedure->update(['tindakan_id' => $master->id, 'code_system' => 'icd9cm_procedure', 'code_release' => 'TEST']);
+        $template = ProcedureConsentTemplate::create([
+            'code' => '86.3', 'release' => 'TEST', 'clinic_type' => $clinicType, 'version' => 'v1',
+            'mode' => 'oral', 'sop_reference' => 'SOP-SINTETIS', 'explanation' => $this->base($procedure)['explanation'],
+        ]);
+        $draftCount = ProcedureConsentTemplate::query()->where('clinic_type', $clinicType)->whereNull('published_at')->count();
+        $service = app(ProcedureConsentService::class);
+        $this->assertSame('written', $service->effectiveRequirement($visit, $procedure)['mode']);
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('sopDraftCount', $draftCount)->has('publishedSopProcedures', 0));
+
+        $template->forceFill(['published_at' => now(), 'published_by' => $doctor->id])->save();
+        $this->assertSame('sop', $service->effectiveRequirement($visit, $procedure)['source']);
+        $this->assertSame('oral', $service->effectiveRequirement($visit, $procedure)['mode']);
+        $procedure->update(['code_release' => 'OTHER']);
+        $this->assertSame('written', $service->effectiveRequirement($visit, $procedure)['mode']);
+        $procedure->update(['code_release' => 'TEST']);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('sopDraftCount', $draftCount - 1)->has('publishedSopProcedures', 1)
+            ->where('publishedSopProcedures.0.id', $term->id)
+            ->where('publishedSopProcedures.0.sopReference', 'SOP-SINTETIS'));
+
+        if ($clinicType === 'gigi') {
+            $this->post(route('pelayanan.pemeriksaan.tindakan.consent-inline', $procedure), ['confirmed' => true])
+                ->assertSessionHasNoErrors();
+        } else {
+            $payload = [...$this->base($procedure), 'decision' => 'oral', 'signer_relationship' => 'patient',
+                'template_id' => $template->id, 'template_revision' => $template->revision()];
+            unset($payload['signature_password']);
+            $this->post(route('procedure-consent.store', [$visit, $procedure]), $payload)->assertSessionHasNoErrors();
+        }
+        $this->assertSame('oral', InformedConsent::sole()->decision);
+        $this->assertNull(InformedConsent::sole()->evidence_path);
+        $service->ensureCanPerform($procedure->fresh());
+    }
 
     public function test_finalization_requires_start_against_the_current_written_decision(): void
     {
@@ -277,6 +329,7 @@ class ProcedureConsentFlowTest extends TestCase
         $this->actingAs($admin)->delete(route('master.consent-templates.destroy', $revision))->assertSessionHasNoErrors();
         $this->assertSoftDeleted($revision);
         $this->actingAs($doctor)->getJson($showUrl)->assertJsonPath('template', null);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page->has('publishedSopProcedures', 0));
         $this->actingAs($admin)->post(route('master.consent-templates.restore', $revision))->assertSessionHasNoErrors();
         $this->actingAs($doctor)->getJson($showUrl)->assertJsonPath('template.mode', 'written');
     }

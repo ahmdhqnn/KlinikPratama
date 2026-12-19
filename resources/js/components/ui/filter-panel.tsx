@@ -5,12 +5,15 @@ import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
-export function FilterSubmit({ className, disabled }: Pick<ComponentProps<typeof Button>, 'className' | 'disabled'>) {
+export function FilterSubmit({ className, disabled, actions }: Pick<ComponentProps<typeof Button>, 'className' | 'disabled'> & { actions?: ReactNode }) {
     return (
-        <Button className={cn('col-span-full w-full sm:ml-auto sm:w-auto sm:justify-self-end', className)} disabled={disabled} type="submit">
-            <Search aria-hidden="true" className="size-4" />
-            Terapkan filter
-        </Button>
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2">
+            {actions}
+            <Button className={cn('w-full sm:w-auto', className)} disabled={disabled} type="submit">
+                <Search aria-hidden="true" className="size-4" />
+                Terapkan filter
+            </Button>
+        </div>
     );
 }
 

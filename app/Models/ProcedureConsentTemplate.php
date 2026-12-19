@@ -15,6 +15,14 @@ class ProcedureConsentTemplate extends Model
 
     protected $casts = ['explanation' => 'array', 'published_at' => 'datetime'];
 
+    public function procedureName(string $fallback): string
+    {
+        $parts = preg_split('/\s+[·-]\s+/u', (string) $this->sop_reference, 2);
+        $name = trim($parts[1] ?? '');
+
+        return $name !== '' ? $name : $fallback;
+    }
+
     public function revision(): string
     {
         return hash('sha256', json_encode($this->only([

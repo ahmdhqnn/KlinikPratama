@@ -208,6 +208,20 @@ class Screening extends Model
 
     public function reportedMedicalHistory(): ?string
     {
+        if ($this->kunjungan?->poliklinik?->jenis === 'umum' && $this->status_riwayat_penyakit === 'ada') {
+            $choices = GeneralAssessment::medicalHistoryLabels($this->general_assessment);
+            $narrative = trim($this->riwayat_penyakit ?? '');
+            if (! $choices) {
+                return $narrative !== '' ? $narrative : null;
+            }
+            $parts = array_filter([
+                $choices ? 'Pilihan: '.implode(', ', $choices) : null,
+                $narrative !== '' ? 'Rincian: '.$narrative : null,
+            ]);
+
+            return $parts ? implode(' — ', $parts) : null;
+        }
+
         return match ($this->status_riwayat_penyakit) {
             'belum_diketahui' => null,
             'tidak_ada' => 'Pasien menyangkal riwayat penyakit',
@@ -239,8 +253,7 @@ class Screening extends Model
         if ($this->dental_vitals_unmeasurable || $this->vitals_unmeasurable) {
             return $recorded > 0 ? 'Sebagian TTV tidak dapat diukur' : 'TTV tidak dapat diukur';
         }
-        if ($this->td_sistole !== null && $this->td_diastole !== null && $this->suhu !== null
-            && $this->kunjungan?->poliklinik?->jenis === 'gigi') {
+        if ($this->td_sistole !== null && $this->td_diastole !== null && $this->suhu !== null) {
             return 'Tekanan darah dan suhu tercatat';
         }
 

@@ -12,6 +12,7 @@ use App\Models\OdontogramFinding;
 use App\Models\Pasien;
 use App\Models\Pemeriksaan;
 use App\Models\Poliklinik;
+use App\Models\ProcedureConsentTemplate;
 use App\Models\Screening;
 use App\Models\Tindakan;
 use App\Models\TindakanKunjungan;
@@ -38,8 +39,8 @@ class ClinicalProcedureFlowTest extends TestCase
             $url = route('pelayanan.pemeriksaan.'.$kind.'.destroy', $entry);
             $this->delete($url, ['reason' => '     '])->assertSessionHasErrors('reason');
             $this->assertNull(DB::table($entry->getTable())->where('id', $entry->id)->value('voided_at'));
-            $this->delete($url, ['reason' => 'Koreksi setelah verifikasi ulang'])->assertRedirect()->assertSessionHasNoErrors();
-            $this->assertDatabaseHas($entry->getTable(), ['id' => $entry->id, 'voided_by' => $doctor->id, 'void_reason' => 'Koreksi setelah verifikasi ulang']);
+            $this->delete($url, ['reason' => '-'])->assertRedirect()->assertSessionHasNoErrors();
+            $this->assertDatabaseHas($entry->getTable(), ['id' => $entry->id, 'voided_by' => $doctor->id, 'void_reason' => '-']);
             $this->assertNotNull(DB::table($entry->getTable())->where('id', $entry->id)->value('voided_at'));
             $this->delete($url, ['reason' => 'Percobaan pembatalan kedua'])->assertNotFound();
         }
@@ -129,6 +130,32 @@ class ClinicalProcedureFlowTest extends TestCase
             ->where('visit.treatments.0.note', "Catatan tindakan\nEvaluasi setelah tindakan")
         );
         $this->assertDatabaseHas('clinical_audit_events', ['actor_id' => $user->id, 'kunjungan_id' => $visit->id, 'action' => 'clinical_draft.storeTindakan']);
+    }
+
+    public function test_published_clinic_sop_is_available_and_keeps_its_clinical_name_when_recorded(): void
+    {
+        [$doctor, $visit] = $this->clinicalContext('umum');
+        $term = $this->procedure(['code' => '93.96', 'release' => 'ICD9CM_2010', 'display' => 'Other oxygen enrichment']);
+        $template = ProcedureConsentTemplate::create([
+            'code' => $term->code, 'release' => $term->release, 'clinic_type' => 'umum',
+            'version' => 'v1', 'mode' => 'oral',
+            'sop_reference' => 'SPO/KP/IC-17 - Terapi oksigen noninvasif',
+        ]);
+        $template->forceFill(['published_at' => now(), 'published_by' => $doctor->id])->save();
+
+        $this->actingAs($doctor)->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->has('publishedSopProcedures', 1)
+            ->where('publishedSopProcedures.0.id', $term->id)
+            ->where('publishedSopProcedures.0.clinicName', 'Terapi oksigen noninvasif'));
+        $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
+            'terminology_id' => $term->id, 'execution_role' => 'dokter', 'jumlah' => 1,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('tindakan_kunjungan', [
+            'kunjungan_id' => $visit->id, 'tindakan_id' => null,
+            'nama_tindakan' => 'Terapi oksigen noninvasif',
+            'kode_icd9cm' => '93.96', 'code_release' => 'ICD9CM_2010',
+        ]);
     }
 
     public function test_manual_entry_remains_available_when_a_catalog_exists(): void
@@ -222,6 +249,26 @@ class ClinicalProcedureFlowTest extends TestCase
         ])->assertSessionHasErrors('tindakan_id');
 
         $this->assertDatabaseCount('tindakan_kunjungan', 0);
+    }
+
+    #[TestWith(['umum'])]
+    #[TestWith(['gigi'])]
+    public function test_explicit_procedure_code_cannot_conflict_with_clinic_master_mapping(string $clinicType): void
+    {
+        [$doctor, $visit] = $this->clinicalContext($clinicType);
+        $code = $this->procedure();
+        $master = Tindakan::create(['kode' => 'PU-MAPPING', 'nama' => 'Tindakan umum sintetis', 'kode_icd9' => '89.52', 'poliklinik_id' => $visit->poliklinik_id, 'is_active' => true]);
+
+        $this->actingAs($doctor)->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
+            'terminology_id' => $code->id, 'tindakan_id' => $master->id, 'jumlah' => 1,
+        ])->assertSessionHasErrors('tindakan_id');
+        $this->assertDatabaseCount('tindakan_kunjungan', 0);
+
+        $master->update(['kode_icd9' => $code->code]);
+        $this->post(route('pelayanan.pemeriksaan.tindakan.store', $visit), [
+            'terminology_id' => $code->id, 'tindakan_id' => $master->id, 'jumlah' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tindakan_kunjungan', ['kunjungan_id' => $visit->id, 'tindakan_id' => $master->id, 'kode_icd9cm' => $code->code]);
     }
 
     public function test_coded_treatments_can_link_local_supplies_and_each_selected_dental_tooth(): void

@@ -17,6 +17,7 @@ use App\DoctorAccessService;
 use App\Exports\PasienExport;
 use App\GeneralAssessment;
 use App\GeneralConsentService;
+use App\GeneralDiseaseCategory;
 use App\HakLayananVerifier;
 use App\Http\Controllers\Controller;
 use App\KepesertaanRegistry;
@@ -36,12 +37,14 @@ use App\PatientClinicalDetail;
 use App\PatientProfileSections;
 use App\PatientRegistrationService;
 use App\PerawatClinicResolver;
+use App\VisitNurseAssignments;
 use App\WorkUnit;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -407,7 +410,7 @@ class PasienController extends Controller
                         'date' => $visit->tanggal?->locale('id')->isoFormat('D MMM Y'),
                         'clinic' => $visit->poliklinik?->nama ?? 'Belum dicatat', 'serviceName' => $visit->layananPoli?->nama ?? 'Belum diisi',
                         'doctor' => $visit->dokter?->nama ?? 'Belum ditentukan',
-                        'nurses' => collect(app(\App\VisitNurseAssignments::class)->summary($visit))->pluck('name')->filter()->values()->all(),
+                        'nurses' => collect(app(VisitNurseAssignments::class)->summary($visit))->pluck('name')->filter()->values()->all(),
                         'title' => $title,
                         'signed' => $visit->pemeriksaan?->signed_at !== null,
                         'detailUrl' => route('pelayanan.pasien.rekam-medis', [$pasien, 'kunjungan_id' => $visit->id]),
@@ -948,7 +951,7 @@ class PasienController extends Controller
                     'clinicType' => $visit->poliklinik?->jenis,
                     'doctor' => $visit->dokter?->nama ?? 'Belum diisi',
                     'nurseAssignments' => is_array($effectiveNote) && isset($effectiveNote['visit_nurses'])
-                        ? $effectiveNote['visit_nurses'] : app(\App\VisitNurseAssignments::class)->summary($visit),
+                        ? $effectiveNote['visit_nurses'] : app(VisitNurseAssignments::class)->summary($visit),
                     'doctorSip' => $effectiveNote['doctor']['sip'] ?? $visit->dokter?->no_sip,
                     'doctorNip' => is_array($effectiveNote) ? ($effectiveNote['doctor']['nip'] ?? null) : $visit->dokter?->nip,
                     'doctorStr' => $effectiveNote['doctor']['str'] ?? $visit->dokter?->no_str,
@@ -1015,6 +1018,7 @@ class PasienController extends Controller
                         'allergyHistory' => $clinicalAnswer(is_array($effectiveNote) ? ($effectiveNote['riwayat_alergi'] ?? null) : $visit->pemeriksaan->riwayat_alergi, 'Belum dicatat'),
                         'physicalExamination' => $objectiveExam,
                         'odontogramSummary' => is_array($effectiveNote) ? ($effectiveNote['ringkasan_odontogram'] ?? null) : $visit->pemeriksaan->ringkasan_odontogram,
+                        'encounterScopeMode' => $effectiveNote['clinical_assessment']['encounter_scope']['mode'] ?? $visit->pemeriksaan->clinical_assessment['encounter_scope']['mode'] ?? null,
                         'generalClinicalSummary' => $this->recordedGeneralClinicalSummary($effectiveNote ?? [
                             'td_sistole_ulang' => $visit->pemeriksaan->td_sistole_ulang,
                             'td_diastole_ulang' => $visit->pemeriksaan->td_diastole_ulang,
@@ -1070,6 +1074,7 @@ class PasienController extends Controller
                             'dentalFollowUpNotes' => $version->payload['dental_follow_up_notes'] ?? null,
                             'nextControl' => isset($version->payload['kontrol_berikutnya']) ? Carbon::parse($version->payload['kontrol_berikutnya'])->format('d/m/Y') : null,
                             'notes' => $version->payload['catatan'] ?? null,
+                            'encounterScopeMode' => $version->payload['clinical_assessment']['encounter_scope']['mode'] ?? null,
                             'generalClinicalSummary' => $this->recordedGeneralClinicalSummary($version->payload),
                             'physicalSystems' => $version->payload['pemeriksaan_fisik_terstruktur'] ?? [],
                             'bodyMap' => $version->payload['body_map'] ?? null,
@@ -1098,10 +1103,15 @@ class PasienController extends Controller
                             'name' => is_array($diagnosis) ? $diagnosis['name'] : $diagnosis->nama_diagnosa,
                             'note' => is_array($diagnosis) ? ($diagnosis['note'] ?? null) : $diagnosis->keterangan,
                             'type' => is_array($diagnosis) ? $diagnosis['type'] : $diagnosis->jenis,
+                            'diseaseCategory' => GeneralDiseaseCategory::label(
+                                is_array($diagnosis) ? ($diagnosis['disease_category'] ?? null) : $diagnosis->disease_category,
+                                is_array($diagnosis) ? ($diagnosis['disease_category_other'] ?? null) : $diagnosis->disease_category_other
+                            ),
                             'toothFdi' => is_array($diagnosis) ? ($diagnosis['tooth_fdi'] ?? null) : $diagnosis->tooth_fdi,
                             'dentalRegion' => data_get($diagnosis, 'dental_region'),
                             'locationLabel' => DentalCatalog::formatLocation(data_get($diagnosis, 'dental_region'), data_get($diagnosis, 'tooth_fdi'), null, data_get($diagnosis, 'surfaces')),
                             'sourceFindingCode' => is_array($diagnosis) ? ($diagnosis['source_finding_code'] ?? null) : $diagnosis->source_finding_code,
+                            'sourceBodyFindingId' => is_array($diagnosis) ? ($diagnosis['source_body_finding_id'] ?? null) : $diagnosis->source_body_finding_id,
                             'surfaces' => is_array($diagnosis) ? ($diagnosis['surfaces'] ?? []) : ($diagnosis->surfaces ?? []),
                         ])->all(),
                     ] : null,
@@ -1431,8 +1441,17 @@ class PasienController extends Controller
 
     public function export(Request $request, ClinicalAuditRecorder $auditRecorder): BinaryFileResponse
     {
-        $auditRecorder->record($request, 'patient_directory.export');
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'kategori' => ['nullable', 'in:asn,pppk,lainnya'],
+            'jenis_kelamin' => ['nullable', 'in:L,P'],
+            'kolom' => ['sometimes', 'array', 'min:1', 'max:'.count(PasienExport::COLUMNS)],
+            'kolom.*' => ['required', 'string', Rule::in(array_keys(PasienExport::COLUMNS))],
+        ]);
+        $columns = isset($data['kolom']) ? array_values(array_unique($data['kolom'])) : null;
+        $filters = array_intersect_key($data, array_flip(['search', 'kategori', 'jenis_kelamin']));
+        $auditRecorder->record($request, 'patient_directory.export', metadata: [...$filters, 'kolom' => $columns ?? array_keys(PasienExport::COLUMNS)]);
 
-        return Excel::download(new PasienExport, 'data-pasien-'.date('Y-m-d').'.xlsx');
+        return Excel::download(new PasienExport($filters, $columns), 'data-pasien-'.date('Y-m-d').'.xlsx');
     }
 }

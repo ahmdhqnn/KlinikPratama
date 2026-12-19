@@ -17,7 +17,9 @@ use App\Models\ObatBatch;
 use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\User;
+use App\VisitNurseAssignments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -65,7 +67,7 @@ class ManualPatientRegistrationTest extends TestCase
         $prescriptionItem = $visit->fresh()->resep->resepObat->sole();
         $this->assertSame('Obat uji', $prescriptionItem->nama_obat);
         $this->assertSame('tablet', $prescriptionItem->satuan);
-        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($visit), 'signature_password' => 'password'])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(VisitNurseAssignments::class)->revision($visit), 'signature_password' => 'password'])->assertSessionHasNoErrors();
         $this->assertSame('farmasi', $visit->fresh()->status);
         $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien))->assertInertia(fn (Assert $page) => $page
             ->where('patient.birthPlace', 'Bandung')->where('patient.address', 'Jl. Merdeka')
@@ -176,7 +178,7 @@ class ManualPatientRegistrationTest extends TestCase
 
         $this->get(route('dokter.obat-langsung.create', ['kunjungan_id' => $visit->id]))
             ->assertInertia(fn (Assert $page) => $page->where('visit.number', $visit->no_kunjungan)
-                ->where('requestKey', fn ($key) => is_string($key) && \Illuminate\Support\Str::isUuid($key))
+                ->where('requestKey', fn ($key) => is_string($key) && Str::isUuid($key))
                 ->where('depoReady', false)
                 ->where('selectedPatientId', $visit->pasien_id));
         $this->post(route('dokter.obat-langsung.no-medicine', $visit), [

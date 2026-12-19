@@ -1,5 +1,6 @@
 import { ReportTableCard } from '@/components/dashboard/report-table-card';
 import { StatCard } from '@/components/dashboard/stat-card';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { DirectMedicineStatusBadge, directMedicineSourceLabels } from '@/components/obat-langsung/direct-medicine-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,10 +32,12 @@ interface Props {
         total: number;
     }[];
     exportUrl: string;
+    exportColumns: ExportColumn[];
 }
 
-export default function DirectMedicineAggregateReport({ filters, canChooseClinic, statuses, medicines, exportUrl }: Props) {
+export default function DirectMedicineAggregateReport({ filters, canChooseClinic, statuses, medicines, exportUrl, exportColumns }: Props) {
     const [draft, setDraft] = useState(filters);
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
     const [statusPage, setStatusPage] = useState(1);
     const [medicinePage, setMedicinePage] = useState(1);
 
@@ -103,7 +106,7 @@ export default function DirectMedicineAggregateReport({ filters, canChooseClinic
                 <FilterPanel
                     actions={
                         <Button asChild size="sm" variant="secondary">
-                            <a href={exportUrl}>
+                            <a href={exportUrlWithColumns(exportUrl, selectedColumns)}>
                                 <Download className="size-4" />
                                 Ekspor Excel
                             </a>
@@ -132,7 +135,7 @@ export default function DirectMedicineAggregateReport({ filters, canChooseClinic
                                 </Select>
                             </Field>
                         )}
-                        <FilterSubmit />
+                        <FilterSubmit actions={<ExportColumnPicker columns={exportColumns} selected={selectedColumns} onChange={setSelectedColumns} />} />
                     </form>
                 </FilterPanel>
 

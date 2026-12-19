@@ -8,6 +8,29 @@ use Illuminate\Contracts\Validation\ValidationRule;
 
 class BodyMapPayload implements ValidationRule
 {
+    private const DETAILED_LOCATIONS = [
+        'eye' => 'Kepala dan leher', 'ear' => 'Kepala dan leher', 'nose' => 'Kepala dan leher',
+        'mouth' => 'Kepala dan leher', 'throat' => 'Kepala dan leher', 'neck-gland' => 'Kepala dan leher',
+        'breast' => 'Thorax', 'heart-sounds' => 'Kardiovaskular',
+        'peripheral-arteries' => 'Kardiovaskular', 'peripheral-veins' => 'Kardiovaskular',
+        'epigastrium' => 'Abdomen', 'umbilical' => 'Abdomen',
+        'lower-abdomen' => 'Abdomen', 'genital' => 'Reproduksi', 'anal' => 'Abdomen',
+        'uterus' => 'Reproduksi', 'cervix' => 'Reproduksi', 'ovary' => 'Reproduksi',
+        'vagina' => 'Reproduksi', 'prostate' => 'Reproduksi', 'testis' => 'Reproduksi',
+        'penis' => 'Reproduksi', 'urethra' => 'Urologi', 'urinary' => 'Urologi',
+        'finger' => 'Ekstremitas', 'toe' => 'Ekstremitas', 'skin' => 'Kulit',
+        'neurological' => 'Neurologis', 'general' => 'Lainnya', 'psychological' => 'Lainnya',
+        'thyroid' => 'Endokrin', 'endocrine' => 'Endokrin',
+        'hematologic' => 'Hematologi', 'lymph-node' => 'Hematologi',
+        'joint' => 'Ekstremitas', 'muscle' => 'Ekstremitas',
+        'mass' => 'Lainnya', 'rheumatic' => 'Ekstremitas',
+        'surgical-site' => 'Kulit', 'bone' => 'Ekstremitas',
+        'salivary-gland' => 'Kepala dan leher', 'airway' => 'Thorax',
+        'pleura' => 'Thorax', 'diaphragm' => 'Thorax',
+        'spine' => 'Muskuloskeletal', 'peripheral-nerve' => 'Neurologis',
+        'inguinal-node' => 'Hematologi',
+    ];
+
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! is_array($value) || strlen(json_encode($value) ?: '') > 350000
@@ -99,7 +122,7 @@ class BodyMapPayload implements ValidationRule
             || ! in_array($finding['mode'] ?? null, ['organs', 'body'], true)
             || ! in_array($finding['view'] ?? null, ['front', 'back'], true)
             || ! in_array($finding['model'] ?? null, ['male', 'female'], true)
-            || ! in_array($finding['category'] ?? null, ['Kepala dan leher', 'Thorax', 'Abdomen', 'Ekstremitas', 'Neurologis', 'Kulit', 'Lainnya'], true)
+            || ! in_array($finding['category'] ?? null, ['Kepala dan leher', 'Thorax', 'Kardiovaskular', 'Abdomen', 'Ekstremitas', 'Muskuloskeletal', 'Neurologis', 'Kulit', 'Reproduksi', 'Urologi', 'Endokrin', 'Hematologi', 'Lainnya'], true)
             || ! in_array($finding['side'] ?? '', ['', 'kanan', 'kiri', 'bilateral', 'garis tengah'], true)
             || ! $this->text($finding['detail'] ?? null, 250) || ! $this->text($finding['symptom'] ?? null, 500)
             || ! in_array($finding['method'] ?? '', ['', 'Inspeksi', 'Palpasi', 'Perkusi', 'Auskultasi', 'Rentang gerak', 'Pemeriksaan neurologis', 'Lainnya'], true)
@@ -110,7 +133,7 @@ class BodyMapPayload implements ValidationRule
         if (isset($finding['entryMode']) && ($finding['method'] ?? '') === 'Lainnya' && blank($finding['methodDetail'] ?? null)) {
             return false;
         }
-        if (($finding['entryMode'] ?? '') === 'quick' && (filled($finding['detail'] ?? null) || filled($finding['method'] ?? null) || filled($finding['methodDetail'] ?? null) || filled($finding['symptom'] ?? null) || isset($finding['pain']))) {
+        if (($finding['entryMode'] ?? '') === 'quick' && (filled($finding['detail'] ?? null) || filled($finding['method'] ?? null) || filled($finding['methodDetail'] ?? null) || isset($finding['pain']))) {
             return false;
         }
         $location = $finding['locationId'] ?? '';
@@ -120,10 +143,36 @@ class BodyMapPayload implements ValidationRule
         if ($location === 'other') {
             return ClinicalAnswer::normalize($finding['locationLabel'] ?? null) !== null;
         }
-        if ($finding['mode'] === 'organs') {
-            return $finding['view'] === 'front' && in_array($location, ['brain', 'eyes', 'ent_throat', 'lungs', 'heart', 'liver', 'stomach', 'kidneys', 'pancreas', 'intestines', 'appendix', 'bladder'], true);
+        if (str_starts_with($location, 'detail:')) {
+            $detailId = substr($location, 7);
+            $legacyCategory = ['thyroid' => 'Kepala dan leher', 'lymph-node' => 'Lainnya'][$detailId] ?? null;
+
+            return $finding['mode'] === 'body' && $finding['view'] === 'front'
+                && in_array($finding['category'], array_filter([self::DETAILED_LOCATIONS[$detailId] ?? null, $legacyCategory]), true);
         }
-        if (in_array($location, [$finding['view'].'-head', $finding['view'].'-neck'], true) || ($location === 'back-spine' && $finding['view'] === 'back')) {
+        if ($finding['mode'] === 'organs') {
+            $newOrganCategories = ['thyroid' => 'Endokrin', 'esophagus' => 'Abdomen', 'gallbladder' => 'Abdomen', 'spleen' => 'Abdomen'];
+
+            return $finding['view'] === 'front'
+                && (! isset($newOrganCategories[$location]) || $finding['category'] === $newOrganCategories[$location])
+                && ($location !== 'reproductive' || $finding['category'] === 'Reproduksi')
+                && ($location !== 'vessels' || $finding['category'] === 'Kardiovaskular')
+                && ($location !== 'heart' || in_array($finding['category'], ['Kardiovaskular', 'Thorax'], true))
+                && in_array($location, ['brain', 'eyes', 'ent_throat', 'lungs', 'heart', 'vessels', 'liver', 'stomach', 'kidneys', 'pancreas', 'intestines', 'appendix', 'bladder', 'reproductive', 'thyroid', 'esophagus', 'gallbladder', 'spleen'], true);
+        }
+        $newBodyCategories = [
+            'front-face' => 'Kepala dan leher', 'front-throat' => 'Kepala dan leher',
+            'front-sternum' => 'Thorax', 'front-umbilicus' => 'Abdomen', 'front-suprapubic' => 'Abdomen',
+            'back-lower-back' => 'Muskuloskeletal', 'back-sacrum' => 'Muskuloskeletal',
+        ];
+        if (isset($newBodyCategories[$location])) {
+            return $finding['mode'] === 'body'
+                && str_starts_with($location, $finding['view'].'-')
+                && $finding['category'] === $newBodyCategories[$location];
+        }
+        if (in_array($location, [$finding['view'].'-head', $finding['view'].'-neck'], true)
+            || ($location === 'back-spine' && $finding['view'] === 'back')
+        ) {
             return true;
         }
         foreach (['shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand', 'chest', 'abdomen', 'pelvis', 'thigh', 'knee', 'lower-leg', 'ankle', 'foot'] as $region) {

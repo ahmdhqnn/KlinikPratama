@@ -70,9 +70,9 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
                 <FilterSubmit />
             </form></FilterPanel>
 
-            <ReportTableCard title={activityLog ? 'Aktivitas tercatat' : 'Daftar kegiatan bantuan'} description={`${new Intl.NumberFormat('id-ID').format(events.total)} kegiatan tercatat.`} icon={<ClipboardCheck className="size-5" />} pagination={events}>
+            <ReportTableCard title={activityLog ? 'Aktivitas tercatat' : 'Kegiatan layanan admin'} description={`${new Intl.NumberFormat('id-ID').format(events.total)} kegiatan tercatat.`} icon={<ClipboardCheck className="size-5" />} pagination={events}>
                 <Table className="min-w-[1050px]">
-                    <TableHeader><TableRow><TableHead>Waktu</TableHead><TableHead>Kegiatan</TableHead>{activityLog && <TableHead>Objek</TableHead>}<TableHead>Hasil</TableHead><TableHead>Operator</TableHead><TableHead>No. kunjungan</TableHead><TableHead>Poliklinik</TableHead>{!activityLog && <TableHead>Alasan bantuan</TableHead>}</TableRow></TableHeader>
+                    <TableHeader><TableRow><TableHead>Waktu</TableHead><TableHead>Kegiatan</TableHead>{activityLog && <TableHead>Objek</TableHead>}<TableHead>Hasil</TableHead><TableHead>Operator</TableHead><TableHead>No. kunjungan</TableHead><TableHead>Poliklinik</TableHead>{!activityLog && <TableHead>Alasan / keterangan</TableHead>}</TableRow></TableHeader>
                     <TableBody>{events.data.length ? events.data.map((event) => <TableRow key={event.id}>
                         <TableCell className="whitespace-nowrap">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(event.occurredAt))}</TableCell>
                         <TableCell className="font-medium">{event.label}{event.requestId && <span className="mt-1 block font-sans tabular-nums text-xs font-normal text-neutral-500">{event.requestId}</span>}</TableCell>{activityLog && <TableCell>{event.subject ?? '—'}</TableCell>}
@@ -80,7 +80,7 @@ export default function AssistanceAuditPage({ filters, actions, events, activity
                         <TableCell>{event.actor}{event.actorId != null && <span className="ml-1 text-xs text-neutral-500">(#{event.actorId})</span>}</TableCell>
                         <TableCell className="font-sans tabular-nums text-xs">{event.visitNumber ?? 'Tidak terhubung'}</TableCell>
                         <TableCell>{event.clinic ?? '—'}</TableCell>
-                        {!activityLog && <TableCell className="max-w-xs whitespace-normal">{event.reason ?? 'Rincian dibatasi sesuai kewenangan'}</TableCell>}
+                        {!activityLog && <TableCell className="max-w-xs whitespace-normal">{event.reason ?? '—'}</TableCell>}
                     </TableRow>) : <TableRow className="hover:bg-transparent"><TableCell colSpan={7}><Empty description="Coba ubah rentang tanggal atau jenis kegiatan." icon={<ClipboardCheck className="size-5" />} size="compact" title="Belum ada aktivitas pada filter ini." /></TableCell></TableRow>}</TableBody>
                 </Table>
             </ReportTableCard>

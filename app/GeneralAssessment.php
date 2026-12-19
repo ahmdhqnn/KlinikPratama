@@ -6,10 +6,25 @@ use Illuminate\Validation\Rule;
 
 class GeneralAssessment
 {
+    public const MEDICAL_HISTORY_OPTIONS = [
+        'asma' => 'Asma', 'hipertensi' => 'Hipertensi', 'diabetes' => 'Diabetes Mellitus',
+        'kanker' => 'Kanker', 'jantung' => 'Jantung', 'stroke' => 'Stroke', 'lainnya' => 'Lainnya',
+    ];
+
+    public static function medicalHistoryLabels(?array $assessment): array
+    {
+        return array_values(array_filter(array_map(
+            static fn (string $value): ?string => self::MEDICAL_HISTORY_OPTIONS[$value] ?? null,
+            $assessment['medical_history_options'] ?? [],
+        )));
+    }
+
     public const SYSTEMS = [
         'cardiovascular' => 'Kardiovaskular', 'respiratory' => 'Respirasi',
+        'ophthalmic' => 'Mata', 'ent' => 'Telinga, hidung, tenggorokan',
         'digestive' => 'Pencernaan', 'neurological' => 'Neurologis',
         'musculoskeletal' => 'Muskuloskeletal', 'genitourinary' => 'Genitourinaria',
+        'reproductive' => 'Reproduksi', 'endocrine' => 'Endokrin', 'hematologic' => 'Hematologi',
         'skin' => 'Integumen', 'psychological' => 'Psikologis dan status fungsional',
     ];
 
@@ -73,7 +88,7 @@ class GeneralAssessment
     public static function nursingRules(bool $general, bool $draft = false): array
     {
         $fields = $general ? self::FIELDS : array_intersect_key(self::FIELDS, array_flip([...self::HANDOVER_FIELDS, ...self::DENTAL_FIELDS]));
-        $rules = ['general_assessment' => ['nullable', 'array:'.implode(',', [...array_keys($fields), ...($general ? ['systems'] : [])])]];
+        $rules = ['general_assessment' => ['nullable', 'array:'.implode(',', [...array_keys($fields), ...($general ? ['systems', 'medical_history_options'] : [])])]];
         foreach ($fields as $key => $label) {
             $rules['general_assessment.'.$key] = ['nullable', 'string', 'max:2000'];
         }
@@ -89,6 +104,11 @@ class GeneralAssessment
                     $rules['general_assessment.'.$detail][] = 'required_if:general_assessment.'.$status.',ada';
                 }
             }
+        }
+
+        if ($general) {
+            $rules['general_assessment.medical_history_options'] = ['nullable', 'array', 'max:7'];
+            $rules['general_assessment.medical_history_options.*'] = ['required', 'string', 'distinct', Rule::in(array_keys(self::MEDICAL_HISTORY_OPTIONS))];
         }
 
         return [...$rules, ...($general ? self::systemRules('general_assessment.systems', self::SYSTEMS, $draft) : [])];
@@ -135,6 +155,7 @@ class GeneralAssessment
         $coded = ['hospitalization_status', 'surgery_status', 'special_needs_status', 'needs_status', 'initial_actions_status', 'arrival', 'general_condition', 'airway', 'circulation', 'mobility', 'progression'];
 
         return [
+            'Riwayat penyakit sebelumnya (pilihan)' => self::medicalHistoryLabels($values) ? implode(', ', self::medicalHistoryLabels($values)) : null,
             ...collect(self::FIELDS)->mapWithKeys(fn (string $label, string $key): array => [$label => in_array($key, $coded, true) ? ($choices[$values[$key] ?? ''] ?? ($values[$key] ?? null)) : ($values[$key] ?? null)])->all(),
             ...collect(self::systemSummary($values['systems'] ?? null, self::SYSTEMS, $includeUnassessed))->mapWithKeys(fn (string $value, string $label): array => ['Pengkajian sistem - '.$label => $value])->all(),
         ];

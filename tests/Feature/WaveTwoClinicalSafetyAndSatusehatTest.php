@@ -17,6 +17,7 @@ use App\Models\Poliklinik;
 use App\Models\Screening;
 use App\Models\User;
 use App\PharmacyClinicalReviewService;
+use App\VisitNurseAssignments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -25,8 +26,8 @@ use Tests\TestCase;
 
 class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
 {
-    use RefreshDatabase;
     use PostsScreeningWithRevision;
+    use RefreshDatabase;
 
     public function test_physiological_bounds_numeric_triage_bmi_and_dental_hypertension_alert(): void
     {
@@ -232,7 +233,7 @@ class WaveTwoClinicalSafetyAndSatusehatTest extends TestCase
             'review_final_plan' => true,
             'review_nursing_assessment' => true,
             'screening_revision' => $visit->fresh()->screening->revisionToken(),
-            'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($visit),
+            'nurse_assignment_revision' => app(VisitNurseAssignments::class)->revision($visit),
             'signature_password' => 'password',
         ])->assertRedirect()->assertSessionHasNoErrors();
 

@@ -10,6 +10,7 @@ use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\DentalCatalog;
 use App\Exports\NursingProcedureExport;
+use App\Exports\SelectedColumnsExport;
 use App\GeneralConsentService;
 use App\Http\Controllers\Controller;
 use App\Models\InformedConsent;
@@ -55,6 +56,7 @@ class TindakanPerawatController extends Controller
             'stats' => $this->reportStats(clone $query),
             'procedures' => $this->pageData($procedures->through(fn (TindakanKunjungan $procedure): array => $this->mapReportProcedure($procedure))),
             'exportUrl' => route($isAdmin ? 'admin.laporan.tindakan-perawat.export' : 'perawat.laporan-tindakan.export', $filters),
+            'exportColumns' => SelectedColumnsExport::options((new NursingProcedureExport($filters, $clinicId, $isAdmin ? null : $request->user()->id))->headings()),
             'printUrl' => route($isAdmin ? 'admin.laporan.tindakan-perawat.cetak' : 'perawat.laporan-tindakan.cetak', $filters),
             'printMode' => false,
         ]);
@@ -90,9 +92,11 @@ class TindakanPerawatController extends Controller
     {
         $filters = $this->reportFilters($request);
         $clinicId = app(ClinicScopeResolver::class)->scopedClinicIdOrFail($request->user());
-        $audit->record($request, 'nursing_procedure.report_export', metadata: ['clinic_id' => $clinicId, 'filters' => $filters]);
+        $report = new NursingProcedureExport($filters, $clinicId, $request->user()->isAdmin() ? null : $request->user()->id);
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+        $audit->record($request, 'nursing_procedure.report_export', metadata: ['clinic_id' => $clinicId, 'filters' => $filters, 'kolom' => $columns]);
 
-        return Excel::download(new NursingProcedureExport($filters, $clinicId, $request->user()->isAdmin() ? null : $request->user()->id), 'laporan-tindakan-perawat-'.today()->format('Y-m-d').'.xlsx');
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-tindakan-perawat-'.today()->format('Y-m-d').'.xlsx');
     }
 
     public function index(Request $request, PerawatClinicResolver $clinics): Response

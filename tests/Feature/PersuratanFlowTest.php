@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\ClinicDocumentProfile;
 use App\ClinicalNoteRecorder;
+use App\ClinicDocumentProfile;
 use App\Models\CorrespondenceTemplate;
 use App\Models\JadwalDokter;
 use App\Models\KlinikSetting;

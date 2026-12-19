@@ -32,7 +32,7 @@ interface DentalExaminationSummaryProps extends SummaryProps {
 
 interface DiagnosisSummaryProps extends SummaryProps {
     id?: string;
-    diagnoses: Array<{ toothFdi?: string | null; surfaces?: string[]; id: number; code: string | null; codeSystem?: string; name: string; note?: string | null; type: string }>;
+    diagnoses: Array<{ diseaseCategory?: string | null; toothFdi?: string | null; surfaces?: string[]; id: number; code: string | null; codeSystem?: string; name: string; note?: string | null; type: string }>;
     differentialDiagnosis: string | null | undefined;
     codeSystems: Array<{ value: string; label: string }>;
 }
@@ -83,13 +83,16 @@ export function DentalExaminationSummary({ id = 'dental-examination-summary', an
 
 interface GeneralExaminationSummaryProps extends SummaryProps {
     id?: string;
+    counseling?: boolean;
+    counselingReason?: string | null;
+    counselingObservation?: string | null;
     anamnesis: string | null | undefined;
     physicalExam: string | null | undefined;
     physicalSystems: Record<string, string>;
     bodyMap?: BodyMapData | null;
 }
 
-export function GeneralExaminationSummary({ id = 'general-examination-summary', anamnesis, physicalExam, physicalSystems, bodyMap, hasUnsavedChanges, onReview }: GeneralExaminationSummaryProps) {
+export function GeneralExaminationSummary({ id = 'general-examination-summary', counseling = false, counselingReason, counselingObservation, anamnesis, physicalExam, physicalSystems, bodyMap, hasUnsavedChanges, onReview }: GeneralExaminationSummaryProps) {
     const recordedSystems = Object.entries(physicalSystems)
         .map(([system, value]) => ({ system, value: normalizeClinicalAnswer(value) }))
         .filter(({ value }) => value !== null);
@@ -99,22 +102,25 @@ export function GeneralExaminationSummary({ id = 'general-examination-summary', 
     return (
         <WorkflowSummary
             collapsible
-            counts={findingCount || hasAnnotation ? <>{findingCount > 0 && <Badge>{findingCount} temuan dicatat</Badge>}{hasAnnotation && <Badge>Anotasi tersimpan</Badge>}</> : null}
-            description="Hasil pemeriksaan tersimpan pada kunjungan ini sebagai acuan penetapan diagnosis."
+            counts={!counseling && (findingCount || hasAnnotation) ? <>{findingCount > 0 && <Badge>{findingCount} temuan dicatat</Badge>}{hasAnnotation && <Badge>Anotasi tersimpan</Badge>}</> : null}
+            description={counseling ? 'Catatan konsultasi tersimpan sebagai acuan penetapan diagnosis.' : 'Hasil pemeriksaan tersimpan pada kunjungan ini sebagai acuan penetapan diagnosis.'}
             hasUnsavedChanges={hasUnsavedChanges}
             icon={Stethoscope}
             id={id}
             onReview={onReview}
-            reviewLabel="Tinjau pemeriksaan fisik"
-            title="Ringkasan pemeriksaan fisik"
+            reviewLabel={counseling ? 'Tinjau konsultasi' : 'Tinjau pemeriksaan fisik'}
+            title={counseling ? 'Ringkasan konsultasi' : 'Ringkasan pemeriksaan fisik'}
             unsavedMessage="Ada isian anamnesis atau pemeriksaan yang belum disimpan. Simpan di tab Anamnesis atau Pemeriksaan agar masuk ke ringkasan ini."
         >
-            {(normalizeClinicalAnswer(anamnesis) || normalizeClinicalAnswer(physicalExam)) && <dl className="grid gap-4 sm:grid-cols-2">
-                {normalizeClinicalAnswer(anamnesis) && <SummaryValue label="Keluhan utama" value={anamnesis} />}
-                {normalizeClinicalAnswer(physicalExam) && <SummaryValue label="Ringkasan pemeriksaan fisik" value={physicalExam} />}
+            {(normalizeClinicalAnswer(anamnesis) || normalizeClinicalAnswer(counseling ? counselingReason : physicalExam) || (counseling && normalizeClinicalAnswer(counselingObservation))) && <dl className="grid gap-4 sm:grid-cols-2">
+                {normalizeClinicalAnswer(anamnesis) && <SummaryValue label={counseling ? 'Tujuan konsultasi / keluhan utama' : 'Keluhan utama'} value={anamnesis} />}
+                {counseling ? <>
+                    {normalizeClinicalAnswer(counselingReason) && <SummaryValue label="Tujuan konsultasi dan pertimbangan klinis" value={counselingReason} />}
+                    {normalizeClinicalAnswer(counselingObservation) && <SummaryValue label="Kondisi yang teramati saat konsultasi" value={counselingObservation} />}
+                </> : normalizeClinicalAnswer(physicalExam) && <SummaryValue label="Ringkasan pemeriksaan fisik" value={physicalExam} />}
             </dl>}
-            {hasBodyMapContent(bodyMap) && <BodyExaminationRecord data={bodyMap} diagnosisSummary />}
-            {recordedSystems.length > 0 && <div className="space-y-3 border-t border-neutral-100 pt-4">
+            {!counseling && hasBodyMapContent(bodyMap) && <BodyExaminationRecord data={bodyMap} diagnosisSummary />}
+            {!counseling && recordedSystems.length > 0 && <div className="space-y-3 border-t border-neutral-100 pt-4">
                 <h3 className="text-sm font-semibold text-neutral-900">Temuan per sistem</h3>
                 <TableScroll className="rounded-xl border border-neutral-200">
                     <Table aria-label="Temuan pemeriksaan per sistem" className="min-w-[27rem] table-fixed">
@@ -126,7 +132,7 @@ export function GeneralExaminationSummary({ id = 'general-examination-summary', 
                     </Table>
                 </TableScroll>
             </div>}
-            {!normalizeClinicalAnswer(physicalExam) && !hasBodyMapContent(bodyMap) && recordedSystems.length === 0 && <Empty size="compact" title="Belum ada temuan fisik tersimpan" description="Catat temuan pada tab Pemeriksaan." />}
+            {counseling ? !normalizeClinicalAnswer(anamnesis) && !normalizeClinicalAnswer(counselingReason) && !normalizeClinicalAnswer(counselingObservation) && <Empty size="compact" title="Belum ada catatan konsultasi tersimpan" /> : !normalizeClinicalAnswer(physicalExam) && !hasBodyMapContent(bodyMap) && recordedSystems.length === 0 && <Empty size="compact" title="Belum ada temuan fisik tersimpan" description="Catat temuan pada tab Pemeriksaan." />}
         </WorkflowSummary>
     );
 }
@@ -164,6 +170,7 @@ export function DiagnosisSummary({ id = 'diagnosis-summary', diagnoses, differen
                                 </TableCell>
                                 <TableCell className="align-top whitespace-normal text-left font-medium [overflow-wrap:anywhere]">
                                     {diagnosis.name}
+                                    {diagnosis.diseaseCategory && <span className="mt-1 block text-xs font-normal text-neutral-600">Kategori penyakit: {diagnosis.diseaseCategory}</span>}
                                     {diagnosis.toothFdi && <span className="mt-1 block text-xs font-normal text-neutral-600">Gigi {diagnosis.toothFdi} · {dentalSurfaceLabel(diagnosis.surfaces ?? []) || 'Tanpa permukaan spesifik'}</span>}
                                 </TableCell>
                                 <TableCell className="align-top"><Badge variant={diagnosis.type === 'utama' ? 'examination' : 'default'}>{diagnosis.type === 'utama' ? 'Utama' : 'Tambahan'}</Badge></TableCell>

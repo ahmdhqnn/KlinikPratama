@@ -1,5 +1,6 @@
 import { SearchSelect } from '@/components/ui/search-select';
 import { MedicineQuantity } from '@/components/obat-langsung/medicine-quantity';
+import { MedicineInstruction } from '@/components/obat-langsung/medicine-instruction';
 import { DirectMedicinePatientPicker, type DirectMedicinePatient } from '@/components/obat-langsung/direct-medicine-patient-picker';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -131,14 +132,7 @@ export default function DirectDispensing({
                             </div>
 
                             <Field error={form.errors.aturan_pakai} htmlFor="direct-instruction" label="Aturan pakai" required>
-                                <Input
-                                    id="direct-instruction"
-                                    maxLength={255}
-                                    onChange={(event) => form.setData('aturan_pakai', event.target.value)}
-                                    placeholder="Dosis, frekuensi, dan waktu penggunaan"
-                                    required
-                                    value={form.data.aturan_pakai}
-                                />
+                                <MedicineInstruction id="direct-instruction" onChange={(value) => form.setData('aturan_pakai', value)} required unit={medicine?.unit} value={form.data.aturan_pakai} />
                             </Field>
 
                             <Field error={form.errors.dokter_id} htmlFor="direct-doctor" label="Dokter tujuan">

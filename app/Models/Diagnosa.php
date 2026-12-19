@@ -12,7 +12,7 @@ class Diagnosa extends Model
 
     protected $table = 'diagnosa';
 
-    protected $fillable = ['pemeriksaan_id', 'kode_icd10', 'code_system', 'code_release', 'nama_diagnosa', 'coding_display', 'keterangan', 'jenis', 'clinical_status', 'verification_status', 'onset_at', 'satusehat_condition_id', 'tooth_fdi', 'dental_region', 'surfaces', 'source_finding_code', 'coding_status', 'coding_unresolved_reason', 'coding_verified_by', 'coding_verified_at'];
+    protected $fillable = ['pemeriksaan_id', 'kode_icd10', 'code_system', 'code_release', 'nama_diagnosa', 'coding_display', 'keterangan', 'jenis', 'disease_category', 'disease_category_other', 'source_body_finding_id', 'source_body_finding_hash', 'clinical_status', 'verification_status', 'onset_at', 'satusehat_condition_id', 'tooth_fdi', 'dental_region', 'surfaces', 'source_finding_code', 'coding_status', 'coding_unresolved_reason', 'coding_verified_by', 'coding_verified_at'];
 
     protected function casts(): array
     {

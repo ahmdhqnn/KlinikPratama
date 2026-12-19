@@ -14,6 +14,7 @@ use App\Models\Pasien;
 use App\Models\Poliklinik;
 use App\Models\Tindakan;
 use App\Models\User;
+use App\VisitNurseAssignments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -182,7 +183,7 @@ class DentalEncounterEndToEndTest extends TestCase
 
         // Pemeriksaan dokter -> tindakan perawat -> farmasi
         $this->classifySyntheticProceduresAsNotRequiringConsent($kunjungan, $doctorUser);
-        $this->actingAs($doctorUser)->post("/pelayanan/pemeriksaan/{$kunjungan->id}/selesai", ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_dental_assessment' => true, 'screening_revision' => $kunjungan->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(\App\VisitNurseAssignments::class)->revision($kunjungan), 'signature_password' => 'password']);
+        $this->actingAs($doctorUser)->post("/pelayanan/pemeriksaan/{$kunjungan->id}/selesai", ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_dental_assessment' => true, 'screening_revision' => $kunjungan->fresh()->screening?->revisionToken(), 'nurse_assignment_revision' => app(VisitNurseAssignments::class)->revision($kunjungan), 'signature_password' => 'password']);
         $kunjungan->refresh();
         $this->assertSame('tindakan', $kunjungan->status);
         $this->assertEquals(5, $supply->fresh()->stok);

@@ -32,7 +32,8 @@ export function VisitNursePanel({ visitId, clinicType, assignments = [], candida
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        form.put(`/pelayanan/kunjungan/${visitId}/perawat`, { preserveScroll: true });
+        if (!form.isDirty || form.processing) return;
+        form.put(`/pelayanan/kunjungan/${visitId}/perawat`, { preserveScroll: true, onSuccess: () => form.setDefaults() });
     }
 
     return <details aria-label="Perawat pendamping kunjungan" className="visit-nurse-panel group/disclosure min-w-0 rounded-xl bg-neutral-50" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
@@ -58,7 +59,7 @@ export function VisitNursePanel({ visitId, clinicType, assignments = [], candida
                 </Select>
             </Field>
             {form.errors.nurse_assignment_revision && <p className="text-sm text-red-700 sm:col-span-2" role="alert">{form.errors.nurse_assignment_revision}</p>}
-            {canEdit && <div className="flex justify-end sm:col-span-2"><Button disabled={form.processing} size="sm" type="submit">{form.processing ? 'Menyimpan…' : 'Simpan penugasan'}</Button></div>}
+            {canEdit && <div className="flex justify-end sm:col-span-2"><Button disabled={form.processing || !form.isDirty} size="sm" type="submit">{form.processing ? 'Menyimpan…' : 'Simpan penugasan'}</Button></div>}
         </form>
         </div>
     </details>;

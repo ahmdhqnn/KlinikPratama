@@ -98,6 +98,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertArrayNotHasKey('gigi_ohis', $defaults);
         $this->assertFalse($defaults['dokter_soap_tab']);
         $this->assertTrue($defaults['dokter_repeat_vitals']);
+        $this->assertFalse($defaults['perawat_catatan_pengkajian']);
 
         // Legacy stored values safely map to the streamlined options
         $legacyResolved = ClinicalWorkflowSettings::resolve([
@@ -144,6 +145,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
                 'dokter_soap_tab' => true,
                 'dokter_repeat_vitals' => false,
                 'dokter_acuan_perawat_terbuka' => true,
+                'perawat_catatan_pengkajian' => true,
             ],
         ];
 
@@ -169,6 +171,7 @@ class ClinicalWorkflowSettingsTest extends TestCase
         $this->assertTrue($saved['dokter_soap_tab']);
         $this->assertFalse($saved['dokter_repeat_vitals']);
         $this->assertTrue($saved['dokter_acuan_perawat_terbuka']);
+        $this->assertTrue($saved['perawat_catatan_pengkajian']);
 
         // Admin can also disable ROS and dental mucosa observation for both nurse and doctor
         $disablePayload = $payload;

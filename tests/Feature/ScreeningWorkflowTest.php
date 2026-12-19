@@ -98,6 +98,25 @@ class ScreeningWorkflowTest extends TestCase
         $this->assertSame('screening', $visit->fresh()->status);
     }
 
+    public function test_general_screening_accepts_missing_pulse_respiration_and_oxygen_saturation(): void
+    {
+        [$nurse, $visit] = $this->context();
+        $payload = $this->payload();
+        unset($payload['nadi'], $payload['respirasi'], $payload['spo2']);
+
+        $this->actingAs($nurse)->beginNursingAssessment($visit)
+            ->post(route('pelayanan.screening.store', $visit), $payload)
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('screening', [
+            'kunjungan_id' => $visit->id,
+            'nadi' => null,
+            'respirasi' => null,
+            'spo2' => null,
+        ]);
+        $this->assertSame('pemeriksaan', $visit->fresh()->status);
+    }
+
     public function test_urgent_handoff_requires_explicit_red_triage_when_red_flags_are_present(): void
     {
         [$nurse, $visit] = $this->context();
@@ -331,6 +350,30 @@ class ScreeningWorkflowTest extends TestCase
         $this->post(route('pelayanan.screening.store', $visit), ['petugas_id' => $staff->id, 'tindakan' => 'draf'])->assertForbidden();
         $this->assertDatabaseCount('screening', 0);
 
+    }
+
+    #[TestWith([null, false])]
+    #[TestWith(['Tidak ada alergi', false])]
+    #[TestWith(['Penisilin', true])]
+    public function test_draft_then_submit_compares_allergy_with_history_before_the_visit(?string $history, bool $needsVerification): void
+    {
+        [$nurse, $visit] = $this->context();
+        $visit->pasien->update(['riwayat_alergi' => $history]);
+        $payload = [...$this->payload(), 'status_alergi' => 'tidak_ada', 'alergi_verifikasi' => null, 'nadi' => null, 'respirasi' => null];
+
+        $this->actingAs($nurse)->beginNursingAssessment($visit)->post(route('pelayanan.screening.store', $visit), [...$payload, 'tindakan' => 'draf'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.screening.store', $visit), $payload)->assertSessionHasNoErrors();
+
+        $screening = $visit->fresh()->screening;
+        if ($needsVerification) {
+            $this->assertStringContainsString($history, $screening->alergi_verifikasi);
+            $this->assertSame($history, $visit->pasien->fresh()->riwayat_alergi);
+        } else {
+            $this->assertNull($screening->alergi_verifikasi);
+            $this->assertSame('Tidak ada riwayat alergi menurut pasien', $visit->pasien->fresh()->riwayat_alergi);
+        }
+        $this->assertSame('Tekanan darah dan suhu tercatat', $screening->handoverSummary()['Status pengukuran TTV']);
     }
 
     /** @return array{User, Kunjungan, Nakes} */

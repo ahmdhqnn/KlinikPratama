@@ -83,8 +83,8 @@ const nurseOptionalOptions: Array<[NurseOptionalAssignment, string]> = [
 ];
 
 const anthropometryOptions: Array<[AnthropometryMode, string]> = [
-    ['ringkas', 'Tampil di mode Ringkas & Lengkap'],
-    ['lengkap', 'Hanya tampil di mode Lengkap'],
+    ['ringkas', 'Tampil langsung'],
+    ['lengkap', 'Tampilkan saat diperlukan'],
 ];
 
 export default function ClinicSettings({ initialTab = 'profil', setting, clinicalWorkflow, sessionIdle, backupStatus, clinicQuotas, satusehatReadiness = [] }: Props) {
@@ -509,6 +509,18 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                             <option value="pendaftaran">Staf pendaftaran</option>
                                         </Select>
                                     </WorkflowSettingRow>
+                                    <WorkflowSettingRow
+                                        badge="Default: Nonaktif"
+                                        description="Menampilkan catatan bebas pada pengkajian perawat kedua poli. Bila TTV belum dapat diukur atau sudah ada catatan, isian tetap tampil agar alasan dan catatan lama dapat ditinjau."
+                                        error={wfErrors['clinical_workflow.perawat_catatan_pengkajian']}
+                                        htmlFor="wf-perawat-catatan-pengkajian"
+                                        title="Catatan pengkajian perawat"
+                                    >
+                                        <Select id="wf-perawat-catatan-pengkajian" value={workflowForm.data.clinical_workflow.perawat_catatan_pengkajian ? '1' : '0'} onChange={event => updateWorkflowKey('perawat_catatan_pengkajian', event.target.value === '1')}>
+                                            <option value="0">Nonaktif (tampil saat diperlukan)</option>
+                                            <option value="1">Aktif (selalu tampil)</option>
+                                        </Select>
+                                    </WorkflowSettingRow>
                                 </CardContent>
                             </Card>
 
@@ -579,8 +591,8 @@ export default function ClinicSettings({ initialTab = 'profil', setting, clinica
                                     </WorkflowSettingRow>
 
                                     <WorkflowSettingRow
-                                        badge="Default: Ringkas & Lengkap"
-                                        description="Berat badan, tinggi badan, lingkar perut, dan perhitungan Indeks Massa Tubuh (IMT) otomatis."
+                                        badge="Default: Tampil langsung"
+                                        description="Berat badan, tinggi badan, lingkar perut, dan IMT tetap tersedia dalam satu form pengkajian. Pilihan saat diperlukan menampilkan tombol untuk membuka pengukuran tubuh."
                                         error={wfErrors['clinical_workflow.umum_anthropometry_mode']}
                                         htmlFor="wf-umum-anthropometry"
                                         title="Tampilan antropometri perawat"

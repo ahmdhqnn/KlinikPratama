@@ -7,6 +7,8 @@ use App\ClinicScopeResolver;
 use App\DateRangeFilter;
 use App\Exports\KunjunganExport;
 use App\Exports\OperationalReportExport;
+use App\Exports\SelectedColumnsExport;
+use App\InventoryExportColumns;
 use App\Models\Kunjungan;
 use App\Models\LayananPoli;
 use App\Models\Nakes;
@@ -58,7 +60,8 @@ class LaporanController extends Controller
                 'name' => $doctor->nama,
             ])->values(),
             'clinicServices' => LayananPoli::query()->when($clinicId !== null, fn ($query) => $query->where('poliklinik_id', $clinicId))->ordered()->get(['id', 'poliklinik_id', 'nama'])->map(fn (LayananPoli $service): array => ['id' => $service->id, 'clinicId' => $service->poliklinik_id, 'name' => $service->nama])->values(),
-            'exportUrl' => route('laporan.kunjungan.export', [...$filters, 'dari' => $dari, 'sampai' => $sampai]),
+            'exportUrl' => route('laporan.daftar-kunjungan.export', [...$filters, 'dari' => $dari, 'sampai' => $sampai]),
+            'exportColumns' => SelectedColumnsExport::options((new KunjunganExport)->headings()),
             'stats' => ['total' => $totalKunjungan, 'completed' => $totalCompleted, 'verified' => $totalVerified],
             'visits' => $this->pagination($kunjungan, fn (Kunjungan $visit): array => [
                 'id' => $visit->id,
@@ -119,27 +122,23 @@ class LaporanController extends Controller
         $filters = array_intersect_key((new VisitQueryService)->filters($request), array_flip(['poliklinik_id', 'layanan_poli_id', 'dokter_id', 'status', 'search']));
         $audit->record($request, 'visit_report.export', metadata: ['from' => $from, 'to' => $to, ...$filters]);
 
-        return Excel::download(
-            new KunjunganExport($from, $to, $filters['poliklinik_id'] ?? null, $filters['status'] ?? null, $filters['search'] ?? null, doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null, serviceId: isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : null),
-            'laporan-kunjungan-'.date('Y-m-d').'.xlsx'
-        );
+        $report = new KunjunganExport($from, $to, $filters['poliklinik_id'] ?? null, $filters['status'] ?? null, $filters['search'] ?? null, doctorId: isset($filters['dokter_id']) ? (int) $filters['dokter_id'] : null, serviceId: isset($filters['layanan_poli_id']) ? (int) $filters['layanan_poli_id'] : null);
+        $columns = SelectedColumnsExport::indexesFromRequest($request, $report->headings());
+
+        return Excel::download($columns === null ? $report : new SelectedColumnsExport($report, $columns), 'laporan-kunjungan-'.date('Y-m-d').'.xlsx');
     }
 
     public function exportStok(Request $request, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
+        $columns = InventoryExportColumns::fromRequest($request);
         $filters = $this->stockFilters($request);
         $depoId = $this->stockDepoId($request);
-        $audit->record($request, 'inventory_report.export', metadata: $filters);
+        $audit->record($request, 'inventory_report.export', metadata: [...$filters, 'kolom' => $columns]);
 
         return Excel::download(new OperationalReportExport(
             $this->stockQuery($filters),
-            ['Kode', 'Nama item', 'Jenis', 'Satuan', 'Stok fisik', 'Stok layak pakai', 'Stok minimum', 'Status', 'Kedaluwarsa terdekat'],
-            fn (Obat $item): array => [
-                $item->kode, $item->nama, strtoupper($item->jenis), $item->satuan_kecil,
-                $depoId !== null ? (float) $item->depo_stock : (float) $item->stok, (float) $item->usable_stock, (float) $item->stok_minimum,
-                (float) $item->usable_stock <= 0 ? 'Habis' : ((float) $item->usable_stock <= (float) $item->stok_minimum ? 'Kritis' : 'Aman'),
-                $item->next_expiry,
-            ],
+            InventoryExportColumns::headings($columns),
+            fn (Obat $item): array => InventoryExportColumns::row($item, $depoId, $columns),
         ), 'laporan-stok-'.today()->toDateString().'.xlsx');
     }
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ClinicalTerminology;
+use App\Models\Icd10;
 use App\Models\Poliklinik;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +16,25 @@ use ZipArchive;
 class ClinicalTerminologyImportTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_search_only_offers_legacy_codes_when_no_active_who_catalog_exists(bool $activeCatalog): void
+    {
+        Icd10::create(['kode' => 'J06.9', 'nama' => 'Legacy diagnosis']);
+        ClinicalTerminology::create([
+            'code_system' => 'icd10_who', 'code_type' => 'diagnosis', 'release' => 'UAT',
+            'code' => 'I10', 'display' => 'Hypertension', 'is_active' => $activeCatalog,
+        ]);
+        $doctor = User::factory()->create(['role' => 'dokter', 'is_active' => true]);
+        $response = $this->actingAs($doctor)->get(route('pelayanan.icd10.search', ['q' => 'J06.9', 'code_system' => 'icd10_who']))
+            ->assertOk();
+        if ($activeCatalog) {
+            $response->assertExactJson([]);
+        } else {
+            $response->assertJsonCount(1)->assertJsonPath('0.kode', 'J06.9')->assertJsonPath('0.release', '');
+        }
+    }
 
     public function test_super_admin_can_import_a_standard_header_csv_and_codes_are_searchable_by_system(): void
     {

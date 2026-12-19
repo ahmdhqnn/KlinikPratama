@@ -32,7 +32,8 @@ class NurseAssessmentReportTest extends TestCase
             }
             $this->actingAs($user)->get(route('perawat.laporan-pengkajian', ['poliklinik_id' => 999]))->assertSessionHasErrors('poliklinik_id');
             $this->get(route('perawat.laporan-pengkajian'))->assertInertia(fn (Assert $page) => $page
-                ->component('pelayanan/screening/history')->where('isReport', true)
+                ->component('pelayanan/screening/history')->where('isReport', true)->where('isNurse', true)
+                ->where('exportColumns.0.label', 'Tanggal Kunjungan')->where('exportColumns.11.label', 'Prioritas')
                 ->where('screenings.total', 1)->where('screenings.data.0.staff', $type)
                 ->missing('screenings.data.0.complaint')->missing('screenings.data.0.dentalPainLocation'));
             $this->get(route('pelayanan.screening.index'))->assertInertia(fn (Assert $page) => $page

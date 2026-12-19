@@ -42,7 +42,8 @@ class NurseQueueBadgeTest extends TestCase
         };
         $waiting = $visit('OWN-WAIT', $clinic, 'menunggu', today()->toDateString());
         $visit('OLD-WAIT', $clinic, 'menunggu', today()->subDay()->toDateString());
-        $visit('OWN-PROGRESS', $clinic, 'screening', today()->toDateString());
+        $progress = $visit('OWN-PROGRESS', $clinic, 'screening', today()->toDateString());
+        Screening::create(['kunjungan_id' => $progress->id, 'started_at' => now()]);
         $submitted = $visit('OWN-SUBMITTED', $clinic, 'screening', today()->toDateString());
         Screening::create(['kunjungan_id' => $submitted->id, 'submitted_at' => now()]);
         $visit('OTHER-WAIT', $otherClinic, 'menunggu', today()->toDateString());
@@ -62,6 +63,10 @@ class NurseQueueBadgeTest extends TestCase
         $this->actingAs($user)->get(route('perawat.dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('adminQueues', null)
             ->where('nurseQueues.assessment', 3)->where('nurseQueues.treatments', 1)
+            ->has('nurseQueues.notifications', 3)
+            ->where('nurseQueues.notifications.0.url', route('pelayanan.screening.show', $progress))
+            ->where('nurseQueues.notifications.1.key', 'assessment:'.$waiting->id)
+            ->where('nurseQueues.notifications.1.url', route('pelayanan.screening.index', ['search' => $waiting->no_kunjungan]))
             ->where('stats.menunggu_ttv', 3)->where('stats.menunggu_tindakan', 1)
             ->where('stats.triase_darurat', 1)
             ->where('visits.total', 4)->has('visits.data', 3)->where('visits.lastPage', 2)
@@ -86,6 +91,7 @@ class NurseQueueBadgeTest extends TestCase
         $this->actingAs($user);
         $this->get(route('perawat.dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('nurseQueues.assessment', 2)->where('nurseQueues.treatments', 0)
+            ->has('nurseQueues.notifications', 2)
             ->where('stats.menunggu_ttv', 2)->where('stats.menunggu_tindakan', 0)
             ->where('stats.triase_darurat', 0)
             ->where('visits.total', 4)

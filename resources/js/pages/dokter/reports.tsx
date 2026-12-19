@@ -1,4 +1,5 @@
 import { Pagination, type PaginationData } from '@/components/dashboard/pagination';
+import { ExportColumnPicker, exportUrlWithColumns, type ExportColumn } from '@/components/reports/export-column-picker';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { VisitActionButtons } from '@/components/dashboard/visit-action-buttons';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +44,7 @@ interface Props {
     stats: { total: number; secondary: number; tertiary: number; related: number };
     rows: PaginationData & { data: ReportRow[] };
     exportUrl: string;
+    exportColumns: ExportColumn[];
 }
 
 const reportDetails: Record<ReportType, { title: string; description: string; icon: typeof ClipboardCheck; empty: string }> = {
@@ -50,7 +52,8 @@ const reportDetails: Record<ReportType, { title: string; description: string; ic
     obat: { title: 'Laporan obat', description: 'Obat yang diresepkan pada pemeriksaan dokter.', icon: Pill, empty: 'Belum ada obat yang diresepkan pada periode ini.' },
 };
 
-export default function DoctorReports({ type, baseUrl = `/dokter/laporan/${type}`, isAdmin = false, clinics = [], filters, stats, rows, exportUrl }: Props) {
+export default function DoctorReports({ type, baseUrl = `/dokter/laporan/${type}`, isAdmin = false, clinics = [], filters, stats, rows, exportUrl, exportColumns }: Props) {
+    const [selectedColumns, setSelectedColumns] = useState(exportColumns?.map((column) => column.key) ?? []);
     const [values, setValues] = useState({
         ...filters,
         status: filters.status ?? '',
@@ -80,8 +83,8 @@ export default function DoctorReports({ type, baseUrl = `/dokter/laporan/${type}
                     <StatCard label={type === 'tindakan' ? 'Tindakan selesai' : 'Resep luar'} value={stats.tertiary} description={type === 'tindakan' ? 'Sudah dilaksanakan' : 'Obat ditebus di luar klinik'} icon={<ClipboardCheck className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                     <StatCard label={type === 'tindakan' ? 'Kunjungan terkait' : 'Resep terkait'} value={stats.related} description="Sesuai filter laporan" icon={<UsersRound className="size-5" />} iconClassName="bg-neutral-100 text-neutral-700" />
                 </section>
-                <FilterPanel actions={<Button asChild size="sm" variant="secondary"><a href={exportUrl}><Download className="size-4" />Ekspor Excel</a></Button>}>
-                    <form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${isAdmin && clinics.length > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={applyFilters}>
+                <FilterPanel actions={<Button asChild size="sm" variant="secondary"><a href={exportUrlWithColumns(exportUrl, selectedColumns)}><Download className="size-4" />Ekspor Excel</a></Button>}>
+                    <div className="space-y-4"><form className={`grid min-w-0 gap-4 sm:grid-cols-2 ${isAdmin && clinics.length > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} onSubmit={applyFilters}>
                         <Field htmlFor="doctor-report-search" label="Cari pasien atau catatan"><Input id="doctor-report-search" onChange={(event) => setValues({ ...values, search: event.target.value })} placeholder="Nama, No. RM, No. kunjungan, atau catatan" value={values.search} /></Field>
                         <Field htmlFor="doctor-report-period" label="Periode kunjungan"><DateRangePicker from={values.dari} id="doctor-report-period" onChange={(range) => setValues({ ...values, dari: range.from, sampai: range.to })} to={values.sampai} /></Field>
                         {isAdmin && clinics.length > 0 && (
@@ -110,8 +113,8 @@ export default function DoctorReports({ type, baseUrl = `/dokter/laporan/${type}
                                 )}
                             </Select>
                         </Field>
-                        <FilterSubmit />
-                    </form>
+                        <FilterSubmit actions={<ExportColumnPicker columns={exportColumns} onChange={setSelectedColumns} selected={selectedColumns} />} />
+                    </form></div>
                 </FilterPanel>
                 <Card className="overflow-hidden">
                     <CardHeader className="border-b border-neutral-100">

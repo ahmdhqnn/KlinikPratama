@@ -1,6 +1,7 @@
 import { type PaginationData } from '@/components/dashboard/pagination';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DirectMedicineStatusBadge, directMedicineStatusLabels } from '@/components/obat-langsung/direct-medicine-status-badge';
+import { MedicineInstruction } from '@/components/obat-langsung/medicine-instruction';
 import { ServiceReportLinks } from '@/components/reports/service-report-links';
 import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
@@ -327,11 +328,7 @@ export default function DoctorDirectMedicineIndex({
                                                 />
                                             </Field>
                                             <Field error={verify.errors.aturan_pakai} htmlFor="verify-instruction" label="Aturan pakai">
-                                                <Input
-                                                    id="verify-instruction"
-                                                    onChange={(event) => verify.setData('aturan_pakai', event.target.value)}
-                                                    value={verify.data.aturan_pakai}
-                                                />
+                                                <MedicineInstruction id="verify-instruction" onChange={(value) => verify.setData('aturan_pakai', value)} unit={verifying?.unit} value={verify.data.aturan_pakai} />
                                             </Field>
                                         </div>
                                         <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4">

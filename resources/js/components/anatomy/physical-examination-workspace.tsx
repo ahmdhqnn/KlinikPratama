@@ -4,7 +4,7 @@ import { Pagination } from '@/components/dashboard/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table';
 import { paginateItems } from '@/lib/client-pagination';
 import { useEffect, useState } from 'react';
-import { MapPin, Pencil, Plus, RotateCcw, Wind, ZoomIn } from 'lucide-react';
+import { ChevronDown, MapPin, Pencil, Plus, RotateCcw, ZoomIn } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { confirmAction } from '@/components/ui/confirm-dialog';
 import { ActionButton } from '@/components/ui/action-button';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import { generalFindingOptions } from '@/lib/general-finding-options';
 import { bodyLocations, matchesExamLocation, detailedExamLocations, emptyBodyFinding, hasBodyFindingDraft, organLocations, type BodyFindingDraft, type BodyLocation, type BodyView } from '@/lib/body-examination';
 import { HumanBodyModel } from './human-body-model';
 import { BodyAnnotationEditor } from './body-annotation';
@@ -60,7 +61,7 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
     const annotationNote = autoAnnotation
         ? examinationAnnotationNote(selected?.label ?? draft.locationLabel, draft.finding)
         : draft.annotationNote ?? '';
-    const preview = createRecordedFinding({ ...draft, annotationNote }, mode, view, model, editingId ?? '', compact ? 'quick' : tab);
+    const preview = createRecordedFinding({ ...draft, annotationNote }, mode, view, model, editingId ?? '', compact ? 'quick' : tab, Boolean(editingId));
     const existingFinding = bodyMap.findings.find((finding) => finding.id === editingId);
     const findingChanged = Boolean(preview.finding && (!existingFinding || (preview.finding.annotationNote ?? '') !== (existingFinding.annotationNote ?? '') || Object.entries(preview.finding).some(([key, value]) => value !== (key === 'entryMode' ? existingFinding.entryMode ?? 'interactive' : existingFinding[key as keyof RecordedBodyFinding] ?? (key === 'pain' ? null : '')))));
     const pending = editingId ? findingChanged || !preview.finding : hasBodyFindingDraft(draft);
@@ -85,15 +86,21 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         if (pending) confirmAction('Kosongkan isian temuan yang belum ditambahkan dan pindah cara pemeriksaan?', apply, 'Pindah pemeriksaan');
         else apply();
     }
+    function changeMapMode(next: 'organs' | 'body'): void {
+        if (disabled || next === mode) return;
+        const apply = () => { resetDraft(); setMode(next); setView('front'); };
+        if (pending) confirmAction('Kosongkan isian temuan yang belum ditambahkan dan ganti tampilan peta?', apply, 'Ganti tampilan');
+        else apply();
+    }
     function changeCompact(next: boolean): void {
         if (disabled || next === compact) return;
         const apply = () => {
             setCompact(next); setError('');
-            if (next) onDraftChange({ ...draft, side: selected?.side ?? '', detail: '', pain: '' });
+            if (next) onDraftChange({ ...draft, side: selected?.side ?? '', detail: '', method: '', methodDetail: '', pain: '' });
             else if (draft.locationId === 'general') onDraftChange({ ...draft, locationId: '', locationLabel: '' });
         };
-        const hasDetails = Boolean(draft.detail || (draft.side && draft.side !== selected?.side) || draft.pain !== '');
-        if (next && hasDetails) confirmAction('Gunakan isian ringkas dan kosongkan rincian lokasi serta nyeri pada isian ini? Lokasi pada peta, teks temuan, dan catatan lama tetap tersedia.', apply, 'Gunakan isian ringkas');
+        const hasDetails = Boolean(draft.detail || draft.method || draft.methodDetail || (draft.side && draft.side !== selected?.side) || draft.pain !== '');
+        if (next && hasDetails) confirmAction('Gunakan isian ringkas dan kosongkan rincian lokasi, metode, serta nyeri pada isian ini? Lokasi pada peta, keluhan lokal, teks temuan, dan catatan lama tetap tersedia.', apply, 'Gunakan isian ringkas');
         else apply();
     }
     function chooseLocation(location: BodyLocation | null, nextMode = mode, nextView = view, toggle = false): void {
@@ -109,7 +116,7 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
     }
     function locationChanged(id: string): void {
         const detail = detailedExamLocations.find(item => item.id === id);
-        if (detail) { chooseLocation({ ...detail, id: 'other', x: 0, y: 0, width: 0, height: 0 }, 'body', 'front'); return; }
+        if (detail) { chooseLocation(detail, 'body', 'front'); return; }
         if (id === 'other') {
             chooseLocation({ id: 'other', label: '', category: 'Lainnya', x: 0, y: 0, width: 0, height: 0 }, mode, view);
             return;
@@ -125,12 +132,7 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         if (editingId && !bodyMap.findings.some((finding) => finding.id === editingId)) { setError('Temuan ini sudah tidak tersedia. Salin isian sebelum membuka atau menambahkan temuan lain.'); return; }
         if (preview.error) { setError(preview.error); return; }
         if (!canApplyFinding || !onBodyMapChange || !preview.finding) return;
-        const previous = bodyMap.findings.find((item) => item.id === editingId);
-        const finding = {
-            ...preview.finding,
-            id: editingId ?? crypto.randomUUID(),
-            ...(previous ? { method: previous.method, methodDetail: previous.methodDetail, symptom: previous.symptom } : {}),
-        };
+        const finding = { ...preview.finding, id: editingId ?? crypto.randomUUID() };
         const label = editingId || legacySystem ? 'Perbarui temuan' : 'Tambahkan temuan';
         confirmAction(`${label} ini ke draf pemeriksaan? Simpan formulir setelah semua temuan ditambahkan.`, () => {
             onBodyMapChange({ ...bodyMap, findings: editingId ? bodyMap.findings.map((item) => item.id === editingId ? finding : item) : [...bodyMap.findings, finding] });
@@ -157,7 +159,7 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
             { label: 'Area rinci dan keluhan umum', locations: detailedExamLocations },
         ].map(group => ({ ...group, locations: group.locations.filter(item => item.id === current || matchesExamLocation(item, query)) }));
         return <div className="space-y-3">
-            <Field htmlFor={inputId('body-location-search')} label="Cari lokasi pemeriksaan"><Input id={inputId('body-location-search')} type="search" disabled={disabled} value={locationSearch} onChange={event => setLocationSearch(event.target.value)} placeholder="Cari lokasi atau keluhan: mata, batuk, BAK, gatal, atau demam" /></Field>
+            <Field htmlFor={inputId('body-location-search')} label="Cari lokasi atau sistem pemeriksaan"><Input id={inputId('body-location-search')} type="search" disabled={disabled} value={locationSearch} onChange={event => setLocationSearch(event.target.value)} placeholder="Contoh: jantung, pembuluh darah, reproduksi, atau hematologi" /></Field>
             <Field htmlFor={inputId('body-location')} label="Lokasi pemeriksaan">
                 <Select id={inputId('body-location')} value={current} disabled={disabled} onChange={event => locationChanged(event.target.value)}>
                     <option value="">Pilih lokasi pemeriksaan</option>
@@ -170,9 +172,9 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
         </div>;
     }
     function renderFindingForm() {
-        return <section className="min-w-0 space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-5 xl:min-h-[48rem]" aria-label={compact ? 'Input pemeriksaan ringkas' : 'Input temuan lokasi tubuh'}>
-            <div className="flex items-center gap-3"><span aria-label={selected?.id === 'lungs' ? 'Sistem Respirasi' : 'Lokasi pemeriksaan'} role="img" className="rounded-xl bg-neutral-100 p-3 text-neutral-700">{selected?.id === 'lungs' ? <Wind className="size-5" /> : <MapPin className="size-5" />}</span><div className="min-w-0"><h3 className="font-semibold text-neutral-950">{selected?.label || draft.locationLabel || (compact ? 'Pemeriksaan fisik' : 'Pilih lokasi pemeriksaan')}</h3><p className="text-sm text-neutral-500">Catat temuan sesuai hasil pemeriksaan.</p></div></div>
-            {!compact && renderLocationPicker()}
+        return <section className="min-w-0 h-full space-y-3 rounded-xl border border-neutral-200 p-4" aria-label={compact ? 'Input pemeriksaan ringkas' : 'Input temuan lokasi tubuh'}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-neutral-950">{selected?.label || draft.locationLabel || 'Temuan pemeriksaan'}</h3><label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-neutral-800" htmlFor={inputId('body-compact')}><Checkbox id={inputId('body-compact')} checked={compact} disabled={disabled} onCheckedChange={(checked) => changeCompact(checked === true)} />Isian ringkas</label></div>
+            {compact ? <details className="group/disclosure rounded-lg border border-neutral-200 p-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">Cari lokasi spesifik <ChevronDown className="size-4 text-neutral-500 transition-transform group-open/disclosure:rotate-180" /></summary><div className="mt-3">{renderLocationPicker()}</div></details> : renderLocationPicker()}
             {!compact && <>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field htmlFor={inputId('body-side')} label="Sisi pemeriksaan"><Select id={inputId('body-side')} value={draft.side} disabled={disabled || Boolean(selected?.side)} onChange={(event) => update('side', event.target.value)}><option value="">Belum ditentukan</option><option value="kanan">Kanan</option><option value="kiri">Kiri</option><option value="bilateral">Bilateral</option><option value="garis tengah">Garis tengah</option></Select></Field>
@@ -180,44 +182,44 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field htmlFor={inputId('body-pain')} label="Skala nyeri (0-10)"><Input id={inputId('body-pain')} type="number" min="0" max="10" step="1" disabled={disabled} value={draft.pain} onChange={(event) => update('pain', event.target.value)} placeholder="Jika dinilai" /></Field>
+                    <Field htmlFor={inputId('body-method')} label="Metode pemeriksaan"><Select id={inputId('body-method')} disabled={disabled} value={draft.method} onChange={(event) => update('method', event.target.value)}><option value="">Belum dicatat</option>{['Inspeksi', 'Palpasi', 'Perkusi', 'Auskultasi', 'Rentang gerak', 'Pemeriksaan neurologis', 'Lainnya'].map((method) => <option key={method} value={method}>{method}</option>)}</Select></Field>
                 </div>
+                {draft.method === 'Lainnya' && <Field htmlFor={inputId('body-method-detail')} label="Metode pemeriksaan lainnya"><Input id={inputId('body-method-detail')} maxLength={250} disabled={disabled} value={draft.methodDetail ?? ''} onChange={(event) => update('methodDetail', event.target.value)} placeholder="Tuliskan metode yang digunakan" /></Field>}
+                <Field htmlFor={inputId('body-local-symptom')} label="Keluhan lokal pasien"><Textarea id={inputId('body-local-symptom')} maxLength={500} rows={2} disabled={disabled} value={draft.symptom} onChange={(event) => update('symptom', event.target.value)} placeholder="Keluhan di lokasi ini menurut pasien, bila ditanyakan" /></Field>
             </>}
-            {(compact || tab === 'manual' || draft.annotationNote || existingFinding?.annotationNote) && <Field htmlFor={inputId('body-annotation-note')} label="Keterangan anotasi"><Textarea id={inputId('body-annotation-note')} rows={3} maxLength={2000} disabled={disabled} value={annotationNote} onChange={(event) => update('annotationNote', event.target.value)} placeholder="Jelaskan tanda pada gambar atau catatan tambahan untuk temuan ini" /></Field>}
-            <ClinicalFindingSigns label="Opsi temuan pemeriksaan" value={draft.finding} onChange={value => update('finding', value)} suggestions={draft.category === 'Abdomen' ? ['Nyeri tekan', 'Defensif muskular', 'Organomegali', 'Massa abnormal'] : draft.category === 'Thorax' ? ['Wheezing', 'Ronki', 'Retraksi', 'Nyeri tekan'] : ['Nyeri tekan', 'Pembengkakan', 'Kemerahan', 'Keterbatasan gerak']} disabled={disabled} />
-            <Field htmlFor={inputId('body-objective-finding')} label="Temuan pemeriksaan" error={error || undefined}><Textarea id={inputId('body-objective-finding')} disabled={disabled} maxLength={3000} rows={compact ? 5 : 4} value={draft.finding} onChange={(event) => update('finding', event.target.value)} placeholder="Tuliskan hasil pemeriksaan yang dinilai" /></Field>
+            {compact && draft.symptom.trim() && <p className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">Keluhan lokal yang sudah dicatat: {draft.symptom} <span className="block">Gunakan isian rinci untuk mengubahnya.</span></p>}
+            <Field htmlFor={inputId('body-objective-finding')} label="Temuan pemeriksaan" error={error || undefined}><Textarea id={inputId('body-objective-finding')} disabled={disabled} maxLength={3000} rows={3} value={draft.finding} onChange={(event) => update('finding', event.target.value)} placeholder="Tuliskan hasil pemeriksaan yang dinilai" /></Field>
+            <details className="group/disclosure rounded-lg border border-neutral-200 p-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">Pilihan temuan cepat <ChevronDown className="size-4 text-neutral-500 transition-transform group-open/disclosure:rotate-180" /></summary><div className="mt-3"><ClinicalFindingSigns label={`Opsi temuan pemeriksaan${selected?.label || draft.locationLabel ? ` - ${selected?.label ?? draft.locationLabel}` : ''}`} value={draft.finding} onChange={value => update('finding', value)} suggestions={generalFindingOptions(draft.locationId, draft.category)} disabled={disabled} /></div></details>
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-neutral-200 pt-4">
                 {!editingId && bodyMap.findings.length >= 60 && <p role="alert" className="text-sm text-red-600">Maksimal 60 temuan lokasi per pemeriksaan.</p>}
                 <Button disabled={disabled || (!pending && !draft.locationId)} type="button" variant="secondary" onClick={() => pending ? confirmAction('Kosongkan isian temuan yang belum ditambahkan?', resetDraft, 'Kosongkan isian') : resetDraft()}><RotateCcw className="size-4" />Kosongkan</Button>
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-neutral-800" htmlFor={inputId('body-compact')}><Checkbox id={inputId('body-compact')} checked={compact} disabled={disabled} onCheckedChange={(checked) => changeCompact(checked === true)} />Isian ringkas</label>
                 <Button disabled={disabled || (!pending && !canApplyFinding) || (!editingId && bodyMap.findings.length >= 60)} type="button" onClick={applyFinding}><Plus className="size-4" />{editingId || legacySystem ? 'Perbarui temuan' : 'Tambahkan temuan'}</Button>
             </div>
         </section>;
     }
 
-    return <section className="min-w-0 space-y-5" aria-label="Diagram anatomi dan lokasi keluhan">
-        <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-5 shrink-0 text-neutral-600" />Diagram anatomi dan lokasi keluhan</h3>
-            <p className="mt-1 text-sm text-neutral-500">Periksa area sesuai keluhan dan indikasi. Pilih organ, lokasi tubuh, area rinci, atau keluhan umum; tambahkan hanya temuan yang benar-benar diperiksa.</p>
-        </div>
-        <div className="min-w-0 space-y-5">
+    return <section className="min-w-0 space-y-4" aria-label="Diagram anatomi dan lokasi keluhan">
+        <div className="min-w-0 space-y-4">
             {errors.body_map && <p role="alert" className="text-sm text-red-600">{errors.body_map}</p>}
             <Tabs value={tab} onValueChange={(value) => changeTab(value as 'interactive' | 'manual')}>
                 <TabsList aria-label="Cara pemeriksaan fisik"><TabsTrigger value="interactive"><MapPin className="size-4" />Peta interaktif</TabsTrigger><TabsTrigger value="manual"><Pencil className="size-4" />Gambar & anotasi</TabsTrigger></TabsList>
-                {pending && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">Temuan belum ditambahkan. Tambahkan atau kosongkan isian sebelum menyimpan pemeriksaan.</p>}
-                <TabsContent value="interactive" className="pt-5">
-                    {tab === 'interactive' && <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-2">
-                        <section className="min-w-0 space-y-4 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4 sm:p-5 xl:min-h-[48rem]" aria-label="Diagram anatomi tubuh">
-                            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2" role="group" aria-label="Tampilan anatomi"><Button type="button" size="sm" disabled={disabled} variant={mode === 'organs' ? 'default' : 'secondary'} aria-pressed={mode === 'organs'} onClick={() => { if (mode !== 'organs') chooseLocation(null, 'organs', 'front'); }}>Organ</Button><Button type="button" size="sm" disabled={disabled} variant={mode === 'body' ? 'default' : 'secondary'} aria-pressed={mode === 'body'} onClick={() => { if (mode !== 'body') chooseLocation(null, 'body', view); }}>Seluruh tubuh</Button></div><Button type="button" size="sm" variant="ghost" disabled={!draft.locationId || disabled} onClick={() => chooseLocation(null)}>Lepas pilihan</Button></div>
-                            <div className="grid grid-cols-2 gap-3"><Field htmlFor={inputId('body-view')} label="Sudut pandang"><Select id={inputId('body-view')} value={view} disabled={disabled || mode === 'organs'} onChange={(event) => chooseLocation(null, mode, event.target.value as BodyView)}><option value="front">Depan</option><option value="back">Belakang</option></Select></Field><Field htmlFor={inputId('body-model')} label="Model ilustrasi"><Select id={inputId('body-model')} disabled={disabled} value={model} onChange={(event) => setModel(event.target.value as 'male' | 'female')}><option value="male">Laki-laki</option><option value="female">Perempuan</option></Select></Field></div>
+                <TabsContent value="interactive" className="pt-4">
+                    {tab === 'interactive' && <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-2">
+                        <section className="min-w-0 space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4" aria-label="Diagram anatomi tubuh">
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <Field htmlFor={inputId('body-map-mode')} label="Tampilan peta"><Select id={inputId('body-map-mode')} value={mode} disabled={disabled} onChange={(event) => changeMapMode(event.target.value as 'organs' | 'body')}><option value="organs">Peta organ</option><option value="body">Peta seluruh tubuh</option></Select></Field>
+                                <Field htmlFor={inputId('body-view')} label="Sudut pandang"><Select id={inputId('body-view')} value={view} disabled={disabled || mode === 'organs'} onChange={(event) => chooseLocation(null, mode, event.target.value as BodyView)}><option value="front">Depan</option><option value="back">Belakang</option></Select></Field>
+                                <Field htmlFor={inputId('body-model')} label="Model ilustrasi"><Select id={inputId('body-model')} disabled={disabled} value={model} onChange={(event) => setModel(event.target.value as 'male' | 'female')}><option value="male">Laki-laki</option><option value="female">Perempuan</option></Select></Field>
+                            </div>
                             <HumanBodyModel mode={mode} model={model} view={view} selectedId={draft.locationId} disabled={disabled} onSelect={(location) => chooseLocation(location, mode, view, true)} />
-                            <p className="text-xs leading-5 text-neutral-500">Kanan/kiri mengikuti sisi pasien. {compact ? 'Isian ringkas tanpa pilihan lokasi disimpan sebagai teks. ' : ''}Klik kembali lokasi terpilih untuk melepas pilihan.</p>
+                            <p className="text-xs text-neutral-500">Kanan/kiri mengikuti sisi pasien. Klik ulang lokasi untuk melepas pilihan.</p>
                         </section>
                         {renderFindingForm()}
                     </div>}
                 </TabsContent>
-                <TabsContent value="manual" className="pt-5">
-                    {tab === 'manual' && <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-2">
-                        <section className="min-w-0 space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-5 xl:min-h-[48rem]" aria-label="Gambar dan alat anotasi">
+                <TabsContent value="manual" className="pt-4">
+                    {tab === 'manual' && <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-2">
+                        <section className="min-w-0 space-y-3 rounded-xl border border-neutral-200 p-4 sm:p-5" aria-label="Gambar dan alat anotasi">
                             <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-xl bg-neutral-100 p-3 text-neutral-700"><Pencil className="size-5" /></span><div className="min-w-0"><h3 className="font-semibold text-neutral-950">Gambar tubuh</h3><p className="text-sm text-neutral-500">Tandai lokasi temuan pada gambar.</p></div></div><Button size="icon" type="button" variant="secondary" title="Perbesar gambar" aria-label="Perbesar gambar" onClick={() => setExpanded(true)}><ZoomIn className="size-4" /></Button></div>
                             <BodyAnnotationEditor value={bodyMap.annotation} showNote={false} disabled={disabled} onChange={(annotation) => onBodyMapChange?.({ ...bodyMap, annotation })} />
                         </section>
@@ -226,9 +228,8 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
                 </TabsContent>
             </Tabs>
             {beforeFindings}
-            <section className="min-w-0 space-y-3" aria-label="Temuan lokasi tercatat">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-4 shrink-0" />Tabel temuan pemeriksaan fisik ({bodyMap.findings.length})</h3>
-                <p className="mt-1 text-sm text-neutral-600">Tinjau lokasi dan temuan yang tercatat sebelum menyusun diagnosis. Buka uraian untuk melihat detail pemeriksaan, atau ubah temuan bila perlu dikoreksi.</p>
+            {bodyMap.findings.length > 0 && <section className="min-w-0 space-y-3" aria-label="Temuan lokasi tercatat">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-neutral-950"><MapPin aria-hidden="true" className="size-4 shrink-0" />Temuan tercatat ({bodyMap.findings.length})</h3>
                 <div className="overflow-hidden rounded-xl border border-neutral-200">
                     <TableScroll className="overflow-x-auto">
                         <Table aria-label="Tabel temuan pemeriksaan fisik" className="min-w-[42rem] table-fixed">
@@ -264,14 +265,14 @@ export function PhysicalExaminationWorkspace({ systems, onChange, bodyMap = empt
                     </TableScroll>
                     <Pagination onPageChange={setFindingsPage} pagination={pagedFindings} />
                 </div>
-            </section>
+            </section>}
             {legacyAnnotationNote && <section className="space-y-2 rounded-lg border border-neutral-200 p-4" aria-label="Keterangan anotasi">
                 <h3 className="text-sm font-semibold">Keterangan anotasi</h3>
                 {bodyMap.findings.length > 0 && <p className="text-xs text-neutral-500">Catatan untuk seluruh peta.</p>}
                 <p className="whitespace-pre-wrap break-words text-sm">{legacyAnnotationNote}</p>
             </section>}
             {oldNotes.length > 0 && <section className="space-y-3 border-t border-neutral-200 pt-5" aria-label="Catatan pemeriksaan sebelumnya"><h3 className="text-sm font-semibold text-neutral-950">Catatan pemeriksaan sebelumnya</h3><div className="grid gap-3 lg:grid-cols-2">{oldNotes.map(([system, value]) => <article className="min-w-0 rounded-xl border border-neutral-200 p-4" key={system}><div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold text-neutral-900">{system}</h4>{!disabled && <ActionButton action="edit" label={'Ubah temuan ' + system} onClick={() => {
-                const apply = () => { setCompact(false); setTab('manual'); setLegacySystem(system); setEditingId(null); setMode('body'); setError(''); onDraftChange({ ...emptyBodyFinding, locationId: 'other', locationLabel: system, category: ['Kepala dan leher', 'Thorax', 'Abdomen', 'Ekstremitas', 'Neurologis', 'Kulit'].includes(system) ? system : 'Lainnya', finding: value }); };
+                const apply = () => { setCompact(false); setTab('manual'); setLegacySystem(system); setEditingId(null); setMode('body'); setError(''); onDraftChange({ ...emptyBodyFinding, locationId: 'other', locationLabel: system, category: ['Kepala dan leher', 'Thorax', 'Abdomen', 'Ekstremitas', 'Muskuloskeletal', 'Neurologis', 'Kulit'].includes(system) ? system : 'Lainnya', finding: value }); };
                 if (pending) confirmAction('Kosongkan isian yang belum ditambahkan dan buka catatan ini?', apply, 'Buka catatan'); else apply();
             }} />}</div><p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-700">{value}</p></article>)}</div></section>}
             {Object.entries(errors).filter(([key]) => key.startsWith('pemeriksaan_fisik_terstruktur.')).map(([key, message]) => <p role="alert" className="text-sm text-red-600" key={key}>{message}</p>)}

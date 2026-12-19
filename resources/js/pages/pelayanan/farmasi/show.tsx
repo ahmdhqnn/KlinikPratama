@@ -3,6 +3,7 @@ import { Pagination } from '@/components/dashboard/pagination';
 import { StatusBadge } from '@/components/dashboard/status-badge';
 import { AssistanceReasonField } from '@/components/kunjungan/assistance-reason-field';
 import { PatientContextBar } from '@/components/kunjungan/patient-context-bar';
+import { MedicineInstruction } from '@/components/obat-langsung/medicine-instruction';
 import { ActionButton } from '@/components/ui/action-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -466,13 +467,12 @@ export default function PharmacyDispensing({
                 <PatientContextBar
                     serviceName={visit.serviceName}
                     age={visit.patient.age}
-                    allergyText={allergyStatus.state === 'reported' ? allergyStatus.label : null}
+                    allergyText={allergyStatus.state === 'unknown' ? null : allergyStatus.label}
                     gender={visit.patient.gender}
                     maternalRisk={Boolean(visit.patient.maternal?.hasRisk)}
                     maternalSummary={visit.patient.maternal?.summaryText}
                     medicalRecordNumber={visit.patient.medicalRecordNumber}
                     patientName={visit.patient.name}
-                    unsavedCount={!alreadyComplete && form.isDirty ? 1 : 0}
                     visitNumber={visit.number}
                     weight={visit.patient.weight}
                 />
@@ -621,13 +621,7 @@ export default function PharmacyDispensing({
                                                         {alreadyComplete || item.external
                                                             ? instructions || 'Belum dicatat'
                                                             : (
-                                                                <Input
-                                                                    aria-label={`Aturan pakai ${item.name}`}
-                                                                    className="text-center"
-                                                                    onChange={(event) => form.setData('items', form.data.items.map((entry, itemIndex) => itemIndex === index ? { ...entry, aturan_pakai: event.target.value } : entry))}
-                                                                    placeholder="Dosis, frekuensi, dan waktu penggunaan"
-                                                                    value={instructions ?? ''}
-                                                                />
+                                                                <MedicineInstruction id={`pharmacy-instruction-${item.id}`} label={`Aturan pakai ${item.name}`} onChange={(value) => form.setData('items', form.data.items.map((entry, itemIndex) => itemIndex === index ? { ...entry, aturan_pakai: value } : entry))} unit={item.unit} value={instructions ?? ''} />
                                                             )}
                                                     </TableCell>
                                                     <TableCell className="text-center">

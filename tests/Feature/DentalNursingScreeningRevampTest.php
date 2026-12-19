@@ -17,8 +17,8 @@ use Tests\TestCase;
 
 class DentalNursingScreeningRevampTest extends TestCase
 {
-    use RefreshDatabase;
     use PostsScreeningWithRevision;
+    use RefreshDatabase;
 
     private function seedDentalVisit(string $gender = 'P', ?string $kategori = 'asn', ?string $jenisLainnya = null): array
     {
@@ -138,7 +138,7 @@ class DentalNursingScreeningRevampTest extends TestCase
             );
     }
 
-    public function test_general_clinic_screening_still_requires_pulse_and_respiration(): void
+    public function test_general_clinic_screening_accepts_required_vitals_without_optional_pulse_and_respiration(): void
     {
         $poliUmum = Poliklinik::query()->create(['kode' => 'PU', 'nama' => 'Poli Umum', 'jenis' => 'umum', 'is_active' => true]);
         $dokter = Nakes::query()->create(['kode' => 'DR-01', 'nama' => 'Dr. Umum', 'kategori' => 'dokter', 'jabatan' => 'dokter_umum', 'poliklinik_id' => $poliUmum->id, 'is_active' => true]);
@@ -161,6 +161,9 @@ class DentalNursingScreeningRevampTest extends TestCase
                 'status_riwayat_penyakit' => 'tidak_ada',
                 'konfirmasi_riwayat' => true,
             ])
-            ->assertSessionHasErrors(['nadi', 'respirasi']);
+            ->assertSessionHasNoErrors();
+        $this->assertSame('pemeriksaan', $visit->fresh()->status);
+        $this->assertNull($visit->fresh()->screening->nadi);
+        $this->assertNull($visit->fresh()->screening->respirasi);
     }
 }

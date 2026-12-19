@@ -7,6 +7,7 @@ use App\ClinicScopeResolver;
 use App\Exports\OperationalReportExport;
 use App\FarmasiClinicResolver;
 use App\Http\Controllers\Controller;
+use App\InventoryExportColumns;
 use App\Models\Nakes;
 use App\Models\Obat;
 use App\Models\ObatBatch;
@@ -65,6 +66,7 @@ class PersediaanController extends Controller
 
     public function export(Request $request, FarmasiClinicResolver $pharmacyClinics, ClinicalAuditRecorder $audit): BinaryFileResponse
     {
+        $columns = InventoryExportColumns::fromRequest($request);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'jenis' => ['nullable', 'in:obat,bhp'],
@@ -76,18 +78,12 @@ class PersediaanController extends Controller
             ->withMin(['batches as next_expiry' => fn (Builder $batch) => $batch->usable()->forDepo($depoId)], 'expired_at')
             ->orderBy('nama')->orderBy('id');
 
-        $audit->record($request, 'inventory.export', metadata: ['depo_id' => $depoId, ...$filters]);
+        $audit->record($request, 'inventory.export', metadata: ['depo_id' => $depoId, 'kolom' => $columns, ...$filters]);
 
         return Excel::download(new OperationalReportExport(
             $query,
-            ['Kode', 'Nama item', 'Jenis', 'Satuan', 'Stok fisik', 'Stok layak pakai', 'Stok minimum', 'Status', 'Kedaluwarsa terdekat'],
-            fn (Obat $item): array => [
-                $item->kode, $item->nama, strtoupper($item->jenis), $item->satuan_kecil,
-                $depoId !== null ? (float) $item->depo_stock : (float) $item->stok,
-                (float) $item->usable_stock, (float) $item->stok_minimum,
-                (float) $item->usable_stock <= 0 ? 'Habis' : ((float) $item->usable_stock <= (float) $item->stok_minimum ? 'Kritis' : 'Aman'),
-                $item->next_expiry,
-            ],
+            InventoryExportColumns::headings($columns),
+            fn (Obat $item): array => InventoryExportColumns::row($item, $depoId, $columns),
         ), 'persediaan-farmasi-'.today()->toDateString().'.xlsx');
     }
 

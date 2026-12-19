@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\ClinicalNoteRecorder;
 use App\Models\ClinicalNoteVersion;
+use App\Models\ClinicalTerminology;
 use App\Models\Diagnosa;
 use App\Models\Kunjungan;
 use App\Models\Nakes;
@@ -81,6 +82,54 @@ class BodyMapExaminationTest extends TestCase
         $this->post(route('pelayanan.pemeriksaan.selesai', $visit), ['review_final_plan' => true, 'review_performed_procedures' => true, 'review_nursing_assessment' => true, 'screening_revision' => $visit->fresh()->screening?->revisionToken(), 'signature_password' => 'password'])->assertSessionHasNoErrors();
         $this->assertSame($map, ClinicalNoteVersion::sole()->payload['body_map']);
         $this->assertNull(ClinicalNoteVersion::sole()->payload['pemeriksaan_fisik']);
+    }
+
+    public function test_extended_body_and_organ_locations_round_trip_without_changing_existing_findings(): void
+    {
+        $visit = $this->visit();
+        $map = $this->bodyMap();
+        $newLocations = [
+            ['front-face', 'body', 'front', 'Kepala dan leher'],
+            ['front-throat', 'body', 'front', 'Kepala dan leher'],
+            ['front-sternum', 'body', 'front', 'Thorax'],
+            ['front-umbilicus', 'body', 'front', 'Abdomen'],
+            ['front-suprapubic', 'body', 'front', 'Abdomen'],
+            ['back-lower-back', 'body', 'back', 'Muskuloskeletal'],
+            ['back-sacrum', 'body', 'back', 'Muskuloskeletal'],
+            ['thyroid', 'organs', 'front', 'Endokrin'],
+            ['esophagus', 'organs', 'front', 'Abdomen'],
+            ['gallbladder', 'organs', 'front', 'Abdomen'],
+            ['spleen', 'organs', 'front', 'Abdomen'],
+            ['detail:salivary-gland', 'body', 'front', 'Kepala dan leher'],
+            ['detail:airway', 'body', 'front', 'Thorax'],
+            ['detail:pleura', 'body', 'front', 'Thorax'],
+            ['detail:diaphragm', 'body', 'front', 'Thorax'],
+            ['detail:spine', 'body', 'front', 'Muskuloskeletal'],
+            ['detail:peripheral-nerve', 'body', 'front', 'Neurologis'],
+            ['detail:inguinal-node', 'body', 'front', 'Hematologi'],
+        ];
+        foreach ($newLocations as $index => [$location, $mode, $view, $category]) {
+            $map['findings'][] = array_replace($map['findings'][0], [
+                'id' => 'extended-'.$index,
+                'locationId' => $location,
+                'mode' => $mode,
+                'view' => $view,
+                'category' => $category,
+                'detail' => '',
+                'finding' => 'Temuan terarah pada '.$location,
+            ]);
+        }
+
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
+        $this->assertSame($map, $visit->pemeriksaan->fresh()->body_map);
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien_id))->assertInertia(fn (Assert $page) => $page
+            ->where('visits.0.examination.bodyMap', $map));
+        foreach ([1, 8] as $findingIndex) {
+            $invalid = $map;
+            $invalid['findings'][$findingIndex]['category'] = 'Thorax';
+            $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $invalid])->assertSessionHasErrors('body_map');
+            $this->assertSame($map, $visit->pemeriksaan->fresh()->body_map);
+        }
     }
 
     public function test_annotation_only_is_saved_without_a_phantom_interactive_finding(): void
@@ -178,7 +227,7 @@ class BodyMapExaminationTest extends TestCase
         ]);
         $map['findings'][] = array_replace($map['findings'][0], [
             'id' => 'quick-other', 'entryMode' => 'quick', 'locationId' => 'other', 'locationLabel' => 'Area bekas luka',
-            'category' => 'Lainnya', 'side' => '', 'detail' => '', 'method' => '', 'methodDetail' => '', 'symptom' => '',
+            'category' => 'Lainnya', 'side' => '', 'detail' => '', 'method' => '', 'methodDetail' => '', 'symptom' => 'Nyeri sekitar luka',
             'finding' => 'Tepi luka menutup', 'pain' => null,
         ]);
         $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
@@ -187,6 +236,7 @@ class BodyMapExaminationTest extends TestCase
             ->where('visits.0.examination.bodyMap.findings.0.methodDetail', 'Pemeriksaan lokal')
             ->where('visits.0.examination.bodyMap.findings.0.pain', 0)
             ->where('visits.0.examination.bodyMap.findings.1.entryMode', 'quick')
+            ->where('visits.0.examination.bodyMap.findings.1.symptom', 'Nyeri sekitar luka')
             ->where('visits.0.examination.bodyMap.findings.1.locationLabel', 'Area bekas luka'));
         $mutations = [
             fn (&$data) => $data['findings'][0]['methodDetail'] = '',
@@ -194,7 +244,7 @@ class BodyMapExaminationTest extends TestCase
             fn (&$data) => $data['findings'][1]['locationLabel'] = 'Belum dicatat',
             fn (&$data) => $data['findings'][1]['entryMode'] = 'unknown',
             fn (&$data) => $data['findings'][1]['pain'] = 3,
-            fn (&$data) => $data['findings'][1]['symptom'] = 'Hidden complaint',
+            fn (&$data) => $data['findings'][1]['symptom'] = str_repeat('X', 501),
         ];
         foreach ($mutations as $mutate) {
             $invalid = $map;
@@ -202,6 +252,85 @@ class BodyMapExaminationTest extends TestCase
             $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $invalid])->assertSessionHasErrors('body_map');
             $this->assertSame($map, $visit->pemeriksaan->fresh()->body_map);
         }
+    }
+
+    public function test_reproductive_locations_and_disease_category_round_trip_without_changing_older_findings(): void
+    {
+        $visit = $this->visit();
+        $map = $this->bodyMap();
+        $map['findings'][0] = array_replace($map['findings'][0], [
+            'locationId' => 'detail:uterus', 'mode' => 'body', 'view' => 'front',
+            'category' => 'Reproduksi', 'side' => '', 'detail' => 'Suprapubik',
+            'method' => 'Palpasi', 'symptom' => 'Nyeri panggul', 'finding' => 'Nyeri tekan uterus (+)',
+        ]);
+        $map['annotation'] = ['strokes' => [], 'note' => ''];
+
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [
+            'kode_icd10' => 'N80.0', 'code_system' => 'icd10_who', 'nama_diagnosa' => 'Diagnosis klinis dokter',
+            'jenis' => 'utama', 'disease_category' => 'reproduksi',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('diagnosa', ['pemeriksaan_id' => $visit->pemeriksaan->id, 'disease_category' => 'reproduksi']);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page
+            ->where('visit.examination.bodyMap', $map)
+            ->where('visit.diagnoses.0.diseaseCategory', 'Reproduksi')
+            ->where('generalDiseaseCategories.reproduksi', 'Reproduksi'));
+        $this->get(route('pelayanan.pasien.rekam-medis', $visit->pasien_id))->assertInertia(fn (Assert $page) => $page
+            ->where('visits.0.examination.bodyMap', $map)
+            ->where('visits.0.examination.diagnoses.0.diseaseCategory', 'Reproduksi'));
+        $snapshot = app(ClinicalNoteRecorder::class)->snapshot($visit->fresh(), $visit->pemeriksaan->fresh());
+        $this->assertSame('reproduksi', $snapshot['diagnoses'][0]['disease_category']);
+
+        $invalid = $map;
+        $invalid['findings'][0]['category'] = 'Thorax';
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $invalid])->assertSessionHasErrors('body_map');
+        $this->assertSame($map, $visit->pemeriksaan->fresh()->body_map);
+        $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [
+            'kode_icd10' => 'N80.1', 'code_system' => 'icd10_who', 'nama_diagnosa' => 'Diagnosis lain',
+            'jenis' => 'tambahan', 'disease_category' => 'lainnya', 'disease_category_other' => 'Belum dicatat',
+        ])->assertSessionHasErrors('disease_category_other');
+    }
+
+    public function test_cardiovascular_finding_is_linked_to_general_diagnosis_and_stale_source_blocks_signature(): void
+    {
+        $visit = $this->visit();
+        $map = $this->bodyMap();
+        $map['findings'][0] = array_replace($map['findings'][0], [
+            'locationId' => 'vessels', 'mode' => 'organs', 'view' => 'front',
+            'category' => 'Kardiovaskular', 'side' => '', 'detail' => 'Arteri dorsalis pedis',
+            'method' => 'Palpasi', 'finding' => 'Nadi perifer melemah (+)',
+        ]);
+        $map['annotation'] = ['strokes' => [], 'note' => ''];
+        ClinicalTerminology::create(['code_system' => 'icd10_who', 'release' => '2026', 'code' => 'I10', 'display' => 'Essential hypertension', 'code_type' => 'diagnosis', 'is_active' => true]);
+
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
+        $wrongSystem = $map;
+        $wrongSystem['findings'][0]['category'] = 'Kulit';
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $wrongSystem])->assertSessionHasErrors('body_map');
+        $payload = ['kode_icd10' => 'I10', 'code_system' => 'icd10_who', 'nama_diagnosa' => 'Essential hypertension', 'jenis' => 'utama', 'disease_category' => 'kardiovaskular'];
+        $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [...$payload, 'source_body_finding_id' => 'missing'])->assertSessionHasErrors('source_body_finding_id');
+        $this->post(route('pelayanan.pemeriksaan.diagnosa.store', $visit), [...$payload, 'source_body_finding_id' => 'finding-head'])->assertSessionHasNoErrors();
+        $diagnosis = Diagnosa::sole();
+        $this->assertSame('finding-head', $diagnosis->source_body_finding_id);
+        $this->assertSame(64, strlen($diagnosis->source_body_finding_hash));
+        $this->assertSame('finding-head', app(ClinicalNoteRecorder::class)->snapshot($visit->fresh(), $visit->pemeriksaan->fresh())['diagnoses'][0]['source_body_finding_id']);
+        $this->get(route('pelayanan.pemeriksaan.show', $visit))->assertInertia(fn (Assert $page) => $page->where('visit.diagnoses.0.sourceBodyFindingId', 'finding-head'));
+
+        $map['findings'][0]['finding'] = 'Nadi perifer dalam batas hasil pemeriksaan ulang';
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [
+            'signature_password' => 'password', 'review_final_plan' => true,
+            'review_nursing_assessment' => true, 'screening_revision' => $visit->screening->revisionToken(),
+        ])->assertSessionHasErrors('general_diagnoses');
+        $this->assertNull($visit->pemeriksaan->fresh()->signed_at);
+
+        $map['findings'][0]['finding'] = 'Nadi perifer melemah (+)';
+        $this->post(route('pelayanan.pemeriksaan.store', $visit), ['section' => 'pemeriksaan', 'body_map' => $map])->assertSessionHasNoErrors();
+        $this->post(route('pelayanan.pemeriksaan.selesai', $visit), [
+            'signature_password' => 'password', 'review_final_plan' => true,
+            'review_nursing_assessment' => true, 'screening_revision' => $visit->screening->revisionToken(),
+        ])->assertSessionHasNoErrors();
+        $this->assertNotNull($visit->pemeriksaan->fresh()->signed_at);
     }
 
     public function test_compact_finding_can_be_saved_without_an_anatomical_location_and_keeps_the_physical_summary(): void
