@@ -2419,7 +2419,7 @@ test('date controls preserve partial periods and exclude disabled fields from na
 
 test('dental medical record prints repeat vitals, subjective pain, supplies and prescription safety notes', async () => {
     const examination = {
-        signedAt: '06/12/2026 10:00', integrityValid: true, versions: [], diagnoses: [], physicalSystems: {},
+        signedAt: '06/12/2026 10:00', integrityValid: true, versions: [], diagnoses: [{ code: 'K02.1', codeSystem: 'icd10_who', name: 'Karies sintetis', type: 'utama' }], physicalSystems: {},
         anamnesis: 'Keluhan sintetis', generalClinicalSummary: {
             'Nyeri gigi (dokter) - Lokasi': 'Area gigi 36 sintetis',
             'TD sistole ulang dokter': '123 mmHg',
@@ -2432,7 +2432,7 @@ test('dental medical record prints repeat vitals, subjective pain, supplies and 
             id: 1, number: 'K-SINTETIS', clinic: 'Poli Gigi', clinicType: 'gigi', doctor: 'Dokter Sintetis', doctorSip: 'SIP-SINTETIS',
             date: '06/12/2026', status: 'selesai', screening: null, examination, odontogram: [], attachments: [],
             prescriptions: [{ id: 1, name: 'Obat Sintetis', quantity: 2, unit: 'tablet', instructions: 'Aturan sintetis', external: true, note: 'Catatan resep sintetis', allergyOverrideReason: 'Pertimbangan alergi sintetis' }],
-            treatments: [{ id: 1, name: 'Tindakan sintetis', code: null, codeSystem: null, codeRelease: null, quantity: 1, toothFdi: '36', surfaces: 'MOD', note: null }],
+            treatments: [{ id: 1, name: 'Tindakan sintetis', code: '23.2', codeSystem: 'icd9cm_procedure', codeRelease: '2026-dental-rme', quantity: 1, toothFdi: '36', surfaces: 'MOD', note: null }],
             supplyUsage: [{ name: 'Kasa sintetis', quantity: 2, unit: 'lembar' }], procedureExecutions: [],
             documents: [], issuedDocuments: [{ name: 'RUJ-SINTETIS', type: 'Rujukan internal' }],
             linkedDocuments: [{ name: 'Lampiran RME sintetis', type: 'rme_lama' }],
@@ -2449,6 +2449,9 @@ test('dental medical record prints repeat vitals, subjective pain, supplies and 
     assert.match(objective, /123 mmHg/);
     assert.match(objective, /Temuan mukosa sintetis/);
     for (const value of ['Catatan resep sintetis', 'Pertimbangan alergi sintetis', 'Resep luar', 'Permukaan: MOD', 'Kasa sintetis', 'RUJ-SINTETIS', 'Lampiran RME sintetis', 'SIP-SINTETIS']) assert.ok(print.includes(value), `Cetak harus memuat ${value}`);
+    assert.match(print, /ICD-10 WHO K02\.1/);
+    assert.match(print, /ICD-9-CM 23\.2/);
+    assert.doesNotMatch(html.replace(/<script[\s\S]*?<\/script>/g, ''), /icd10_who|icd9cm_procedure|2026-dental-rme/);
     assert.match(html.slice(html.indexOf('</article>')), /Area gigi 36 sintetis/);
 });
 
@@ -6768,6 +6771,20 @@ test('general counseling document uses the same labels as its clinical form', as
     assert.match(html, /Anamnesa/);
     assert.match(html, /Konsultasi nonfisik/);
     assert.doesNotMatch(html, /Riwayat penyakit sekarang|Observasi kondisi umum non-fisik/);
+});
+
+test('clinical treatment document prints readable code systems without catalog internals', async () => {
+    const { ClinicalDocumentContent } = await server.ssrLoadModule('/resources/js/components/pasien/clinical-document-content.tsx');
+    const html = renderToString(createElement(ClinicalDocumentContent, {
+        visit: {
+            clinicType: 'gigi', examination: { integrityValid: true },
+            treatments: [{ id: 1, name: 'Restorasi sintetis', code: '23.2', codeSystem: 'icd9cm_procedure', codeRelease: '2026-dental-rme', quantity: 1, toothFdi: '46', surfaces: 'O', note: null }],
+            procedureExecutions: [], supplyUsage: [],
+        },
+        section: 'tindakan',
+    }));
+    assert.match(html, /23\.2 · ICD-9-CM/);
+    assert.doesNotMatch(html, /icd9cm_procedure|2026-dental-rme/);
 });
 
 test('clinical detail preserves dental doctor history and general diagnosis category with follow-up', async () => {

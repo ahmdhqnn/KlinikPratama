@@ -3,6 +3,7 @@ import { HumanBodyModel } from '@/components/anatomy/human-body-model';
 import { DentalSurfaceChart, toothSurfaceLabel } from '@/components/odontogram/dental-surface-chart';
 import { pharmacyNoteRows } from '@/components/pasien/pharmacy-record';
 import { normalizeClinicalAnswer } from '@/lib/clinical-answer';
+import { clinicalCodeSystemLabel } from '@/lib/clinical-code-display';
 import { generalFollowUpLabel } from '@/lib/clinical-follow-up';
 import { dentalDiagnosisDescription, dentalSurfaceLabel } from '@/lib/dental-diagnosis';
 import { formatNumber } from '@/lib/format';
@@ -122,7 +123,7 @@ export function ClinicalDocumentContent({ visit, section, findingLabels }: { vis
 
         {section === 'tindakan' && <>
             <DocumentTable title="Rencana tindakan medis" columns={['Tindakan / kode', 'Jumlah / lokasi', 'Catatan']}>
-                {visit.treatments.length ? visit.treatments.map(item => <tr key={item.id}><td>{item.name}<p className="text-xs">{item.code ? `${item.code} · ${item.codeSystem ?? 'ICD-9-CM'}${item.codeRelease ? ` · ${item.codeRelease}` : ''}` : 'Tanpa kode ICD-9-CM'}</p></td><td>{item.quantity} kali{item.locationLabel ? <p>{item.locationLabel}</p> : item.toothFdi && <p>Gigi {item.toothFdi}{item.surfaces && ` · ${item.surfaces}`}</p>}</td><td>{item.note ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada rencana tindakan yang tercatat.</td></tr>}
+                {visit.treatments.length ? visit.treatments.map(item => <tr key={item.id}><td>{item.name}<p className="text-xs">{item.code ? `${item.code} · ${clinicalCodeSystemLabel(item.codeSystem) ?? 'ICD-9-CM'}` : 'Tanpa kode ICD-9-CM'}</p></td><td>{item.quantity} kali{item.locationLabel ? <p>{item.locationLabel}</p> : item.toothFdi && <p>Gigi {item.toothFdi}{item.surfaces && ` · ${item.surfaces}`}</p>}</td><td>{item.note ?? 'Tidak ada catatan tambahan'}</td></tr>) : <tr><td colSpan={3}>Tidak ada rencana tindakan yang tercatat.</td></tr>}
             </DocumentTable>
             <DocumentTable title="Pelaksanaan tindakan" columns={['Tindakan / pelaksana', 'Status / waktu', 'Hasil pelaksanaan']}>
                 {visit.procedureExecutions.length ? visit.procedureExecutions.map(item => <tr key={item.id}><td>{item.name}<p>{item.performedBy ?? 'Pelaksana belum dicatat'} · {item.role === 'perawat' ? 'Perawat' : 'Dokter'}</p></td><td>{item.status === 'completed' ? 'Dilaksanakan' : item.status === 'pending' ? 'Menunggu pelaksanaan' : 'Catatan lama'}<p>{item.performedAt}</p></td><td>{item.result ?? 'Hasil belum dicatat'}</td></tr>) : <tr><td colSpan={3}>Belum ada pencatatan pelaksanaan tindakan.</td></tr>}
